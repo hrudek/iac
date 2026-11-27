@@ -97,7 +97,6 @@ fra-prod        OCI production (on hold)
 
 ```
 terraform/live/dus-prod/proxmox-k3s/  # Proxmox k3s stack
-terraform/live/dus-prod/proxmox-maas/ # Proxmox MAAS stack
 terraform/live/fra-prod/oci-k3s/      # OCI k3s stack (on hold)
 ansible/playbooks/site.yml       # k3s bootstrap playbook
 kubernetes/clusters/             # ArgoCD App of Apps entry points per cluster
@@ -123,8 +122,6 @@ Each Terraform root uses a local, gitignored `backend.hcl` file. Current backend
 terraform/live/dus-prod/proxmox-k3s/backend.hcl
 terraform/live/fra-prod/oci-k3s/backend.hcl
 ```
-
-`terraform/live/dus-prod/proxmox-maas` does not use remote state yet because it has no Terraform configuration.
 
 ### Bootstrap On New Machine
 
