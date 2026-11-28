@@ -21,9 +21,25 @@ controllers:
 service:
   app:
     controller: homeassistant
+    # Without primary, app-template adds a suffix to this
+    # Service name once a second Service exists.
+    primary: true
     ports:
       http:
         port: 8123
+  # Shelly Gen1 CoIoT push (Shelly integration default port). HA matches packets
+  # by device MAC; Local keeps the device source IP, which HA uses as a fallback
+  # match and shows in logs. MetalLB L2 announces the IP from the HA pod's node.
+  coiot:
+    controller: homeassistant
+    type: LoadBalancer
+    externalTrafficPolicy: Local
+    annotations:
+      metallb.io/loadBalancerIPs: 10.8.10.93
+    ports:
+      coiot:
+        port: 5683
+        protocol: UDP
 
 ingress:
   app:
