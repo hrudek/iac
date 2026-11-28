@@ -31,6 +31,13 @@ Proxmox on Intel Mac Mini (16GB RAM). Storage on TrueNAS SCALE (`10.8.10.40`, 22
 | 10.8.10.70–89 | k3s nodes |
 | 10.8.10.90–99 | MetalLB pool (k3s LoadBalancer IPs) |
 
+| MetalLB IP | Service |
+|------------|---------|
+| 10.8.10.90 | Traefik (HTTP/HTTPS) |
+| 10.8.10.91 | Mosquitto (MQTT 1883, WebSocket 9001) |
+| 10.8.10.92 | CoreDNS (DNS 53 UDP/TCP) |
+| 10.8.10.93 | Home Assistant Shelly CoIoT (5683 UDP) |
+
 Gateway: `10.8.10.1` — LAN DNS: `10.8.10.92` (CoreDNS, UDP/TCP). Node bootstrap uses independent upstream DNS; see [DNS setup](docs/dns.md).
 
 ### Clusters
