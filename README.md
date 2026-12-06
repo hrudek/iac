@@ -38,6 +38,8 @@ Proxmox on Intel Mac Mini (16GB RAM). Storage on TrueNAS SCALE (`10.8.10.40`, 22
 | 10.8.10.92 | CoreDNS (DNS 53 UDP/TCP) |
 | 10.8.10.93 | Home Assistant Shelly CoIoT (5683 UDP) |
 
+UniFi site: **Drosselstr. 17a** (`0ed0e32b-8b12-3617-b01c-0eefc26a3af2`). The controller also manages other sites (Dachsberg); see [AGENTS.md](AGENTS.md).
+
 Gateway: `10.8.10.1` — LAN DNS: `10.8.10.92` (CoreDNS, UDP/TCP). Node bootstrap uses independent upstream DNS; see [DNS setup](docs/dns.md).
 
 ### Clusters
@@ -52,53 +54,73 @@ Gateway: `10.8.10.1` — LAN DNS: `10.8.10.92` (CoreDNS, UDP/TCP). Node bootstra
 
 | Node | IP | Role | vCPU | RAM | k3s |
 |------|----|------|------|-----|-----|
-| dus-cp-01 | 10.8.10.70 | control plane | 2 | 4GB | v1.32.4 |
-| dus-worker-01 | 10.8.10.71 | worker | 2 | 4GB | v1.32.4 |
-| dus-worker-02 | 10.8.10.72 | worker | 2 | 4GB | v1.32.4 |
+| dus-cp-01 | 10.8.10.70 | control plane | 2 | 4GB | v1.35.4 |
+| dus-worker-01 | 10.8.10.71 | worker | 2 | 4GB | v1.35.4 |
+| dus-worker-02 | 10.8.10.72 | worker | 2 | 4GB | v1.35.4 |
 
 ## Naming Scheme
 
-IATA airport code + role + index. Location-first, tool-agnostic.
+A handful of known machines, not a fleet. Names stay short and boring; context lives in metadata, not in the name. Inspired by Mitchell Hashimoto's [nixos-config](https://github.com/mitchellh/nixos-config) (`macbook-pro-m1`, `vm-aarch64`).
 
-```
-{iata}-{role}-{index}     →   dus-cp-01, dus-wk-01, cgn-wk-01
-{iata}-{env}              →   dus-prod, dus-dev, fra-prod
-```
+### Layers
 
-### Location codes
+| Layer | Pattern | Examples |
+|-------|---------|----------|
+| Hardware (physical devices) | what the device **is**: model/platform | `hp-elitebook`, `iphone-16`, `mac-mini-2018`, `rpi5` |
+| VMs and cloud instances | what it **does**: function | `devbox`, `lab`, `unifi`, `outpost` |
+| Kubernetes clusters | environment | `prod`, `lab` |
+| Network gear | type + place in the house | `gw`, `sw-rack`, `ap-flur` |
+| Services (what people and devices use) | `<service>.rudek.dev` | `home`, `mqtt`, `zigbee`, `unifi`, `nas`, `argocd` |
 
-| Code | Location | Notes |
-|------|----------|-------|
-| `dus` | Düsseldorf region (Moers) | primary site |
-| `oci` | OCI region | use OCI region IATA (e.g. `fra` for Frankfurt) |
+### Rules
 
-Multiple sites same city → add index: `dus1`, `dus2`.
+1. Lowercase `a-z0-9-`, short (≈12 chars max), easy to type.
+2. No environment, site or role in hostnames. Those go into metadata: Tailscale tags (`tag:prod`, `tag:lab`, `tag:cloud`), Proxmox tags, Kubernetes labels.
+3. Numeric suffix only when there really are several: `lab-1`, `lab-2`. Duplicate hardware gets `-2`.
+4. Devices and configs point to service names (`mqtt.rudek.dev`), never to hostnames or cluster-internal names.
+5. Cluster ingress domains `*.prod.rudek.dev` / `*.lab.rudek.dev` are for internal routing and testing only.
+6. Kubernetes node name = hostname of the machine/VM it runs on.
+7. Hosts are reached via Tailscale MagicDNS short names (`ssh homebase`). Never use `.local` (reserved for mDNS).
 
-### Role codes
+### Domains
 
-| Code | Role |
-|------|------|
-| `cp` | control plane |
-| `worker` | worker node |
-| `ext` | external node — Tailscale-connected, not on controlled network |
+| Domain | Status | Use |
+|--------|--------|-----|
+| `rudek.dev` | primary | all **new** service names and records |
+| `beary.cloud` | legacy | existing records keep working; do not add new ones |
 
-### Examples
+Both zones are hosted on Cloudflare (same nameserver pair). Existing `beary.cloud` names are not migrated proactively: move a service to `rudek.dev` when it is rebuilt, and keep the old name as an alias (CNAME, extra ingress host) until nothing references it. Device-facing names (e.g. `unifi.beary.cloud` inform URL, `mqtt.beary.cloud`) stay until the devices are re-pointed.
 
-```
-dus-cp-01         control plane, primary site
-dus-worker-01     worker, primary site
-dus-worker-02     worker, primary site
-dus-ext-01        external node (friend's machine, VPS, etc.)
-dus-ext-02        second external node
-```
+### Grandfathered names
 
-### Clusters
+Kept on purpose; renaming is not worth the effort:
 
-```
-dus-prod        Proxmox production
-dus-dev         Raspberry Pi dev (planned)
-fra-prod        OCI production (on hold)
-```
+| Name | Device | Reason |
+|------|--------|--------|
+| `homebase` | Raspberry Pi 5 | established name; fits its role as home server |
+| `pve` | Mac Mini 2018 (Proxmox host) | renaming a Proxmox node with guests is fiddly; host is rarely seen |
+| `fluiddpi` | 3D printer controller | appliance image default |
+
+### Migration map
+
+Legacy names stay until the corresponding system is rebuilt as part of the infrastructure rework. Do not rename running systems in place.
+
+| Current | Planned | Kind | Notes |
+|---------|---------|------|-------|
+| `dus-prod` (3 VMs on `pve`) | `prod` | cluster | single-node k3s on `homebase` |
+| `dus-dev` (planned) | `lab` | cluster | single-node k3s VM on `pve` |
+| `fra-prod` (on hold) | — | cluster | dropped |
+| `dus-cp-01`, `dus-worker-01/02` | — | VMs | removed after migration |
+| — | `devbox` | VM on `pve` | development and automation |
+| — | `lab` | VM on `pve` | hosts the `lab` cluster |
+| `fra-prod-unifi-2` | `unifi` | OCI instance | UniFi OS Server |
+| — | `outpost` | OCI instance | off-site monitoring and backup target |
+| `dc1-nas-01` | `hp-prodesk-600` | TrueNAS (bare metal, HP ProDesk 600 G3 DM) | hardware rule; service name stays `nas.beary.cloud` |
+| USW Lite 16 PoE (`10.8.10.2`) | `sw-<place>` | switch | identified via UniFi API; name after its location |
+| USW Flex (`10.8.10.3`) | `sw-<place>` | switch | identified via UniFi API |
+| AC LR (`10.8.10.4`) | `ap-<place>` | access point | identified via UniFi API |
+| U7 Lite (`10.8.10.231`) | `ap-<place>` | access point | identified via UniFi API |
+| USG 3P (gateway `10.8.10.1`) | `gw` | gateway | |
 
 ## Repository Structure
 
