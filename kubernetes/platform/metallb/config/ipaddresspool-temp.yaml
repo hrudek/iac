@@ -1,0 +1,10 @@
+---
+# .90-.93 are still announced by the old dus-prod cluster until phase 4.
+apiVersion: metallb.io/v1beta1
+kind: IPAddressPool
+metadata:
+  name: temp
+  namespace: metallb-system
+spec:
+  addresses:
+    - 10.8.10.94-10.8.10.99

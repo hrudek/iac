@@ -1,0 +1,23 @@
+---
+service:
+  annotations:
+    # Phase 3: temporary pool IP. Phase 4: flip to "10.8.10.90" after
+    # metallb-final-ips is enabled (see docs/runbooks/k3s-prod.md).
+    metallb.io/loadBalancerIPs: "10.8.10.94"
+ingressClass:
+  enabled: true
+  isDefaultClass: true
+providers:
+  kubernetesIngress:
+    enabled: true
+  kubernetesCRD:
+    enabled: true
+ports:
+  web:
+    port: 80
+    expose:
+      default: true
+  websecure:
+    port: 443
+    expose:
+      default: true
