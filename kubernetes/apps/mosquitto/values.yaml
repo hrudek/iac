@@ -53,7 +53,6 @@ persistence:
           - path: /mosquitto/config/mosquitto.conf
             subPath: mosquitto.conf
             readOnly: true
-  # Pre-created local-path PVCs (pvc.yaml), filled from the old NFS volumes.
   data:
     existingClaim: mosquitto-data
     globalMounts:

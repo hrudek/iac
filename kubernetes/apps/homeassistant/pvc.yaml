@@ -1,7 +1,6 @@
 ---
 # Created before the workload (app-volumes Application) so data can be copied
 # in first; bound by the helper pod in kubernetes/tools/pvc-migrate/.
-# Never pruned or deleted by Argo CD.
 apiVersion: v1
 kind: Namespace
 metadata:

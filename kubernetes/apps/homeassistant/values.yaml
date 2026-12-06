@@ -14,11 +14,6 @@ controllers:
             cpu: "2"
             memory: 2Gi
 
-# Uncomment if you need mDNS/device discovery (Zigbee, Z-Wave, etc.)
-# defaultPodOptions:
-#   hostNetwork: true
-#   dnsPolicy: ClusterFirstWithHostNet
-
 service:
   app:
     controller: homeassistant
@@ -84,7 +79,6 @@ ingress:
 
 persistence:
   config:
-    # Pre-created local-path PVC (pvc.yaml), filled from the old NFS volume.
     existingClaim: homeassistant-config
     globalMounts:
       - path: /config

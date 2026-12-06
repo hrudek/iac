@@ -93,7 +93,6 @@ ingress:
 
 persistence:
   data:
-    # Pre-created local-path PVC (pvc.yaml), filled from the old NFS volume.
     existingClaim: zigbee2mqtt-data
     globalMounts:
       - path: /app/data
