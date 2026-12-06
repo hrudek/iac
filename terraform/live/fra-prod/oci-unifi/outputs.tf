@@ -12,3 +12,8 @@ output "unifi_ui_url" {
   description = "UniFi OS Server web UI"
   value       = "https://${module.unifi.public_ip}"
 }
+
+output "unifi_api_url" {
+  description = "UniFi Network integration API base (proxied through Cloudflare)"
+  value       = "https://${var.api_dns_record_name}/proxy/network/integration"
+}

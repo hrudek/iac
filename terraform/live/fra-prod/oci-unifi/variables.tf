@@ -80,3 +80,15 @@ variable "dns_record_name" {
   description = "DNS name for the UniFi controller (e.g. unifi.beary.cloud)"
   type        = string
 }
+
+variable "api_zone_name" {
+  description = "Cloudflare zone for the proxied UniFi API hostname"
+  type        = string
+  default     = "rudek.dev"
+}
+
+variable "api_dns_record_name" {
+  description = "Proxied DNS name for API clients (valid edge TLS), e.g. unifi-api.rudek.dev"
+  type        = string
+  default     = "unifi-api.rudek.dev"
+}
