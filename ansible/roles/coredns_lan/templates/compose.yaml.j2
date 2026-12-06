@@ -1,0 +1,9 @@
+# Managed by Ansible
+services:
+  coredns:
+    image: {{ coredns_lan_image }}
+    command: ["-conf", "/etc/coredns/Corefile"]
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - ./Corefile:/etc/coredns/Corefile:ro

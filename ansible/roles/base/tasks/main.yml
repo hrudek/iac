@@ -1,0 +1,42 @@
+---
+- name: Install base packages
+  ansible.builtin.apt:
+    name: "{{ base_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Enable the guest agent
+  ansible.builtin.systemd_service:
+    name: qemu-guest-agent
+    state: started
+    enabled: true
+
+- name: Enable unattended upgrades
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Allow passwordless sudo for the admin user
+  ansible.builtin.copy:
+    dest: "/etc/sudoers.d/{{ base_user }}"
+    content: "{{ base_user }} ALL=(ALL) NOPASSWD:ALL\n"
+    owner: root
+    group: root
+    mode: "0440"
+    validate: visudo -cf %s
+
+- name: Use fish as the login shell
+  ansible.builtin.user:
+    name: "{{ base_user }}"
+    shell: /usr/bin/fish
+
+- name: Enable lingering for user services
+  ansible.builtin.command:
+    cmd: "loginctl enable-linger {{ base_user }}"
+    creates: "/var/lib/systemd/linger/{{ base_user }}"

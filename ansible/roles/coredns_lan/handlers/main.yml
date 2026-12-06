@@ -1,0 +1,5 @@
+---
+- name: Restart coredns-lan
+  community.docker.docker_compose_v2:
+    project_src: "{{ coredns_lan_dir }}"
+    state: restarted

@@ -1,0 +1,37 @@
+---
+# The service account token is placed by hand, never by Ansible.
+- name: Look for the 1Password service account token
+  ansible.builtin.stat:
+    path: "{{ dotctl_home }}/.config/op/service-account.env"
+  register: dotctl_sa_env
+
+- name: Read the user's uid
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ dotctl_user }}"
+  when: dotctl_sa_env.stat.exists
+
+- name: Bootstrap dotfiles with dotctl
+  when: dotctl_sa_env.stat.exists
+  become: true
+  become_user: "{{ dotctl_user }}"
+  block:
+    - name: Clone the dotfiles repository
+      ansible.builtin.git:
+        repo: "{{ dotctl_repo }}"
+        dest: "{{ dotctl_home }}/dotfiles"
+        version: main
+        update: false
+
+    - name: Run dotctl init (headless)
+      ansible.builtin.command:
+        cmd: "bash {{ dotctl_home }}/dotfiles/dotctl --yes init"
+        chdir: "{{ dotctl_home }}"
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][dotctl_user][1] }}"
+      changed_when: true
+
+- name: Report the skipped dotctl bootstrap
+  ansible.builtin.debug:
+    msg: "Skipped dotctl: {{ dotctl_home }}/.config/op/service-account.env is missing."
+  when: not dotctl_sa_env.stat.exists
