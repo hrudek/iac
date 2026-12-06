@@ -96,7 +96,7 @@ Use the real binary `/usr/bin/op` with a service-account env file (the `~/.local
 |---|---|---|
 | `homebase` (Pi 5, Debian 13 stays, IP **10.8.10.71**) | `prod` cluster, single-node k3s | Home Assistant, Mosquitto, Zigbee2MQTT, cloudflared, CoreDNS (LAN DNS), Traefik, MetalLB (same IPs `.90`–`.93`), cert-manager, External Secrets Operator, ArgoCD. Storage `local-path` on the SSD, backed up nightly to the NAS. Nothing else. |
 | `pve` (Mac Mini, Proxmox stays) | VM host | `devbox` VM (Ubuntu 26.04 LTS, **10.8.10.20**), later optional `lab` VM. Nightly vzdump to the NAS. |
-| `devbox` | development and automation | Docker, mise, gh, Tailscale, dotctl (headless 1Password service account), Rakazo prod+test, openbot, openmausbot, t3code, coding agents, second LAN DNS (CoreDNS on `10.8.10.20:53`). |
+| `devbox` | development and automation | Docker, mise, gh, Tailscale, dotctl (headless 1Password service account), Rakazo prod+test, t3code, coding agents, second LAN DNS (CoreDNS on `10.8.10.20:53`). |
 | NAS | storage and backup target | Daily ZFS snapshots, Proxmox backup target, Home Assistant backup target, nightly `local-path` backups. No plaintext secrets. |
 | OCI | UniFi | unchanged |
 
@@ -113,7 +113,7 @@ Sizing on `pve` (16 GB): during the transition `dus-cp-01` 6 GB + `devbox` 7–8
 7. **IP plan** (all VLANs): `.1` gateway, `.2–.19` network gear (static on device), `.20–.39` servers and VMs, `.40–.49` storage, `.50–.69` virtual IPs, `.70–.89` k3s nodes, `.90–.99` MetalLB, `.100–.199` fixed-IP appliances, `.200–.254` DHCP. Existing reservations stay where they are (IoT devices, Zigbee dongle `.230`).
 8. **LAN DNS**: CoreDNS stays in `prod` on `.92`, plus an identical CoreDNS on the devbox (`.20`) generated from the same Corefile. DHCP hands out both.
 9. **HA data on `local-path`** (SSD of the Pi), not NFS: SQLite over NFS is risky. Conditions: SMART ok, nightly backup of all `local-path` volumes to the NAS, HA backups to the NAS, tested restore.
-10. **Passwordless sudo on the devbox**: coding agents on the devbox are effectively root. Accepted for a dev VM.
+10. **sudo on the devbox needs a password**: admin user `hrudek` has a password and sudo asks for it, so coding agents running as `hrudek` are not root by default (owner decision 2026-12-06).
 
 ## 4. Guardrails for the executing agent
 
@@ -165,26 +165,27 @@ Verify: all Applications Synced/Healthy, HA UI on `home.beary.cloud` and `home.p
 
 ### Phase 2: devbox
 
-1. Terraform stack `proxmox-vms`: Ubuntu 26.04 cloud image template, VM `devbox` (VM id 210, 4 vCPU, 8 GB, 120 GB disk on `local-lvm`, cloud-init static IP `10.8.10.20/24`, gateway `.1`, DNS `.92`, passwordless sudo for the admin user (decision 10), Proxmox tag `devbox`). Create a Proxmox API token for Terraform (`pveum`), store it in 1Password.
+1. Terraform stack `proxmox-vms`: Ubuntu 26.04 cloud image template, VM `devbox` (VM id 210, 4 vCPU, 8 GB, 120 GB disk on `local-lvm`, cloud-init static IP `10.8.10.20/24`, gateway `.1`, DNS `.92`, admin user `hrudek` with a password, sudo requires it (decision 10), Proxmox tag `devbox`). Create a Proxmox API token for Terraform (`pveum`), store it in 1Password.
 2. UniFi reservation for the devbox MAC at `.20` (documentation and conflict protection).
 3. Ansible `devbox.yml`: base packages, Docker (official repo, `resolute`), mise, gh, Tailscale (hostname `devbox`), fish, user lingering, dotfiles via dotctl in headless mode.
 4. 1Password for dotctl on the devbox: the service account "dotctl: devbox" (vault "Dev Keys", read-only) exists, its token is the item `SA token dotctl: devbox` in "Dev Keys". Pipe it from homebase (rebuild SA) into `~/.config/op/service-account.env` on the devbox (mode 600), never through chat. Exposure: read on all of "Dev Keys" gives the devbox the `pve` root key, the same exposure homebase has today. Follow-up: make dotctl's vault configurable and use a separate "devbox" vault.
 5. Second LAN DNS: run a CoreDNS container on the devbox, bound to `10.8.10.20:53` UDP+TCP, generated from the same Corefile as the cluster CoreDNS. Compare answers from `.92` and `.20` for the LAN names and an external name. Only when both answer identically, set DHCP DNS for vlan1 and vlan2 to `10.8.10.92, 10.8.10.20` (UniFi backup first).
-6. Move workloads from homebase: Rakazo prod+test (restore Postgres dumps, compare row counts), `openbot`, `openmausbot`, `t3code`, agent tooling. Run in parallel where safe; bots that must not run twice (same chat tokens) are stopped on homebase first.
+6. Move Rakazo prod+test and `t3code` from homebase to the devbox (owner decision 2026-12-06). The deployment is defined in the private repo `hrudek/rakazo-ops`, which stays separate and is the migration tool (its `install.sh`, `docs/setup.md`, `docs/backup-restore.md`; homebase is arm64, the devbox amd64). This repo only references it. Move the nightly root backup timer and the egress unit too; the bots' host CLIs must exist on the devbox. Cutover per service: stop on homebase, final dump/sync, start on the devbox, verify, only then disable on homebase. Never two instances of the same bot or worker at once.
+   `openbot` and `openmausbot` are **deleted**, not moved, after their phase 0a backup is verified.
 7. **[owner]** switch the owner's clients (t3code, editors) to the devbox.
-8. Stop and disable the moved services on homebase. Remove their containers, keep data until phase 5.
+8. Delete Rakazo and `t3code` from homebase only after the migration is proven complete: `pg_dump` restored on the devbox with identical per-table row counts (prod and test), Docker volumes and files checksummed, configs, env files, units and crontabs carried over, services healthy on the devbox, Rakazo reachable the same way (Tailscale ingress), `t3code` state copied and working. Keep the homebase data tarball and dumps on the NAS backup dataset and a copy on the EliteBook before deleting.
 
 Verify: every service healthy on the devbox, both DNS servers answer identically, homebase idle (load, temperature, no swap growth). Phase 3 code (Ansible, manifests) can be written in parallel with this phase.
 
 ### Phase 3: k3s on homebase (run from the EliteBook)
 
-1. Change homebase's IP to `10.8.10.71` (`.71` is free after phase 1): UniFi reservation at `.71`, then a static address in netplan (NM renderer, gateway `.1`, DNS `.92, .20`), applied with `netplan try` so it reverts if the EliteBook loses the session. Confirm `ssh hrudek@10.8.10.71` from the EliteBook before accepting. Update SSH config, inventory, docs.
+1. Change homebase's IP to `10.8.10.71` (`.71` is free after phase 1): UniFi reservation at `.71`, then a static address in netplan (NM renderer, gateway `.1`, DNS `1.1.1.1, 9.9.9.9` so the node never depends on the in-cluster LAN DNS), applied with `netplan try` inside tmux on homebase so it reverts if nobody confirms. Confirm from the EliteBook over the new address: `ssh -t hrudek@10.8.10.71` and signal only netplan with `sudo pkill -USR1 -xf "/usr/bin/python3 /usr/sbin/netplan try --config-file .*"` (details in `k3s-prod.md`). Update SSH config, inventory, docs.
 2. Ansible `k3s.yml` for homebase: netplan/NetworkManager-aware DNS configuration (the old `node_dns` role assumes plain netplan on Ubuntu), k3s server with `--disable traefik,servicelb`, `--node-ip 10.8.10.71`, `--tls-san homebase`, data on the SSD.
 3. Bootstrap ArgoCD from `kubernetes/bootstrap/`, app-of-apps `kubernetes/clusters/prod/`.
 4. Platform: External Secrets Operator with the 1Password SDK provider, `refreshInterval: 1h`; the store reads vault "Infra" with the token of service account "k8s: prod" (item `SA token k8s: prod`), the only bootstrap Secret. Vault, service account and the needed items (`cloudflare-api-token (cert-manager)`, `cloudflared-token`) already exist (done 2026-12-06). Document re-bootstrap of that Secret.
 5. Platform apps without IP conflicts first: cert-manager, Traefik and MetalLB **without** `.90`–`.93` (use a temporary pool `.94`–`.99` for testing), ESO.
 6. Storage: for each app volume (HA config, Mosquitto data and log, Z2M data) create the `local-path` PVC now, plus a helper pod that mounts them all (local-path only creates the directory once a pod binds the PVC). The helper pod is the rsync target in phase 4.
-7. Nightly backup CronJob: copy every `local-path` volume to the NAS (`nas-01/backup/homebase-local-path`, daily snapshots cover history). Run it once by hand and check the files on the NAS.
+7. Nightly backup CronJob: copy every `local-path` volume to the NAS (`nas-01/backup/k3s-prod`, 14 nightly archives, daily snapshots cover older history). Run it once by hand and check the files on the NAS.
 8. cloudflared: commit the Application, but keep it at 0 replicas (or out of the app-of-apps) until the maintenance window. Two connectors on one tunnel share traffic.
 
 Verify: node Ready, ArgoCD apps Healthy, test ingress with a valid certificate on a temporary `*.rudek.dev` name (needs the token scope from section 2), PVCs Bound, first backup run on the NAS.
@@ -237,7 +238,7 @@ Deferred (≥7 days, each step re-confirmed, after a final backup):
 | No remote console for `pve`/homebase | avoid network changes without a fallback path; owner can power-cycle |
 | ARM (homebase) vs. x86 (devbox) | use multi-arch images only in `prod` |
 | `pve` RAM tight during transition | workers stopped before VM 200 grows; `dus-cp-01` 6 GB, devbox 8 GB until VM 200 stops |
-| Devbox agents are root and read all of "Dev Keys" | accepted for a dev VM (decision 10); separate "devbox" vault as a follow-up |
+| Devbox agents read all of "Dev Keys" | sudo needs a password (decision 10); separate "devbox" vault as a follow-up |
 | Single-disk NAS, no off-site copy | accepted for now; off-site backup is a follow-up |
 
 ## 7. Repository target structure
