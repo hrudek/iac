@@ -1,0 +1,97 @@
+---
+controllers:
+  homeassistant:
+    containers:
+      app:
+        image:
+          repository: ghcr.io/home-assistant/home-assistant
+          tag: "2026.11.2"
+        resources:
+          requests:
+            cpu: 500m
+            memory: 512Mi
+          limits:
+            cpu: "2"
+            memory: 2Gi
+
+# Uncomment if you need mDNS/device discovery (Zigbee, Z-Wave, etc.)
+# defaultPodOptions:
+#   hostNetwork: true
+#   dnsPolicy: ClusterFirstWithHostNet
+
+service:
+  app:
+    controller: homeassistant
+    # Without primary, app-template adds a suffix to this
+    # Service name once a second Service exists.
+    primary: true
+    ports:
+      http:
+        port: 8123
+  # Shelly Gen1 CoIoT push (Shelly integration default port). HA matches packets
+  # by device MAC; Local keeps the device source IP, which HA uses as a fallback
+  # match and shows in logs. MetalLB L2 announces the IP from the HA pod's node.
+  coiot:
+    controller: homeassistant
+    type: LoadBalancer
+    externalTrafficPolicy: Local
+    annotations:
+      metallb.io/loadBalancerIPs: 10.8.10.93
+    ports:
+      coiot:
+        port: 5683
+        protocol: UDP
+
+ingress:
+  app:
+    className: traefik
+    annotations:
+      traefik.ingress.kubernetes.io/router.entrypoints: websecure
+      traefik.ingress.kubernetes.io/router.tls: "true"
+      cert-manager.io/cluster-issuer: letsencrypt-prod
+    hosts:
+      - host: home.prod.beary.cloud
+        paths:
+          - path: /
+            pathType: Prefix
+            service:
+              identifier: app
+              port: http
+      - host: home.beary.cloud
+        paths:
+          - path: /
+            pathType: Prefix
+            service:
+              identifier: app
+              port: http
+      - host: home.rudek.dev
+        paths:
+          - path: /
+            pathType: Prefix
+            service:
+              identifier: app
+              port: http
+    tls:
+      - hosts:
+          - home.prod.beary.cloud
+          - home.beary.cloud
+        secretName: homeassistant-tls
+      # Separate certificate: if the Cloudflare token lacks the rudek.dev zone,
+      # only this one fails and the beary.cloud names keep working.
+      - hosts:
+          - home.rudek.dev
+        secretName: homeassistant-rudek-dev-tls
+
+persistence:
+  config:
+    # Pre-created local-path PVC (pvc.yaml), filled from the old NFS volume.
+    existingClaim: homeassistant-config
+    globalMounts:
+      - path: /config
+  localtime:
+    type: hostPath
+    hostPath: /etc/localtime
+    hostPathType: File
+    globalMounts:
+      - path: /etc/localtime
+        readOnly: true

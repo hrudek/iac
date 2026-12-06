@@ -1,0 +1,33 @@
+---
+# Migration helper for namespace zigbee2mqtt (not synced by Argo CD; applied by hand).
+# Binds the pre-created local-path PVC(s) and mounts the old dus-prod NFS
+# volume(s) read-only, so rsync runs inside the pod. Delete it after phase 4;
+# the PVCs stay. See docs/runbooks/k3s-prod.md.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pvc-migrate
+  namespace: zigbee2mqtt
+spec:
+  restartPolicy: Never
+  nodeSelector:
+    kubernetes.io/hostname: homebase
+  containers:
+    - name: rsync
+      image: alpine:3.22
+      command: ["/bin/sh", "-c", "apk add --no-cache rsync && exec sleep infinity"]
+      volumeMounts:
+        - name: zigbee2mqtt-data-new
+          mountPath: /new/zigbee2mqtt-data
+        - name: zigbee2mqtt-data-old
+          mountPath: /old/zigbee2mqtt-data
+          readOnly: true
+  volumes:
+    - name: zigbee2mqtt-data-new
+      persistentVolumeClaim:
+        claimName: zigbee2mqtt-data
+    - name: zigbee2mqtt-data-old
+      nfs:
+        server: 10.8.10.40
+        path: /mnt/nas-01/nfs/k8s/dus-prod/pvc-fd468f3d-63c5-46fc-889f-2510a6f0508b
+        readOnly: true

@@ -1,0 +1,107 @@
+---
+# Zigbee2MQTT with SONOFF Dongle Max (Dongle-M, EFR32MG24 / EmberZNet) over TCP.
+# Git is authoritative for settings via ZIGBEE2MQTT_CONFIG_* env vars.
+# configuration.yaml on the PVC is only seeded once; Z2M writes device names,
+# groups and generated network keys there. Back up the PVC (coordinator_backup.json!).
+controllers:
+  zigbee2mqtt:
+    # Only one client may hold the coordinator connection.
+    strategy: Recreate
+    initContainers:
+      seed-config:
+        image:
+          repository: busybox
+          tag: "1.37"
+        command:
+          - sh
+          - -c
+          - "[ -f /app/data/configuration.yaml ] || cp /seed/configuration.yaml /app/data/configuration.yaml"
+    containers:
+      app:
+        image:
+          repository: ghcr.io/koenkk/zigbee2mqtt
+          tag: "2.14.3"
+        env:
+          TZ: Europe/Berlin
+          Z2M_ONBOARD_NO_SERVER: "1"
+          ZIGBEE2MQTT_CONFIG_MQTT_SERVER: mqtt://mosquitto.mosquitto.svc.cluster.local:1883
+          ZIGBEE2MQTT_CONFIG_MQTT_BASE_TOPIC: zigbee2mqtt
+          ZIGBEE2MQTT_CONFIG_SERIAL_PORT: tcp://10.8.10.230:6638
+          ZIGBEE2MQTT_CONFIG_SERIAL_ADAPTER: ember
+          ZIGBEE2MQTT_CONFIG_HOMEASSISTANT_ENABLED: "true"
+          ZIGBEE2MQTT_CONFIG_FRONTEND_ENABLED: "true"
+          ZIGBEE2MQTT_CONFIG_FRONTEND_PORT: "8080"
+          ZIGBEE2MQTT_CONFIG_ADVANCED_LOG_OUTPUT: '["console"]'
+        resources:
+          requests:
+            cpu: 50m
+            memory: 128Mi
+          limits:
+            memory: 512Mi
+
+configMaps:
+  seed:
+    enabled: true
+    data:
+      configuration.yaml: |
+        version: 4
+        homeassistant:
+          enabled: true
+        frontend:
+          enabled: true
+          port: 8080
+        mqtt:
+          base_topic: zigbee2mqtt
+          server: mqtt://mosquitto.mosquitto.svc.cluster.local:1883
+        serial:
+          port: tcp://10.8.10.230:6638
+          adapter: ember
+        advanced:
+          channel: 15
+          network_key: GENERATE
+          pan_id: GENERATE
+          ext_pan_id: GENERATE
+          log_output:
+            - console
+
+service:
+  app:
+    controller: zigbee2mqtt
+    ports:
+      http:
+        port: 8080
+
+ingress:
+  app:
+    className: traefik
+    annotations:
+      traefik.ingress.kubernetes.io/router.entrypoints: websecure
+      traefik.ingress.kubernetes.io/router.tls: "true"
+      cert-manager.io/cluster-issuer: letsencrypt-prod
+    hosts:
+      - host: zigbee.prod.beary.cloud
+        paths:
+          - path: /
+            pathType: Prefix
+            service:
+              identifier: app
+              port: http
+    tls:
+      - hosts:
+          - zigbee.prod.beary.cloud
+        secretName: zigbee2mqtt-tls
+
+persistence:
+  data:
+    # Pre-created local-path PVC (pvc.yaml), filled from the old NFS volume.
+    existingClaim: zigbee2mqtt-data
+    globalMounts:
+      - path: /app/data
+  seed:
+    type: configMap
+    name: zigbee2mqtt-seed
+    advancedMounts:
+      zigbee2mqtt:
+        seed-config:
+          - path: /seed
+            readOnly: true
