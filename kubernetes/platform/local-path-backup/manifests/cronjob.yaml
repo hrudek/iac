@@ -1,0 +1,57 @@
+---
+# The NFS export must allow 10.8.10.71 with maproot root. SQLite files are
+# copied live; Home Assistant's own backups are the consistent copy.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: local-path-backup
+  namespace: local-path-backup
+spec:
+  schedule: "30 3 * * *"
+  timeZone: Europe/Berlin
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 3600
+      template:
+        spec:
+          restartPolicy: Never
+          nodeSelector:
+            kubernetes.io/hostname: homebase
+          containers:
+            - name: backup
+              image: alpine:3.22
+              command:
+                - /bin/sh
+                - -euc
+                - |
+                  stamp=$(date +%Y%m%d-%H%M%S)
+                  archive=/backup/k3s-storage-$stamp.tar.gz
+                  tar -czf "$archive.partial" -C /storage .
+                  mv "$archive.partial" "$archive"
+                  ls -1 /backup/k3s-storage-*.tar.gz | sort -r | tail -n +15 | xargs -r rm -f
+                  ls -lh /backup | tail -n 15
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  memory: 256Mi
+              volumeMounts:
+                - name: storage
+                  mountPath: /storage
+                  readOnly: true
+                - name: backup
+                  mountPath: /backup
+          volumes:
+            - name: storage
+              hostPath:
+                path: /var/lib/rancher/k3s/storage
+                type: Directory
+            - name: backup
+              nfs:
+                server: 10.8.10.40
+                path: /mnt/nas-01/backup/k3s-prod

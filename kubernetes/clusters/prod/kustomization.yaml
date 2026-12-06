@@ -1,0 +1,19 @@
+---
+# App-of-apps for the prod cluster (homebase), synced by the root Application
+# (kubernetes/bootstrap/root.yaml). Order comes from the sync-wave annotations:
+#   -10 argocd · 0 metallb, external-secrets · 1 metallb-config, external-secrets-config
+#   2 cert-manager, traefik · 3 cert-manager-config · 4 local-path-backup · 10 app-volumes
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../platform/argocd
+  - ../../platform/metallb
+  - ../../platform/external-secrets
+  - ../../platform/cert-manager
+  - ../../platform/traefik
+  - ../../platform/local-path-backup
+  - app-volumes.yaml
+  # Phase 4 (maintenance window): workloads that take over .90-.93 and the
+  # Zigbee dongle. Enable by uncommenting the next line, then follow the
+  # switch-on order in phase4/kustomization.yaml and docs/runbooks/k3s-prod.md.
+  # - phase4

@@ -1,0 +1,28 @@
+---
+- name: Create netplan staging directory
+  ansible.builtin.file:
+    path: "{{ homebase_network_staging_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  tags: [never, netip]
+
+- name: Stage static IP netplan file
+  ansible.builtin.template:
+    src: netplan-static.yaml.j2
+    dest: "{{ homebase_network_staging_dir }}/{{ homebase_network_file }}"
+    owner: root
+    group: root
+    mode: "0600"
+  tags: [never, netip]
+
+- name: Show how to apply the staged file
+  ansible.builtin.debug:
+    msg: >-
+      Apply by hand inside tmux on homebase (the SSH session dies on the IP change):
+      sudo netplan try --config-file {{ homebase_network_staging_dir }}/{{ homebase_network_file }} --timeout 300,
+      then from the control host: ssh -t hrudek@{{ homebase_network_address | split('/') | first }}
+      'sudo pkill -USR1 -xf "/usr/bin/python3 /usr/sbin/netplan try --config-file .*"'.
+      See docs/runbooks/k3s-prod.md.
+  tags: [never, netip]

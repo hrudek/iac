@@ -1,0 +1,14 @@
+# {{ ansible_managed }}
+# Default data dir /var/lib/rancher/k3s (root is the SSD); local-path volumes
+# live in /var/lib/rancher/k3s/storage.
+node-ip: {{ k3s_node_ip }}
+tls-san:
+{% for san in k3s_tls_san %}
+  - {{ san }}
+{% endfor %}
+disable:
+{% for component in k3s_disable %}
+  - {{ component }}
+{% endfor %}
+resolv-conf: {{ k3s_resolv_conf }}
+write-kubeconfig-mode: "{{ k3s_write_kubeconfig_mode }}"

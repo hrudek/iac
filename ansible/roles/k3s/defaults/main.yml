@@ -1,0 +1,20 @@
+---
+k3s_version: v1.35.4+k3s1
+k3s_node_ip: 10.8.10.71
+k3s_tls_san:
+  - homebase
+  - 10.8.10.71
+k3s_disable:
+  - traefik
+  - servicelb
+k3s_write_kubeconfig_mode: "0640"
+# Host /etc/resolv.conf is Tailscale MagicDNS (100.100.100.100); pods and the
+# kubelet must not depend on it.
+k3s_resolv_conf: /etc/rancher/k3s/resolv.conf
+k3s_upstream_nameservers:
+  - 1.1.1.1
+  - 9.9.9.9
+# Raspberry Pi OS / Debian on the Pi 5 keeps the kernel command line here.
+k3s_cmdline_file: /boot/firmware/cmdline.txt
+# Where the kubeconfig lands on the control host (--tags kubeconfig).
+k3s_kubeconfig_local_path: "{{ lookup('ansible.builtin.env', 'HOME') }}/.kube/config-prod"

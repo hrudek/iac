@@ -1,0 +1,23 @@
+---
+# Phase 4 only: enable after the old cluster released .90-.93
+# (see docs/runbooks/k3s-prod.md). Never let two clusters announce the same IP.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: metallb-final-ips
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/hrudek/iac.git
+    targetRevision: main
+    path: kubernetes/platform/metallb-final-ips/manifests
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: metallb-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

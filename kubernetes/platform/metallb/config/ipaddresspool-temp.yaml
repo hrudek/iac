@@ -1,0 +1,11 @@
+---
+# The old dus-prod pool 10.8.10.90-99 has autoAssign and overlaps this range:
+# create no new LoadBalancer Services on the old cluster until it is stopped.
+apiVersion: metallb.io/v1beta1
+kind: IPAddressPool
+metadata:
+  name: temp
+  namespace: metallb-system
+spec:
+  addresses:
+    - 10.8.10.94-10.8.10.99

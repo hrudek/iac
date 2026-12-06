@@ -1,0 +1,22 @@
+# {{ ansible_managed }}
+# Merged over the NetworkManager-owned 90-NM-*.yaml for the same interface.
+network:
+  version: 2
+  ethernets:
+    {{ homebase_network_interface }}:
+      renderer: NetworkManager
+      dhcp4: false
+      addresses:
+        - {{ homebase_network_address }}
+      routes:
+        - to: default
+          via: {{ homebase_network_gateway }}
+      nameservers:
+        addresses:
+{% for ns in homebase_network_nameservers %}
+          - {{ ns }}
+{% endfor %}
+      networkmanager:
+        passthrough:
+          # Ignore DNS from IPv6 RA/DHCPv6 too, so only the resolvers above apply.
+          ipv6.ignore-auto-dns: "true"

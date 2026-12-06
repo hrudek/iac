@@ -1,0 +1,28 @@
+---
+# Namespaces and local-path PVCs of the phase-4 apps, created ahead of the
+# workloads so data can be copied in (kubernetes/tools/pvc-migrate/). The PVCs
+# stay Pending (WaitForFirstConsumer) until a pod mounts them, so this app is
+# the last wave and nothing waits on it.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: app-volumes
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "10"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/hrudek/iac.git
+    targetRevision: main
+    path: kubernetes/apps
+    directory:
+      recurse: true
+      include: "{homeassistant/pvc.yaml,mosquitto/pvc.yaml,zigbee2mqtt/pvc.yaml}"
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true

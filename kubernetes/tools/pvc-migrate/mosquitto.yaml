@@ -1,0 +1,46 @@
+---
+# Migration helper for namespace mosquitto (not synced by Argo CD; applied by hand).
+# Binds the pre-created local-path PVC(s) and mounts the old dus-prod NFS
+# volume(s) read-only, so rsync runs inside the pod. Delete it after phase 4;
+# the PVCs stay. See docs/runbooks/k3s-prod.md.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pvc-migrate
+  namespace: mosquitto
+spec:
+  restartPolicy: Never
+  nodeSelector:
+    kubernetes.io/hostname: homebase
+  containers:
+    - name: rsync
+      image: alpine:3.22
+      command: ["/bin/sh", "-c", "apk add --no-cache rsync && exec sleep infinity"]
+      volumeMounts:
+        - name: mosquitto-data-new
+          mountPath: /new/mosquitto-data
+        - name: mosquitto-data-old
+          mountPath: /old/mosquitto-data
+          readOnly: true
+        - name: mosquitto-log-new
+          mountPath: /new/mosquitto-log
+        - name: mosquitto-log-old
+          mountPath: /old/mosquitto-log
+          readOnly: true
+  volumes:
+    - name: mosquitto-data-new
+      persistentVolumeClaim:
+        claimName: mosquitto-data
+    - name: mosquitto-data-old
+      nfs:
+        server: 10.8.10.40
+        path: /mnt/nas-01/nfs/k8s/dus-prod/pvc-2235e9c3-94df-4e8f-bdde-3f107693032e
+        readOnly: true
+    - name: mosquitto-log-new
+      persistentVolumeClaim:
+        claimName: mosquitto-log
+    - name: mosquitto-log-old
+      nfs:
+        server: 10.8.10.40
+        path: /mnt/nas-01/nfs/k8s/dus-prod/pvc-db3d40c0-6db6-4e5e-b114-dd0002cc9a0c
+        readOnly: true

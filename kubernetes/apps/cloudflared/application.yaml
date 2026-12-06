@@ -1,0 +1,33 @@
+---
+# Phase 4 only (kubernetes/clusters/prod/phase4). See docs/runbooks/k3s-prod.md.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cloudflared
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "7"
+spec:
+  project: default
+  sources:
+    - repoURL: https://bjw-s-labs.github.io/helm-charts
+      chart: app-template
+      targetRevision: 3.7.3
+      helm:
+        valueFiles:
+          - $values/kubernetes/apps/cloudflared/values.yaml
+    - repoURL: https://github.com/hrudek/iac.git
+      targetRevision: main
+      ref: values
+    - repoURL: https://github.com/hrudek/iac.git
+      targetRevision: main
+      path: kubernetes/apps/cloudflared/manifests
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cloudflared
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

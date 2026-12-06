@@ -1,0 +1,8 @@
+---
+# Same line limit as ansible-lint's built-in yamllint rules.
+extends: default
+rules:
+  line-length:
+    max: 160
+  truthy:
+    check-keys: false
