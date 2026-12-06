@@ -104,7 +104,7 @@ Legacy names stay until the corresponding system is rebuilt as part of the infra
 | — | `lab` | VM on `pve` | hosts the `lab` cluster |
 | `fra-prod-unifi-2` | `unifi` | OCI instance | UniFi OS Server |
 | — | `outpost` | OCI instance | off-site monitoring and backup target |
-| `dc1-nas-01` | `hp-<model>` | TrueNAS (bare metal, old HP PC) | hardware rule; service stays `nas.beary.cloud` |
+| `dc1-nas-01` | `hp-prodesk-600` | TrueNAS (bare metal, HP ProDesk 600 G3 DM) | hardware rule; service stays `nas.beary.cloud` |
 | `.2`, `.3`, `.4`, `.231` | `gw`/`sw-*`/`ap-*` | network gear | identify first (see on-prem runbook) |
 
 ## Repository Structure
