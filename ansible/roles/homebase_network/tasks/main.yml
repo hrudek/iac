@@ -22,6 +22,7 @@
     msg: >-
       Apply by hand inside tmux on homebase (the SSH session dies on the IP change):
       sudo netplan try --config-file {{ homebase_network_staging_dir }}/{{ homebase_network_file }} --timeout 300,
-      then from the control host: ssh -t hrudek@{{ homebase_network_address | split('/') | first }} 'sudo pkill -USR1 -f "netplan try"'.
+      then from the control host: ssh -t hrudek@{{ homebase_network_address | split('/') | first }}
+      'sudo pkill -USR1 -xf "/usr/bin/python3 /usr/sbin/netplan try --config-file .*"'.
       See docs/runbooks/k3s-prod.md.
   tags: [never, netip]

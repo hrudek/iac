@@ -10,4 +10,5 @@ disable:
 {% for component in k3s_disable %}
   - {{ component }}
 {% endfor %}
+resolv-conf: {{ k3s_resolv_conf }}
 write-kubeconfig-mode: "{{ k3s_write_kubeconfig_mode }}"

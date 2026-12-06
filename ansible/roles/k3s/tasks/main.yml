@@ -59,6 +59,19 @@
     mode: "0755"
   tags: [k3s]
 
+- name: Write k3s resolv.conf
+  ansible.builtin.copy:
+    content: |
+      {% for ns in k3s_upstream_nameservers %}
+      nameserver {{ ns }}
+      {% endfor %}
+    dest: "{{ k3s_resolv_conf }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart k3s
+  tags: [k3s]
+
 - name: Write k3s config
   ansible.builtin.template:
     src: config.yaml.j2

@@ -49,7 +49,7 @@ ssh homebase
 tmux new -s netplan
 sudo netplan try --config-file /etc/netplan-staged/99-homebase-static.yaml --timeout 300
 # from the EliteBook, within 5 minutes:
-ssh -t hrudek@10.8.10.71 'sudo pkill -USR1 -f "netplan try"'   # accepts the config
+ssh -t hrudek@10.8.10.71 'sudo pkill -USR1 -xf "/usr/bin/python3 /usr/sbin/netplan try --config-file .*"'   # accepts the config
 ```
 
 If `.71` does not answer, do nothing: netplan reverts to DHCP (`.218`). Then
@@ -69,7 +69,7 @@ The role asserts arm64/Debian, the memory cgroup and the node IP, installs
 `nfs-common` (NFS volumes for the backup and the migration pods), writes
 `/etc/rancher/k3s/config.yaml` (`--disable traefik,servicelb`,
 `--node-ip 10.8.10.71`, `--tls-san homebase,10.8.10.71`,
-`--write-kubeconfig-mode 0640`, default data dir) and installs the pinned
+`--write-kubeconfig-mode 0640`, `--resolv-conf /etc/rancher/k3s/resolv.conf` with `1.1.1.1` and `9.9.9.9` instead of the host's Tailscale MagicDNS, default data dir) and installs the pinned
 release. `local-path` (k3s built-in) is the default StorageClass.
 
 ### 3. NAS backup share
