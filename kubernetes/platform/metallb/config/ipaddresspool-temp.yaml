@@ -1,5 +1,6 @@
 ---
-# .90-.93 are still announced by the old dus-prod cluster until phase 4.
+# The old dus-prod pool 10.8.10.90-99 has autoAssign and overlaps this range:
+# create no new LoadBalancer Services on the old cluster until it is stopped.
 apiVersion: metallb.io/v1beta1
 kind: IPAddressPool
 metadata:
