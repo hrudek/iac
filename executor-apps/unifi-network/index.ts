@@ -14,6 +14,7 @@ import {
   json,
   object,
   record,
+  router,
   secrets,
   string,
   withApprovals,
@@ -26,6 +27,16 @@ const ORIGIN = `https://${HOST}`;
 const BASE = `${ORIGIN}/proxy/network/integration`;
 const SPEC_URL = `${ORIGIN}/proxy/network/api-docs/integration.json`;
 const SCHEME = { type: "apiKey", in: "header", name: "X-API-KEY" };
+
+const SITES = `
+This controller manages several sites. Only one is the user's home network:
+
+- "Drosselstr. 17a" — siteId 0ed0e32b-8b12-3617-b01c-0eefc26a3af2 — 10.8.10.0/24, gateway 10.8.10.1.
+  The home network. Use it when the user says "my network", "here" or "at home".
+- "Dachsberg" — siteId d5538e3d-46f2-3fbc-9146-5d386a13984b — 192.168.1.0/24. Another location;
+  only read or change it when the user explicitly names it.
+- "Default" — siteId 88f7af54-98f8-306a-a1c7-c9349722b1f6 — empty.
+`;
 
 const unifi = defineProvider({
   name: "UniFi Network (self-hosted)",
@@ -86,5 +97,10 @@ export default defineApp(requirements, async ({ app, cache, fetch, signal }) => 
     // Every write (create/update/delete, device/port/client actions) needs approval.
     (tool) => (tool.kind === "mutation" ? always() : undefined),
   );
-  return { tools };
+  return {
+    tools: router(tools, {
+      description: "UniFi Network Integration API of Hendrik's self-hosted UniFi OS Server (several sites).",
+      instructions: SITES,
+    }),
+  };
 });

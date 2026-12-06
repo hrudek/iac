@@ -38,6 +38,8 @@ Proxmox on Intel Mac Mini (16GB RAM). Storage on TrueNAS SCALE (`10.8.10.40`, 22
 | 10.8.10.92 | CoreDNS (DNS 53 UDP/TCP) |
 | 10.8.10.93 | Home Assistant Shelly CoIoT (5683 UDP) |
 
+UniFi site: **Drosselstr. 17a** (`0ed0e32b-8b12-3617-b01c-0eefc26a3af2`). The controller also manages other sites (Dachsberg); see [AGENTS.md](AGENTS.md).
+
 Gateway: `10.8.10.1` — LAN DNS: `10.8.10.92` (CoreDNS, UDP/TCP). Node bootstrap uses independent upstream DNS; see [DNS setup](docs/dns.md).
 
 ### Clusters
