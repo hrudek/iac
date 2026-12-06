@@ -1,5 +1,7 @@
 # Agent notes for this repo
 
+**Active work:** infrastructure rebuild, see [docs/runbooks/rebuild-2026-12.md](docs/runbooks/rebuild-2026-12.md). Read it before changing anything.
+
 ## UniFi sites
 
 The self-hosted UniFi controller (`unifi.beary.cloud`, API `unifi-api.rudek.dev`, Executor app `unifi-network`) manages several sites. **Only one is this home network:**
