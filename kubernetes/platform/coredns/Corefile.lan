@@ -1,0 +1,33 @@
+# LAN DNS, shared by the cluster CoreDNS (10.8.10.92) and the devbox
+# container (10.8.10.20). Same answers as
+# kubernetes/infrastructure/dus-prod/coredns/values.yaml.
+beary.cloud:53 {
+    errors
+    log
+    hosts {
+        10.8.10.90  home.beary.cloud
+        10.8.10.91  mqtt.beary.cloud
+        10.8.10.40  nas.beary.cloud
+        fallthrough
+    }
+    template IN A {
+        match ^(.+\.)?prod\.beary\.cloud\.$
+        answer "{{ .Name }} 60 IN A 10.8.10.90"
+        fallthrough
+    }
+    forward . 1.1.1.1 1.0.0.1
+    cache 30
+}
+
+.:53 {
+    errors
+    health {
+        lameduck 10s
+    }
+    ready
+    log
+    forward . 1.1.1.1 1.0.0.1
+    cache 300
+    reload
+    loadbalance
+}
