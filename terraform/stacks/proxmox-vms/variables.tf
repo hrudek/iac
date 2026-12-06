@@ -24,3 +24,9 @@ variable "ssh_public_keys" {
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGCC5gpZlCnQxzZ9zy9j7/RaP/nCw7RvPjgqUCJCphCw k3s_onprem",
   ]
 }
+
+variable "devbox_memory_mb" {
+  description = "Memory of the devbox VM in MB."
+  type        = number
+  default     = 8192
+}

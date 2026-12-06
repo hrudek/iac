@@ -44,7 +44,7 @@ resource "proxmox_virtual_environment_vm" "devbox" {
   }
 
   memory {
-    dedicated = 8192
+    dedicated = var.devbox_memory_mb
   }
 
   disk {
