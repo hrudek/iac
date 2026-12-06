@@ -1,0 +1,11 @@
+---
+# Inventory for the prod k3s cluster (single node).
+# ansible_host stays the SSH alias "homebase" so the same inventory works
+# before (10.8.10.218) and after (10.8.10.71) the netip change.
+all:
+  children:
+    k3s_server:
+      hosts:
+        homebase:
+          ansible_user: hrudek
+          ansible_python_interpreter: /usr/bin/python3

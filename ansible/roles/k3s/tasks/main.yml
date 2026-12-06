@@ -1,0 +1,136 @@
+---
+- name: Check platform
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['architecture'] == 'aarch64'
+      - ansible_facts['distribution'] == 'Debian'
+    fail_msg: k3s role expects Debian arm64 (homebase, Pi 5).
+  tags: [k3s]
+
+- name: Keep the memory cgroup enabled on the kernel command line
+  ansible.builtin.replace:
+    path: "{{ k3s_cmdline_file }}"
+    regexp: '^((?!.*\bcgroup_enable=memory\b).*\S)\s*$'
+    replace: '\1 cgroup_enable=memory'
+  register: k3s_cmdline
+  tags: [k3s]
+
+- name: Read active cgroup controllers
+  ansible.builtin.slurp:
+    src: /sys/fs/cgroup/cgroup.controllers
+  register: k3s_cgroup_controllers
+  tags: [k3s]
+
+- name: Require the memory cgroup
+  ansible.builtin.assert:
+    that:
+      - "'memory' in (k3s_cgroup_controllers.content | b64decode).split()"
+      - not k3s_cmdline.changed
+    fail_msg: >-
+      The memory cgroup is not active. cgroup_enable=memory is now in {{ k3s_cmdline_file }};
+      reboot homebase and run the playbook again.
+  tags: [k3s]
+
+- name: Require the node IP on the host
+  ansible.builtin.assert:
+    that:
+      - k3s_node_ip in ansible_facts['all_ipv4_addresses']
+    fail_msg: >-
+      {{ k3s_node_ip }} is not configured on the host. Apply the static IP first
+      (--tags netip, then netplan try; see docs/runbooks/k3s-prod.md).
+  tags: [k3s]
+
+- name: Install packages for NFS volumes (backup CronJob, migration helper pods)
+  ansible.builtin.apt:
+    name:
+      - curl
+      - nfs-common
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  tags: [k3s]
+
+- name: Create k3s config directory
+  ansible.builtin.file:
+    path: /etc/rancher/k3s
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  tags: [k3s]
+
+- name: Write k3s config
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: /etc/rancher/k3s/config.yaml
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Restart k3s
+  tags: [k3s]
+
+- name: Read installed k3s version
+  ansible.builtin.command: /usr/local/bin/k3s --version
+  register: k3s_installed
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  tags: [k3s]
+
+- name: Download the k3s install script for the pinned release
+  ansible.builtin.get_url:
+    url: "https://raw.githubusercontent.com/k3s-io/k3s/{{ k3s_version | urlencode }}/install.sh"
+    dest: /usr/local/bin/k3s-install.sh
+    owner: root
+    group: root
+    mode: "0755"
+  tags: [k3s]
+
+- name: Install k3s {{ k3s_version }}
+  ansible.builtin.command: /usr/local/bin/k3s-install.sh
+  environment:
+    INSTALL_K3S_VERSION: "{{ k3s_version }}"
+    INSTALL_K3S_EXEC: server
+  when: k3s_installed.rc != 0 or k3s_version not in k3s_installed.stdout
+  changed_when: true
+  tags: [k3s]
+
+- name: Start and enable k3s
+  ansible.builtin.systemd_service:
+    name: k3s
+    state: started
+    enabled: true
+  # In check mode on a fresh host the unit does not exist yet.
+  when: not (ansible_check_mode and k3s_installed.rc != 0)
+  tags: [k3s]
+
+- name: Apply pending k3s restarts
+  ansible.builtin.meta: flush_handlers
+  tags: [k3s]
+
+- name: Wait for the node to be Ready
+  ansible.builtin.command: >-
+    /usr/local/bin/k3s kubectl wait --for=condition=Ready
+    node/{{ ansible_facts['hostname'] }} --timeout=300s
+  changed_when: false
+  tags: [k3s]
+
+- name: Read the kubeconfig
+  ansible.builtin.slurp:
+    src: /etc/rancher/k3s/k3s.yaml
+  register: k3s_kubeconfig
+  no_log: true
+  tags: [never, kubeconfig]
+
+- name: Write the kubeconfig on the control host
+  ansible.builtin.copy:
+    content: >-
+      {{ k3s_kubeconfig.content | b64decode
+         | replace('https://127.0.0.1:6443', 'https://' ~ k3s_node_ip ~ ':6443')
+         | replace(': default', ': prod') }}
+    dest: "{{ k3s_kubeconfig_local_path }}"
+    mode: "0600"
+  delegate_to: localhost
+  become: false
+  no_log: true
+  tags: [never, kubeconfig]

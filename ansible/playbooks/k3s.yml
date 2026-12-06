@@ -1,0 +1,8 @@
+---
+# Prod k3s on homebase. Steps and tags: docs/runbooks/k3s-prod.md.
+- name: Prod k3s server
+  hosts: k3s_server
+  become: true
+  roles:
+    - role: homebase_network
+    - role: k3s

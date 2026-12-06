@@ -1,0 +1,12 @@
+---
+homebase_network_interface: eth0
+homebase_network_address: 10.8.10.71/24
+homebase_network_gateway: 10.8.10.1
+# Public resolvers: the node must not depend on the in-cluster LAN CoreDNS.
+homebase_network_nameservers:
+  - 1.1.1.1
+  - 9.9.9.9
+# Outside /etc/netplan so it only takes effect through `netplan try --config-file`.
+homebase_network_staging_dir: /etc/netplan-staged
+# Sorts after the NetworkManager file 90-NM-<uuid>.yaml so these keys win the merge.
+homebase_network_file: 99-homebase-static.yaml
