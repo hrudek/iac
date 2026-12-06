@@ -32,6 +32,33 @@ controllers:
           ZIGBEE2MQTT_CONFIG_FRONTEND_ENABLED: "true"
           ZIGBEE2MQTT_CONFIG_FRONTEND_PORT: "8080"
           ZIGBEE2MQTT_CONFIG_ADVANCED_LOG_OUTPUT: '["console"]'
+        # On "Adapter disconnected" (e.g. ASH_NCP_FATAL_ERROR) Z2M stops its
+        # extensions, which closes the frontend listener, then hangs in
+        # zigbee.stop() without exiting. A dead :8080 therefore means a dead
+        # adapter. Deliberately not MQTT-based: a broker blip must not restart Z2M.
+        probes:
+          startup:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /
+                port: 8080
+              periodSeconds: 10
+              timeoutSeconds: 5
+              failureThreshold: 30  # up to 5 min for adapter init
+          liveness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /
+                port: 8080
+              periodSeconds: 30
+              timeoutSeconds: 5
+              failureThreshold: 4  # ~2 min of a closed port before restart
+          readiness:
+            enabled: false
         resources:
           requests:
             cpu: 50m
