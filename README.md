@@ -114,7 +114,11 @@ Legacy names stay until the corresponding system is rebuilt as part of the infra
 | `fra-prod-unifi-2` | `unifi` | OCI instance | UniFi OS Server |
 | — | `outpost` | OCI instance | off-site monitoring and backup target |
 | `dc1-nas-01` | `hp-prodesk-600` | TrueNAS (bare metal, HP ProDesk 600 G3 DM) | hardware rule; service name stays `nas.beary.cloud` |
-| `.2`, `.3`, `.4`, `.231` | `gw`/`sw-*`/`ap-*` | network gear | identify first (see on-prem runbook) |
+| USW Lite 16 PoE (`10.8.10.2`) | `sw-<place>` | switch | identified via UniFi API; name after its location |
+| USW Flex (`10.8.10.3`) | `sw-<place>` | switch | identified via UniFi API |
+| AC LR (`10.8.10.4`) | `ap-<place>` | access point | identified via UniFi API |
+| U7 Lite (`10.8.10.231`) | `ap-<place>` | access point | identified via UniFi API |
+| USG 3P (gateway `10.8.10.1`) | `gw` | gateway | |
 
 ## Repository Structure
 

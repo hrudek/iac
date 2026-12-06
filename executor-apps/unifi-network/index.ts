@@ -7,7 +7,6 @@
 // callers and without security schemes, so the document is loaded with the
 // account's key and patched to declare the X-API-KEY header.
 import {
-  accountRouter,
   decodeJson,
   defineApp,
   defineProvider,
@@ -26,6 +25,7 @@ const HOST = "unifi-api.rudek.dev";
 const ORIGIN = `https://${HOST}`;
 const BASE = `${ORIGIN}/proxy/network/integration`;
 const SPEC_URL = `${ORIGIN}/proxy/network/api-docs/integration.json`;
+const SCHEME = { type: "apiKey", in: "header", name: "X-API-KEY" };
 
 const unifi = defineProvider({
   name: "UniFi Network (self-hosted)",
@@ -54,47 +54,37 @@ const unifi = defineProvider({
 
 const requirements = { app: { accounts: { unifi } } };
 
-export default defineApp(requirements, async ({ app, cache, fetch, signal }) => ({
-  tools: await accountRouter(
-    [app.accounts.unifi],
-    async (account) => {
-      const document = await cache.forAccount(account).get({
-        key: ["openapi-definition", SPEC_URL],
-        schema: record(json()),
-        freshFor: "6 hours",
-        load: async ({ fetch, signal }) =>
-          decodeJson(
-            await fetch(SPEC_URL, { signal, headers: account.headers() }),
-            record(json()),
-          ),
-      });
-      return withApprovals(
-        liveOpenapiRouter({
-          source: { document },
-          baseUrl: BASE,
-          allowedOrigin: ORIGIN,
-          securitySchemes: { unifiApiKey: { type: "apiKey", in: "header", name: "X-API-KEY" } },
-          methods: {
-            apiKey: [{ scheme: "unifiApiKey", field: "key", part: "value", prefix: "" }],
-          },
-          oauth: [],
-          patches: [
-            {
-              op: "add",
-              path: "/components/securitySchemes",
-              value: { unifiApiKey: { type: "apiKey", in: "header", name: "X-API-KEY" } },
-            },
-            { op: "add", path: "/security", value: [{ unifiApiKey: [] }] },
-          ],
-          cache,
-          fetch,
-          signal,
-          account,
-        }),
-        // Every write (create/update/delete, device/port/client actions) needs approval.
-        (tool) => (tool.kind === "mutation" ? always() : undefined),
-      );
-    },
-    { signal },
-  ),
-}));
+// One app-scoped account: tools take the API's own input, no accountId.
+export default defineApp(requirements, async ({ app, cache, fetch, signal }) => {
+  const account = app.accounts.unifi;
+  const document = await cache.forAccount(account).get({
+    key: ["openapi-definition", SPEC_URL],
+    schema: record(json()),
+    freshFor: "6 hours",
+    load: async ({ fetch, signal }) =>
+      decodeJson(await fetch(SPEC_URL, { signal, headers: account.headers() }), record(json())),
+  });
+  const tools = withApprovals(
+    liveOpenapiRouter({
+      source: { document },
+      baseUrl: BASE,
+      allowedOrigin: ORIGIN,
+      securitySchemes: { unifiApiKey: SCHEME },
+      methods: {
+        apiKey: [{ scheme: "unifiApiKey", field: "key", part: "value", prefix: "" }],
+      },
+      oauth: [],
+      patches: [
+        { op: "add", path: "/components/securitySchemes", value: { unifiApiKey: SCHEME } },
+        { op: "add", path: "/security", value: [{ unifiApiKey: [] }] },
+      ],
+      cache,
+      fetch,
+      signal,
+      account,
+    }),
+    // Every write (create/update/delete, device/port/client actions) needs approval.
+    (tool) => (tool.kind === "mutation" ? always() : undefined),
+  );
+  return { tools };
+});
