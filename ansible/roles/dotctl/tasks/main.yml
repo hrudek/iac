@@ -5,15 +5,25 @@
     path: "{{ dotctl_home }}/.config/op/service-account.env"
   register: dotctl_sa_env
 
+- name: Look for a finished dotctl bootstrap
+  ansible.builtin.stat:
+    path: "{{ dotctl_marker }}"
+  register: dotctl_marker_stat
+
+- name: Decide whether dotctl runs
+  ansible.builtin.set_fact:
+    dotctl_skipped: "{{ not dotctl_sa_env.stat.exists or dotctl_gh_token | length == 0 }}"
+    dotctl_done: "{{ dotctl_marker_stat.stat.exists }}"
+
 - name: Report the skipped dotctl bootstrap
   ansible.builtin.debug:
     msg: >-
       Skipped dotctl: {{ dotctl_home }}/.config/op/service-account.env is missing
       or GH_TOKEN is not set on the controller.
-  when: not dotctl_sa_env.stat.exists or dotctl_gh_token | length == 0
+  when: dotctl_skipped and not dotctl_done
 
 - name: Bootstrap dotfiles with dotctl
-  when: dotctl_sa_env.stat.exists and dotctl_gh_token | length > 0
+  when: not dotctl_skipped and not dotctl_done
   become: true
   become_user: "{{ dotctl_user }}"
   block:
@@ -45,14 +55,28 @@
         version: main
         update: false
 
-    # Without a TTY, dotctl's github_auth only passes with a token. dotctl
-    # calls sudo itself, which only works before admin_password locks sudo.
+    # Without a TTY, dotctl's github_auth only passes with a token.
     - name: Run dotctl init (headless)
       ansible.builtin.command:
         cmd: "bash {{ dotctl_home }}/dotfiles/dotctl --yes init"
         chdir: "{{ dotctl_home }}"
-        creates: "{{ dotctl_home }}/.local/bin/dotctl"
       environment:
         GH_TOKEN: "{{ dotctl_gh_token }}"
         XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][dotctl_user][1] }}"
-      no_log: true
+      changed_when: true
+
+    - name: Create the state directory
+      ansible.builtin.file:
+        path: "{{ dotctl_marker | dirname }}"
+        state: directory
+        mode: "0755"
+
+    - name: Mark the dotctl bootstrap as done
+      ansible.builtin.copy:
+        dest: "{{ dotctl_marker }}"
+        content: ""
+        mode: "0644"
+
+    - name: Record the finished bootstrap
+      ansible.builtin.set_fact:
+        dotctl_done: true

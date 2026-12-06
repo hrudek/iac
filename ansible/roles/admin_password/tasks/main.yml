@@ -7,6 +7,12 @@
 - name: Set the password and require it for sudo
   when: admin_password_hash | length > 0
   block:
+    - name: Check the password hash format
+      ansible.builtin.assert:
+        that: admin_password_hash is match('^\$6\$')
+        fail_msg: HRUDEK_PASSWORD_HASH must be a sha512-crypt hash (openssl passwd -6).
+        quiet: true
+
     - name: Set the user's password
       ansible.builtin.user:
         name: "{{ admin_password_user }}"
@@ -14,15 +20,53 @@
         update_password: always
       no_log: true
 
-    - name: Run pending handlers while sudo needs no password
-      ansible.builtin.meta: flush_handlers
+    - name: Look for the passwordless sudo rule from cloud-init
+      ansible.builtin.stat:
+        path: "{{ admin_password_nopasswd_file }}"
+      register: admin_password_nopasswd
 
-    - name: Remove the passwordless sudo rule from cloud-init
-      ansible.builtin.file:
-        path: /etc/sudoers.d/90-cloud-init-users
-        state: absent
+    - name: Lock sudo behind the password
+      when: admin_password_nopasswd.stat.exists
+      block:
+        - name: Warn that sudo stays passwordless until dotctl finishes
+          ansible.builtin.debug:
+            msg: >-
+              Kept {{ admin_password_nopasswd_file }}: the dotctl bootstrap did not finish.
+              Fix it and re-run the playbook to lock sudo.
+          when: not (dotctl_done | default(false) or dotctl_skipped | default(false))
 
-    - name: Validate the sudoers configuration
-      ansible.builtin.command:
-        cmd: visudo -c
-      changed_when: false
+        - name: Lock sudo
+          when: dotctl_done | default(false) or dotctl_skipped | default(false)
+          block:
+            - name: Read the sudo group
+              ansible.builtin.getent:
+                database: group
+                key: sudo
+
+            - name: Read the sudoers rules without the cloud-init file
+              ansible.builtin.command:
+                cmd: grep -E '^%sudo[[:space:]]+ALL=\(ALL(:ALL)?\)[[:space:]]+ALL$' /etc/sudoers
+              register: admin_password_sudo_rule
+              changed_when: false
+              failed_when: false
+
+            - name: Check that the user keeps sudo with a password
+              ansible.builtin.assert:
+                that:
+                  - admin_password_user in ansible_facts['getent_group']['sudo'][2].split(',')
+                  - admin_password_sudo_rule.rc == 0
+                fail_msg: "{{ admin_password_user }} would lose sudo without {{ admin_password_nopasswd_file }}."
+
+            - name: Validate the sudoers configuration
+              ansible.builtin.command:
+                cmd: visudo -c
+              changed_when: false
+
+            - name: Flush pending handlers while sudo needs no password
+              ansible.builtin.meta: flush_handlers
+
+            # Last task with become: sudo needs the password from here on.
+            - name: Remove the passwordless sudo rule from cloud-init
+              ansible.builtin.file:
+                path: "{{ admin_password_nopasswd_file }}"
+                state: absent
