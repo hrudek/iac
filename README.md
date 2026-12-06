@@ -54,9 +54,9 @@ Gateway: `10.8.10.1` — LAN DNS: `10.8.10.92` (CoreDNS, UDP/TCP). Node bootstra
 
 | Node | IP | Role | vCPU | RAM | k3s |
 |------|----|------|------|-----|-----|
-| dus-cp-01 | 10.8.10.70 | control plane | 2 | 4GB | v1.32.4 |
-| dus-worker-01 | 10.8.10.71 | worker | 2 | 4GB | v1.32.4 |
-| dus-worker-02 | 10.8.10.72 | worker | 2 | 4GB | v1.32.4 |
+| dus-cp-01 | 10.8.10.70 | control plane | 2 | 4GB | v1.35.4 |
+| dus-worker-01 | 10.8.10.71 | worker | 2 | 4GB | v1.35.4 |
+| dus-worker-02 | 10.8.10.72 | worker | 2 | 4GB | v1.35.4 |
 
 ## Naming Scheme
 
