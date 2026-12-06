@@ -68,17 +68,26 @@ A handful of known machines, not a fleet. Names stay short and boring; context l
 | VMs and cloud instances | what it **does**: function | `devbox`, `lab`, `unifi`, `outpost` |
 | Kubernetes clusters | environment | `prod`, `lab` |
 | Network gear | type + place in the house | `gw`, `sw-rack`, `ap-flur` |
-| Services (what people and devices use) | `<service>.beary.cloud` | `home`, `mqtt`, `zigbee`, `unifi`, `nas`, `argocd` |
+| Services (what people and devices use) | `<service>.rudek.dev` | `home`, `mqtt`, `zigbee`, `unifi`, `nas`, `argocd` |
 
 ### Rules
 
 1. Lowercase `a-z0-9-`, short (≈12 chars max), easy to type.
 2. No environment, site or role in hostnames. Those go into metadata: Tailscale tags (`tag:prod`, `tag:lab`, `tag:cloud`), Proxmox tags, Kubernetes labels.
 3. Numeric suffix only when there really are several: `lab-1`, `lab-2`. Duplicate hardware gets `-2`.
-4. Devices and configs point to service names (`mqtt.beary.cloud`), never to hostnames or cluster-internal names.
-5. Cluster ingress domains `*.prod.beary.cloud` / `*.lab.beary.cloud` are for internal routing and testing only.
+4. Devices and configs point to service names (`mqtt.rudek.dev`), never to hostnames or cluster-internal names.
+5. Cluster ingress domains `*.prod.rudek.dev` / `*.lab.rudek.dev` are for internal routing and testing only.
 6. Kubernetes node name = hostname of the machine/VM it runs on.
 7. Hosts are reached via Tailscale MagicDNS short names (`ssh homebase`). Never use `.local` (reserved for mDNS).
+
+### Domains
+
+| Domain | Status | Use |
+|--------|--------|-----|
+| `rudek.dev` | primary | all **new** service names and records |
+| `beary.cloud` | legacy | existing records keep working; do not add new ones |
+
+Both zones are hosted on Cloudflare (same nameserver pair). Existing `beary.cloud` names are not migrated proactively: move a service to `rudek.dev` when it is rebuilt, and keep the old name as an alias (CNAME, extra ingress host) until nothing references it. Device-facing names (e.g. `unifi.beary.cloud` inform URL, `mqtt.beary.cloud`) stay until the devices are re-pointed.
 
 ### Grandfathered names
 
@@ -104,7 +113,7 @@ Legacy names stay until the corresponding system is rebuilt as part of the infra
 | — | `lab` | VM on `pve` | hosts the `lab` cluster |
 | `fra-prod-unifi-2` | `unifi` | OCI instance | UniFi OS Server |
 | — | `outpost` | OCI instance | off-site monitoring and backup target |
-| `dc1-nas-01` | `hp-prodesk-600` | TrueNAS (bare metal, HP ProDesk 600 G3 DM) | hardware rule; service stays `nas.beary.cloud` |
+| `dc1-nas-01` | `hp-prodesk-600` | TrueNAS (bare metal, HP ProDesk 600 G3 DM) | hardware rule; service name stays `nas.beary.cloud` |
 | `.2`, `.3`, `.4`, `.231` | `gw`/`sw-*`/`ap-*` | network gear | identify first (see on-prem runbook) |
 
 ## Repository Structure
