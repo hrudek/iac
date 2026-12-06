@@ -1,0 +1,26 @@
+---
+- name: Add the mise apt repository
+  ansible.builtin.deb822_repository:
+    name: mise
+    types: deb
+    uris: https://mise.jdx.dev/deb
+    suites: stable
+    components: main
+    signed_by: https://mise.jdx.dev/gpg-key.pub
+
+- name: Add the GitHub CLI apt repository
+  ansible.builtin.deb822_repository:
+    name: github-cli
+    types: deb
+    uris: https://cli.github.com/packages
+    suites: stable
+    components: main
+    signed_by: https://cli.github.com/packages/githubcli-archive-keyring.gpg
+
+- name: Install mise and gh
+  ansible.builtin.apt:
+    name:
+      - mise
+      - gh
+    state: present
+    update_cache: true

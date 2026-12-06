@@ -1,0 +1,6 @@
+---
+dotctl_user: hrudek
+dotctl_home: "/home/{{ dotctl_user }}"
+dotctl_repo: https://github.com/hrudek/dotfiles
+dotctl_gh_token: "{{ lookup('ansible.builtin.env', 'GH_TOKEN') }}"
+dotctl_marker: "{{ dotctl_home }}/.local/state/dotctl-bootstrap.done"

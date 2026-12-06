@@ -1,0 +1,12 @@
+---
+- name: Configure the devbox
+  hosts: devboxes
+  become: true
+  roles:
+    - base
+    - docker
+    - dev_tools
+    - tailscale
+    - coredns_lan
+    - dotctl
+    - admin_password # last: removes passwordless sudo

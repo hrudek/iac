@@ -1,0 +1,5 @@
+---
+admin_password_user: hrudek
+# sha512-crypt hash, computed on the controller.
+admin_password_hash: "{{ lookup('ansible.builtin.env', 'HRUDEK_PASSWORD_HASH') }}"
+admin_password_nopasswd_file: /etc/sudoers.d/90-cloud-init-users

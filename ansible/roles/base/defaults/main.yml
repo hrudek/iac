@@ -1,0 +1,16 @@
+---
+base_user: hrudek
+base_packages:
+  - build-essential
+  - ca-certificates
+  - curl
+  - dnsutils
+  - fish
+  - git
+  - htop
+  - jq
+  - qemu-guest-agent
+  - stow
+  - tmux
+  - unattended-upgrades
+  - unzip

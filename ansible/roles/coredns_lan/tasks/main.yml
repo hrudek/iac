@@ -1,0 +1,31 @@
+---
+- name: Create the CoreDNS directory
+  ansible.builtin.file:
+    path: "{{ coredns_lan_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Render the Corefile
+  ansible.builtin.template:
+    src: Corefile.j2
+    dest: "{{ coredns_lan_dir }}/Corefile"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart coredns-lan
+
+- name: Render the compose file
+  ansible.builtin.template:
+    src: compose.yaml.j2
+    dest: "{{ coredns_lan_dir }}/compose.yaml"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Start CoreDNS
+  community.docker.docker_compose_v2:
+    project_src: "{{ coredns_lan_dir }}"
+    state: present
+    pull: missing

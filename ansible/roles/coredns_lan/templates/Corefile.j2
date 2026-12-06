@@ -1,0 +1,5 @@
+# Managed by Ansible, rendered from kubernetes/platform/coredns/Corefile.lan
+{{ lookup('ansible.builtin.file', coredns_lan_corefile_src)
+   | regex_replace('(?m)^(\S+:53 \{)$', '\\1\n    bind ' ~ coredns_lan_listen)
+   | regex_replace('(?m)^(\s+)health \{$', '\\1health 127.0.0.1:8053 {')
+   | regex_replace('(?m)^(\s+)ready$', '\\1ready 127.0.0.1:8181') }}

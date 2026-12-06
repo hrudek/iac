@@ -1,0 +1,82 @@
+---
+# The service account token is placed by hand, never by Ansible.
+- name: Look for the 1Password service account token
+  ansible.builtin.stat:
+    path: "{{ dotctl_home }}/.config/op/service-account.env"
+  register: dotctl_sa_env
+
+- name: Look for a finished dotctl bootstrap
+  ansible.builtin.stat:
+    path: "{{ dotctl_marker }}"
+  register: dotctl_marker_stat
+
+- name: Decide whether dotctl runs
+  ansible.builtin.set_fact:
+    dotctl_skipped: "{{ not dotctl_sa_env.stat.exists or dotctl_gh_token | length == 0 }}"
+    dotctl_done: "{{ dotctl_marker_stat.stat.exists }}"
+
+- name: Report the skipped dotctl bootstrap
+  ansible.builtin.debug:
+    msg: >-
+      Skipped dotctl: {{ dotctl_home }}/.config/op/service-account.env is missing
+      or GH_TOKEN is not set on the controller.
+  when: dotctl_skipped and not dotctl_done
+
+- name: Bootstrap dotfiles with dotctl
+  when: not dotctl_skipped and not dotctl_done
+  become: true
+  become_user: "{{ dotctl_user }}"
+  block:
+    - name: Read the user's uid
+      ansible.builtin.getent:
+        database: passwd
+        key: "{{ dotctl_user }}"
+
+    - name: Read the gh login state
+      ansible.builtin.command:
+        cmd: gh auth status --hostname github.com
+      register: dotctl_gh_status
+      changed_when: false
+      failed_when: false
+
+    # gh refuses to store a token while GH_TOKEN is set, so it goes in on stdin.
+    - name: Log gh in for later dotctl runs
+      ansible.builtin.command:
+        cmd: gh auth login --hostname github.com --with-token
+        stdin: "{{ dotctl_gh_token }}"
+      no_log: true
+      changed_when: true
+      when: dotctl_gh_status.rc != 0
+
+    - name: Clone the dotfiles repository
+      ansible.builtin.git:
+        repo: "{{ dotctl_repo }}"
+        dest: "{{ dotctl_home }}/dotfiles"
+        version: main
+        update: false
+
+    # Without a TTY, dotctl's github_auth only passes with a token.
+    - name: Run dotctl init (headless)
+      ansible.builtin.command:
+        cmd: "bash {{ dotctl_home }}/dotfiles/dotctl --yes init"
+        chdir: "{{ dotctl_home }}"
+      environment:
+        GH_TOKEN: "{{ dotctl_gh_token }}"
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][dotctl_user][1] }}"
+      changed_when: true
+
+    - name: Create the state directory
+      ansible.builtin.file:
+        path: "{{ dotctl_marker | dirname }}"
+        state: directory
+        mode: "0755"
+
+    - name: Mark the dotctl bootstrap as done
+      ansible.builtin.copy:
+        dest: "{{ dotctl_marker }}"
+        content: ""
+        mode: "0644"
+
+    - name: Record the finished bootstrap
+      ansible.builtin.set_fact:
+        dotctl_done: true
