@@ -1,6 +1,5 @@
-# LAN DNS, shared by the cluster CoreDNS (10.8.10.92) and the devbox
-# container (10.8.10.20). Same answers as
-# kubernetes/infrastructure/dus-prod/coredns/values.yaml.
+# LAN DNS for the devbox CoreDNS container (10.8.10.20).
+# Keep the answers identical to the cluster CoreDNS (10.8.10.92).
 beary.cloud:53 {
     errors
     log

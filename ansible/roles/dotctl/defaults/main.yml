@@ -2,3 +2,4 @@
 dotctl_user: hrudek
 dotctl_home: "/home/{{ dotctl_user }}"
 dotctl_repo: https://github.com/hrudek/dotfiles
+dotctl_gh_token: "{{ lookup('ansible.builtin.env', 'GH_TOKEN') }}"

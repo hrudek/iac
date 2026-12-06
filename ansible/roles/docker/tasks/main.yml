@@ -6,7 +6,6 @@
     uris: https://download.docker.com/linux/ubuntu
     suites: "{{ ansible_facts['distribution_release'] }}"
     components: stable
-    architectures: "{{ 'arm64' if ansible_facts['architecture'] == 'aarch64' else 'amd64' }}"
     signed_by: https://download.docker.com/linux/ubuntu/gpg
 
 - name: Install Docker CE

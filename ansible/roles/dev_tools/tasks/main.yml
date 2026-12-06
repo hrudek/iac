@@ -6,7 +6,6 @@
     uris: https://mise.jdx.dev/deb
     suites: stable
     components: main
-    architectures: "{{ dev_tools_arch }}"
     signed_by: https://mise.jdx.dev/gpg-key.pub
 
 - name: Add the GitHub CLI apt repository
@@ -16,7 +15,6 @@
     uris: https://cli.github.com/packages
     suites: stable
     components: main
-    architectures: "{{ dev_tools_arch }}"
     signed_by: https://cli.github.com/packages/githubcli-archive-keyring.gpg
 
 - name: Install mise and gh

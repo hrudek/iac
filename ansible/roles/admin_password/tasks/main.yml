@@ -1,0 +1,28 @@
+---
+- name: Report the skipped password change
+  ansible.builtin.debug:
+    msg: "Skipped password and sudo lockdown: HRUDEK_PASSWORD_HASH is not set on the controller."
+  when: admin_password_hash | length == 0
+
+- name: Set the password and require it for sudo
+  when: admin_password_hash | length > 0
+  block:
+    - name: Set the user's password
+      ansible.builtin.user:
+        name: "{{ admin_password_user }}"
+        password: "{{ admin_password_hash }}"
+        update_password: always
+      no_log: true
+
+    - name: Run pending handlers while sudo needs no password
+      ansible.builtin.meta: flush_handlers
+
+    - name: Remove the passwordless sudo rule from cloud-init
+      ansible.builtin.file:
+        path: /etc/sudoers.d/90-cloud-init-users
+        state: absent
+
+    - name: Validate the sudoers configuration
+      ansible.builtin.command:
+        cmd: visudo -c
+      changed_when: false

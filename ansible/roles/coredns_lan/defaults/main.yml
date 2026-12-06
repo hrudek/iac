@@ -2,5 +2,5 @@
 coredns_lan_image: docker.io/coredns/coredns:1.15.0
 coredns_lan_listen: "{{ ansible_host }}"
 coredns_lan_dir: /opt/coredns-lan
-# Shared with the cluster CoreDNS; the template only adds host-specific binds.
+# Must answer like the cluster CoreDNS; the template only adds host-specific binds.
 coredns_lan_corefile_src: "{{ playbook_dir }}/../../kubernetes/platform/coredns/Corefile.lan"

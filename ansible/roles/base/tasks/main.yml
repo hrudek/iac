@@ -22,15 +22,6 @@
     group: root
     mode: "0644"
 
-- name: Allow passwordless sudo for the admin user
-  ansible.builtin.copy:
-    dest: "/etc/sudoers.d/{{ base_user }}"
-    content: "{{ base_user }} ALL=(ALL) NOPASSWD:ALL\n"
-    owner: root
-    group: root
-    mode: "0440"
-    validate: visudo -cf %s
-
 - name: Use fish as the login shell
   ansible.builtin.user:
     name: "{{ base_user }}"

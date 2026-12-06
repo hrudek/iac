@@ -1,6 +1,4 @@
 ---
-# ansible-playbook -i inventory/hosts.yml playbooks/devbox.yml
-# Optional: TAILSCALE_AUTHKEY in the environment joins the tailnet.
 - name: Configure the devbox
   hosts: devboxes
   become: true
@@ -11,3 +9,4 @@
     - tailscale
     - coredns_lan
     - dotctl
+    - admin_password # last: removes passwordless sudo

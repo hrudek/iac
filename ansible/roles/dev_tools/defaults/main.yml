@@ -1,2 +1,0 @@
----
-dev_tools_arch: "{{ 'arm64' if ansible_facts['architecture'] == 'aarch64' else 'amd64' }}"
