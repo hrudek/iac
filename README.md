@@ -58,47 +58,54 @@ Gateway: `10.8.10.1` — LAN DNS: `10.8.10.92` (CoreDNS, UDP/TCP). Node bootstra
 
 ## Naming Scheme
 
-IATA airport code + role + index. Location-first, tool-agnostic.
+A handful of known machines, not a fleet. Names stay short and boring; context lives in metadata, not in the name. Inspired by Mitchell Hashimoto's [nixos-config](https://github.com/mitchellh/nixos-config) (`macbook-pro-m1`, `vm-aarch64`).
 
-```
-{iata}-{role}-{index}     →   dus-cp-01, dus-wk-01, cgn-wk-01
-{iata}-{env}              →   dus-prod, dus-dev, fra-prod
-```
+### Layers
 
-### Location codes
+| Layer | Pattern | Examples |
+|-------|---------|----------|
+| Hardware (physical devices) | what the device **is**: model/platform | `hp-elitebook`, `iphone-16`, `mac-mini-2018`, `rpi5` |
+| VMs and cloud instances | what it **does**: function | `devbox`, `lab`, `unifi`, `outpost` |
+| Kubernetes clusters | environment | `prod`, `lab` |
+| Network gear | type + place in the house | `gw`, `sw-rack`, `ap-flur` |
+| Services (what people and devices use) | `<service>.beary.cloud` | `home`, `mqtt`, `zigbee`, `unifi`, `nas`, `argocd` |
 
-| Code | Location | Notes |
-|------|----------|-------|
-| `dus` | Düsseldorf region (Moers) | primary site |
-| `oci` | OCI region | use OCI region IATA (e.g. `fra` for Frankfurt) |
+### Rules
 
-Multiple sites same city → add index: `dus1`, `dus2`.
+1. Lowercase `a-z0-9-`, short (≈12 chars max), easy to type.
+2. No environment, site or role in hostnames. Those go into metadata: Tailscale tags (`tag:prod`, `tag:lab`, `tag:cloud`), Proxmox tags, Kubernetes labels.
+3. Numeric suffix only when there really are several: `lab-1`, `lab-2`. Duplicate hardware gets `-2`.
+4. Devices and configs point to service names (`mqtt.beary.cloud`), never to hostnames or cluster-internal names.
+5. Cluster ingress domains `*.prod.beary.cloud` / `*.lab.beary.cloud` are for internal routing and testing only.
+6. Kubernetes node name = hostname of the machine/VM it runs on.
+7. Hosts are reached via Tailscale MagicDNS short names (`ssh homebase`). Never use `.local` (reserved for mDNS).
 
-### Role codes
+### Grandfathered names
 
-| Code | Role |
-|------|------|
-| `cp` | control plane |
-| `worker` | worker node |
-| `ext` | external node — Tailscale-connected, not on controlled network |
+Kept on purpose; renaming is not worth the effort:
 
-### Examples
+| Name | Device | Reason |
+|------|--------|--------|
+| `homebase` | Raspberry Pi 5 | established name; fits its role as home server |
+| `pve` | Mac Mini 2018 (Proxmox host) | renaming a Proxmox node with guests is fiddly; host is rarely seen |
+| `fluiddpi` | 3D printer controller | appliance image default |
 
-```
-dus-cp-01         control plane, primary site
-dus-worker-01     worker, primary site
-dus-worker-02     worker, primary site
-dus-ext-01        external node (friend's machine, VPS, etc.)
-dus-ext-02        second external node
-```
+### Migration map
 
-### Clusters
+Legacy names stay until the corresponding system is rebuilt as part of the infrastructure rework. Do not rename running systems in place.
 
-```
-dus-prod        Proxmox production
-dus-dev         Raspberry Pi dev (planned)
-fra-prod        OCI production (on hold)
-```
+| Current | Planned | Kind | Notes |
+|---------|---------|------|-------|
+| `dus-prod` (3 VMs on `pve`) | `prod` | cluster | single-node k3s on `homebase` |
+| `dus-dev` (planned) | `lab` | cluster | single-node k3s VM on `pve` |
+| `fra-prod` (on hold) | — | cluster | dropped |
+| `dus-cp-01`, `dus-worker-01/02` | — | VMs | removed after migration |
+| — | `devbox` | VM on `pve` | development and automation |
+| — | `lab` | VM on `pve` | hosts the `lab` cluster |
+| `fra-prod-unifi-2` | `unifi` | OCI instance | UniFi OS Server |
+| — | `outpost` | OCI instance | off-site monitoring and backup target |
+| `dc1-nas-01` | `hp-<model>` | TrueNAS (bare metal, old HP PC) | hardware rule; service stays `nas.beary.cloud` |
+| `.2`, `.3`, `.4`, `.231` | `gw`/`sw-*`/`ap-*` | network gear | identify first (see on-prem runbook) |
 
 ## Repository Structure
 
