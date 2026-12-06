@@ -7,7 +7,7 @@ resource "proxmox_download_file" "ubuntu_2604" {
   node_name    = var.proxmox_node
   datastore_id = "local"
   content_type = "import"
-  url          = "https://cloud-images.ubuntu.com/releases/26.04/release/ubuntu-26.04-server-cloudimg-amd64.img"
+  url          = "https://cloud-images.ubuntu.com/releases/resolute/release/ubuntu-26.04-server-cloudimg-amd64.img"
   file_name    = "ubuntu-26.04-server-cloudimg-amd64.qcow2"
   overwrite    = false
 }
