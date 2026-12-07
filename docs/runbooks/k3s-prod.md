@@ -73,12 +73,24 @@ release. `local-path` (k3s built-in) is the default StorageClass.
 
 ### 3. NAS backup share
 
-Create dataset `nas-01/backup/k3s-prod` and an NFS share for
-`/mnt/nas-01/backup/k3s-prod` with host `10.8.10.71` and `maproot_user root`
-(`midclt call pool.dataset.create` / `sharing.nfs.create`). The CronJob in
-`kubernetes/platform/local-path-backup` wrote there until 2026-12-07; while
-pool `nas-01` is degraded it writes to `/var/backups/k3s-prod` on homebase
-only (7 archives). Re-add the NAS once its disk is replaced.
+Datasets `tank/backup/k3s-prod` and `tank/backup/home-assistant`, each with
+an NFS share for host `10.8.10.71` and `maproot_user root`
+(`midclt call pool.dataset.create` / `sharing.nfs.create`), directories
+`root:hrudek` mode `2750` (the owner reads them over the read-only SMB share
+`backup`). In `kubernetes/platform/local-path-backup`, the CronJob
+`local-path-backup` writes the archive to `/var/backups/k3s-prod` on homebase
+(7 archives, 03:30); `local-path-backup-nas` (06:15) copies the newest archive
+to `tank/backup/k3s-prod` (7 archives) and mirrors Home Assistant's
+`/config/backups` to `tank/backup/home-assistant`. If the NAS is unreachable
+only the NAS job fails.
+
+Check after a change:
+
+```sh
+kubectl -n local-path-backup create job --from=cronjob/local-path-backup-nas nas-copy-test
+kubectl -n local-path-backup logs -f job/nas-copy-test
+kubectl -n local-path-backup delete job nas-copy-test
+```
 
 ### 4. Argo CD and the ESO bootstrap token
 
@@ -131,7 +143,7 @@ NFS volumes) bound them and rsynced the data in from the old `dus-prod` cluster.
 For a rebuild of `prod`, restore from the nightly archive instead, before the
 apps start: bind each PVC with a short-lived pod (mount the PVC, `sleep`), then
 unpack the newest `k3s-storage-*.tar.gz` from `/var/backups/k3s-prod` on
-homebase (or an off-host copy; formerly `nas-01/backup/k3s-prod`) (one
+homebase (or its copy on the NAS, `tank/backup/k3s-prod`) (one
 directory per volume, `<pv>_<namespace>_<pvc>`) into
 `/var/lib/rancher/k3s/storage/` on homebase with ownership preserved
 (`tar -xzpf … --numeric-owner`), matching each old directory to the new PV by

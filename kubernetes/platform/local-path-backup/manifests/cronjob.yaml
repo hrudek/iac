@@ -1,9 +1,9 @@
 ---
 # Archives go to /var/backups/k3s-prod on homebase itself (same disk as the
 # data: protects against app/data mistakes, not against losing homebase).
-# The NAS target (NFS 10.8.10.40:/mnt/nas-01/backup/k3s-prod, export must allow
-# 10.8.10.71 with maproot root) is off while pool nas-01 is degraded
-# (2026-12-07); add it back as a second copy once the disk is replaced.
+# The second copy on the NAS (tank/backup/k3s-prod) is made by the separate
+# CronJob local-path-backup-nas (nas-copy-cronjob.yaml) at 06:15, so an
+# unreachable NAS never blocks this local archive.
 # SQLite files are copied live; Home Assistant's own backups are the
 # consistent copy.
 apiVersion: batch/v1

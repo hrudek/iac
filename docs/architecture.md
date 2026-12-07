@@ -83,14 +83,14 @@ k3s v1.35.4 on homebase, `--disable traefik,servicelb`, storage `local-path` on 
 
 | What | Where | How often |
 |---|---|---|
-| `local-path` volumes (HA, Mosquitto, Z2M) | homebase `/var/backups/k3s-prod`, 7 archives (NAS `nas-01/backup/k3s-prod` until 2026-12-07) | nightly 03:30 (CronJob) |
-| Home Assistant backups | NAS `nas-01` (unreliable while degraded; `tank/backup/home-assistant` prepared) | HA schedule |
+| `local-path` volumes (HA, Mosquitto, Z2M) | homebase `/var/backups/k3s-prod`, 7 archives; second copy NAS `tank/backup/k3s-prod` (NFS), 7 archives | nightly 03:30 (CronJob `local-path-backup`), NAS copy 06:15 (CronJob `local-path-backup-nas`) |
+| Home Assistant backups | HA "local" agent in `/config/backups` (in the `local-path` archive); mirrored to NAS `tank/backup/home-assistant` (NFS) | HA automatic backup ~05:35, NAS mirror 06:15 (CronJob `local-path-backup-nas`) |
 | NAS datasets | ZFS snapshots (`tank` recursive) | daily 03:15, keep 14 |
 | VMs on `pve` (devbox, VM 210) | NAS `tank/backup/proxmox`, Proxmox storage `tank-backup` (vzdump, snapshot, zstd) | nightly 05:30, keep-daily 7, keep-weekly 4 |
 | Terraform state | S3 `bearylabs-platform-tfstate-euc1` (versioned) | on every apply |
 | Old `dus-prod` cluster (removed 2026-12-07) | NAS: vzdump of VM 200 in `nas-01/backup/proxmox/dump/` (holds plaintext cluster secrets, to be deleted), partial app-data copy in `nas-01/backup/rebuild-2026-12/dus-prod-final`; both on the degraded pool | final, one-off |
 
-**NAS pools.** `tank` (since 2026-12-07, single USB WD Elements 1 TB, lz4, atime off, weekly scrub) is the default backup target: `tank/backup/{k3s-prod,home-assistant,proxmox}` and the archive `tank/archive/wd-elements` (recordsize 1M). **The old pool `nas-01` (single Crucial MX100) is degraded since 2026-12-07** (read/checksum errors, reads hang ~100 s): treat everything on it as possibly unreadable and do not use it; it will be removed. No off-site copy yet; the only other copy of the app data is the nightly archive on homebase itself (same disk as the data).
+**NAS pools.** `tank` (since 2026-12-07, single USB WD Elements 1 TB, lz4, atime off, weekly scrub) is the default backup target: `tank/backup/{k3s-prod,home-assistant,proxmox}` and the archive `tank/archive/wd-elements` (recordsize 1M). **The old pool `nas-01` (single Crucial MX100) is degraded since 2026-12-07** (read/checksum errors, reads hang ~100 s): treat everything on it as possibly unreadable and do not use it; it will be removed. No off-site copy yet; the app data has two copies besides the live volumes: the nightly archive on homebase itself (same disk as the data) and its copy on `tank`. The owner reads `tank/archive` (read/write) and `tank/backup` (read-only) over SMB as user `hrudek`, on the LAN and over Tailscale (`hp-prodesk-600`).
 
 ## Terraform state
 
