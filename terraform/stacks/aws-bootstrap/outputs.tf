@@ -17,3 +17,8 @@ output "cloudtrail_bucket" {
   description = "S3 bucket with the CloudTrail logs, null if the trail is not managed here"
   value       = var.create_cloudtrail ? aws_s3_bucket.cloudtrail[0].id : null
 }
+
+output "agent_boundary_arn" {
+  description = "permissions_boundary for every IAM role/user agents create"
+  value       = aws_iam_policy.agent_boundary.arn
+}

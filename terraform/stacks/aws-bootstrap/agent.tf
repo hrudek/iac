@@ -9,6 +9,7 @@
 
 locals {
   agent_admin_role_arn = "arn:aws:iam::${local.account_id}:role/agent-admin"
+  agent_boundary_arn   = "arn:aws:iam::${local.account_id}:policy/agent-boundary"
 }
 
 resource "aws_iam_user" "agent" {
@@ -72,71 +73,167 @@ resource "aws_iam_role_policy_attachment" "agent_admin" {
   policy_arn = "arn:aws:iam::aws:policy/AdministratorAccess"
 }
 
-# Guardrails: agents may build anything, but not switch off the audit trail
-# or change the identities in this stack. Changes here need the owner's
-# bootstrap admin key (docs/runbooks/aws.md).
+# Guardrails (ADR 0012). The same deny statements sit in two places:
+#
+# - inline policy `guardrails` on agent-admin, and
+# - managed policy `agent-boundary`, the permissions boundary every IAM role
+#   or user created by an agent must carry (enforced by RequireBoundary).
+#
+# So an agent cannot escape the guardrails by creating a new admin role or
+# user: that identity is capped by the boundary, which contains the same
+# denies, including RequireBoundary itself. Roles that trust an OIDC or SAML
+# provider an agent creates (iam:CreateOpenIDConnectProvider/CreateSAMLProvider)
+# are still created with iam:CreateRole, so they carry the boundary as well.
+# Service-linked roles (iam:CreateServiceLinkedRole) cannot have a boundary;
+# their permissions are fixed by AWS and cannot be changed.
+#
+# Changes here need the owner's bootstrap admin session (docs/runbooks/aws.md).
+# Size limits: inline role policies 10,240 chars, managed policies 6,144
+# chars (whitespace not counted); see docs/decisions/0012 for current sizes.
+locals {
+  guardrail_statements = [
+    {
+      Sid    = "KeepCloudTrail"
+      Effect = "Deny"
+      Action = [
+        "cloudtrail:DeleteTrail",
+        "cloudtrail:StopLogging",
+        "cloudtrail:UpdateTrail",
+        "cloudtrail:PutEventSelectors",
+        "cloudtrail:PutInsightSelectors",
+      ]
+      Resource = "arn:aws:cloudtrail:*:${local.account_id}:trail/${var.cloudtrail_name}"
+    },
+    {
+      # Read-only for agents. CloudTrail writes through the bucket policy as
+      # a service principal, which this deny does not touch.
+      Sid       = "KeepCloudTrailLogs"
+      Effect    = "Deny"
+      NotAction = ["s3:Get*", "s3:List*"]
+      Resource = [
+        "arn:aws:s3:::${var.cloudtrail_bucket}",
+        "arn:aws:s3:::${var.cloudtrail_bucket}/*",
+      ]
+    },
+    {
+      Sid    = "KeepStateBucket"
+      Effect = "Deny"
+      Action = [
+        "s3:DeleteBucket",
+        "s3:PutBucketPolicy",
+        "s3:DeleteBucketPolicy",
+        "s3:PutBucketVersioning",
+        "s3:PutLifecycleConfiguration",
+      ]
+      Resource = local.state_bucket_arn
+    },
+    {
+      Sid      = "KeepStateVersions"
+      Effect   = "Deny"
+      Action   = "s3:DeleteObjectVersion"
+      Resource = "${local.state_bucket_arn}/*"
+    },
+    {
+      Sid      = "KeepBudget"
+      Effect   = "Deny"
+      Action   = ["budgets:ModifyBudget", "budgets:DeleteBudget"]
+      Resource = "arn:aws:budgets::${local.account_id}:budget/${aws_budgets_budget.monthly.name}"
+    },
+    {
+      # Account settings, Organizations and IAM Identity Center (which can
+      # create admin identities outside IAM and its boundaries).
+      Sid      = "NoAccountLevelChanges"
+      Effect   = "Deny"
+      Action   = ["organizations:*", "account:*", "sso:*", "identitystore:*"]
+      Resource = "*"
+    },
+    {
+      Sid    = "KeepBootstrapIdentities"
+      Effect = "Deny"
+      Action = [
+        "iam:Add*",
+        "iam:Attach*",
+        "iam:Change*",
+        "iam:Create*",
+        "iam:Deactivate*",
+        "iam:Delete*",
+        "iam:Detach*",
+        "iam:Enable*",
+        "iam:Put*",
+        "iam:Remove*",
+        "iam:Reset*",
+        "iam:Resync*",
+        "iam:Tag*",
+        "iam:Untag*",
+        "iam:Update*",
+        "iam:Upload*",
+      ]
+      # The role covers its inline policy `guardrails` (Put/DeleteRolePolicy)
+      # and its boundary (Put/DeleteRolePermissionsBoundary).
+      Resource = [
+        aws_iam_user.agent.arn,
+        aws_iam_user.terraform_state.arn,
+        local.agent_admin_role_arn,
+      ]
+    },
+    {
+      # AddUserToGroup is authorized on the group, not the user, so without
+      # this an agent could put terraform-state or agent into a new admin
+      # group. Agents do not get groups at all.
+      Sid      = "NoGroupMembership"
+      Effect   = "Deny"
+      Action   = "iam:AddUserToGroup"
+      Resource = "arn:aws:iam::${local.account_id}:group/*"
+    },
+    {
+      Sid    = "KeepBoundaryPolicy"
+      Effect = "Deny"
+      Action = [
+        "iam:CreatePolicyVersion",
+        "iam:DeletePolicy",
+        "iam:DeletePolicyVersion",
+        "iam:SetDefaultPolicyVersion",
+      ]
+      Resource = local.agent_boundary_arn
+    },
+    {
+      Sid    = "RequireBoundary"
+      Effect = "Deny"
+      Action = [
+        "iam:CreateRole",
+        "iam:CreateUser",
+        "iam:PutRolePermissionsBoundary",
+        "iam:PutUserPermissionsBoundary",
+      ]
+      Resource  = "*"
+      Condition = { StringNotEquals = { "iam:PermissionsBoundary" = local.agent_boundary_arn } }
+    },
+    {
+      Sid      = "KeepBoundaries"
+      Effect   = "Deny"
+      Action   = ["iam:DeleteRolePermissionsBoundary", "iam:DeleteUserPermissionsBoundary"]
+      Resource = "*"
+    },
+  ]
+}
+
 resource "aws_iam_role_policy" "agent_admin_guardrails" {
   name = "guardrails"
   role = aws_iam_role.agent_admin.id
   policy = jsonencode({
+    Version   = "2012-10-17"
+    Statement = local.guardrail_statements
+  })
+}
+
+resource "aws_iam_policy" "agent_boundary" {
+  name        = "agent-boundary"
+  description = "Permissions boundary for every IAM role/user created by agents (ADR 0012)"
+  policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
-      {
-        Sid    = "KeepCloudTrail"
-        Effect = "Deny"
-        Action = [
-          "cloudtrail:DeleteTrail",
-          "cloudtrail:StopLogging",
-          "cloudtrail:UpdateTrail",
-          "cloudtrail:PutEventSelectors",
-          "cloudtrail:PutInsightSelectors",
-        ]
-        Resource = "arn:aws:cloudtrail:*:${local.account_id}:trail/${var.cloudtrail_name}"
-      },
-      {
-        Sid    = "KeepCloudTrailLogs"
-        Effect = "Deny"
-        Action = [
-          "s3:DeleteBucket",
-          "s3:DeleteBucketPolicy",
-          "s3:PutBucketPolicy",
-          "s3:PutLifecycleConfiguration",
-          "s3:DeleteObject",
-          "s3:DeleteObjectVersion",
-          "s3:PutObject",
-        ]
-        Resource = [
-          "arn:aws:s3:::${var.cloudtrail_bucket}",
-          "arn:aws:s3:::${var.cloudtrail_bucket}/*",
-        ]
-      },
-      {
-        Sid    = "KeepBootstrapIdentities"
-        Effect = "Deny"
-        Action = [
-          "iam:Add*",
-          "iam:Attach*",
-          "iam:Change*",
-          "iam:Create*",
-          "iam:Deactivate*",
-          "iam:Delete*",
-          "iam:Detach*",
-          "iam:Enable*",
-          "iam:Put*",
-          "iam:Remove*",
-          "iam:Reset*",
-          "iam:Resync*",
-          "iam:Tag*",
-          "iam:Untag*",
-          "iam:Update*",
-          "iam:Upload*",
-        ]
-        Resource = [
-          aws_iam_user.agent.arn,
-          aws_iam_user.terraform_state.arn,
-          local.agent_admin_role_arn,
-        ]
-      },
-    ]
+    Statement = concat(
+      [{ Sid = "AllowAll", Effect = "Allow", Action = "*", Resource = "*" }],
+      local.guardrail_statements,
+    )
   })
 }
