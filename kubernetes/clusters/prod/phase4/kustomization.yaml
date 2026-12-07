@@ -10,5 +10,5 @@ resources:
   - ../../../platform/coredns            # 2. LAN DNS on .92
   - ../../../apps/mosquitto              # 3. MQTT on .91
   - ../../../apps/homeassistant          # 4. HA, CoIoT on .93
-  # - ../../../apps/cloudflared          # 5. second tunnel connector: old one must be at 0
+  - ../../../apps/cloudflared            # 5. second tunnel connector: old one must be at 0
   # - ../../../apps/zigbee2mqtt          # 6. last: old Z2M must be gone (one client per dongle)
