@@ -1,6 +1,6 @@
 # Architecture decisions
 
-One file per decision. Status of all: accepted (2026-12-06, rebuild review).
+One file per decision. Status of all: accepted (0001–0011: 2026-12-06, rebuild review).
 
 | # | Decision |
 |---|---|
@@ -15,3 +15,4 @@ One file per decision. Status of all: accepted (2026-12-06, rebuild review).
 | 0009 | [local-path storage for Home Assistant and friends](0009-local-path-for-ha.md) |
 | 0010 | [sudo on the devbox needs a password](0010-devbox-sudo-password.md) |
 | 0011 | [Rakazo deployment stays in hrudek/rakazo-ops](0011-rakazo-ops-separate.md) |
+| 0012 | [AWS admin access for coding agents via an assumed role](0012-aws-agent-admin-role.md) |

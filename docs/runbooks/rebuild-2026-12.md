@@ -318,7 +318,7 @@ Run by agents from the EliteBook, owner approvals as in section 2. Private evide
 Now (phase 5 "now"):
 
 1. Grow the devbox to ~13 GB / 6 vCPU.
-2. Apply the `aws-bootstrap` imports with an admin profile; rotate out the old `terraform-state` access key once nothing uses it.
+2. Apply the `aws-bootstrap` imports with an admin profile, together with the agent access, CloudTrail and budget ([runbooks/aws.md](aws.md#bootstrap-apply-owner-once)); rotate out the old `terraform-state` access key once nothing uses it.
 3. Get a Cloudflare token for `rudek.dev` (cert-manager and Terraform), then apply the `cloudflare-rudek-dev` imports.
 4. Remove the stopped Rakazo/t3code units and data from homebase once the migration proof in phase 2 step 8 is complete.
 5. Replace the NAS SSD, then enable the vzdump job.

@@ -94,11 +94,11 @@ No off-site copy yet; the NAS has a single disk.
 
 ## Terraform state
 
-Bucket `bearylabs-platform-tfstate-euc1` (eu-central-1), IAM user `terraform-state` (`terraform/stacks/aws-bootstrap`). Keys:
+Bucket `bearylabs-platform-tfstate-euc1` (eu-central-1), IAM user `terraform-state` (`terraform/stacks/aws-bootstrap`). Agents create AWS resources as role `agent-admin`, audited by CloudTrail ([ADR 0012](decisions/0012-aws-agent-admin-role.md), [runbooks/aws.md](runbooks/aws.md)). Keys:
 
 | Key | Stack |
 |---|---|
-| `aws-bootstrap/terraform.tfstate` | `terraform/stacks/aws-bootstrap` (import pending) |
+| `aws-bootstrap/terraform.tfstate` | `terraform/stacks/aws-bootstrap` (apply pending) |
 | `cloudflare-rudek-dev/terraform.tfstate` | `terraform/stacks/cloudflare-rudek-dev` (import pending) |
 | `proxmox-vms/terraform.tfstate` | `terraform/stacks/proxmox-vms` |
 | `dus-prod/proxmox-k3s/terraform.tfstate` | `terraform/live/dus-prod/proxmox-k3s` (legacy) |

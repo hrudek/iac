@@ -3,6 +3,7 @@
 # (bearylabs-platform-tfstate-euc1, versioning enabled) is not managed yet.
 
 locals {
+  account_id       = "872096535821"
   state_bucket_arn = "arn:aws:s3:::bearylabs-platform-tfstate-euc1"
 }
 
