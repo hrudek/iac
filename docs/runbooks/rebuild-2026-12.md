@@ -318,7 +318,7 @@ Run by agents from the EliteBook, owner approvals as in section 2. Private evide
 
 Now (phase 5 "now"):
 
-1. ~~Grow the devbox~~ dropped: the thin pool filled on 2026-12-07; the devbox keeps 8 GB RAM / 120 GB disk, nothing new on `local-lvm`.
+1. ~~Grow the devbox~~ done 2026-12-07: 6 vCPU / 13 GB RAM (`proxmox-vms` apply, VM restarted). The disk stays at 120 GB because the thin pool filled on 2026-12-07; nothing new on `local-lvm`.
 2. ~~Apply the `aws-bootstrap` imports~~ done 2026-12-07 (PR #12, `docs/runbooks/aws.md`); still open: delete the stale `terraform-state` key created 2026-05-12 (not in 1Password). Owner only, the guardrails deny agents ([aws.md](aws.md#rotating-the-terraform-state-key)).
 3. ~~Cloudflare token for `rudek.dev`~~ done 2026-12-07: the cert-manager token ("Edit zone DNS") covers `beary.cloud` and `rudek.dev` (DNS Edit, Config Rules Edit); `home.rudek.dev` has its Let's Encrypt certificate and LAN DNS on `.92`/`.20`; the `cloudflare-rudek-dev` imports are applied (2 imported, plan clean).
 4. ~~Remove Rakazo/t3code from homebase~~ done 2026-12-07.

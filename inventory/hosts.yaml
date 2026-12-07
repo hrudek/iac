@@ -36,15 +36,15 @@ hosts:
     os: Ubuntu 26.04 LTS
     ip: 10.8.10.20
     network: vlan1-infra
-    cpu: 4
-    memory_gb: 8
+    cpu: 6
+    memory_gb: 13
     disk_gb: 120
     roles: [devbox, lan-dns-secondary]
     status: active
     managed_by: [terraform/stacks/proxmox-vms, ansible/playbooks/devbox.yml]
     notes: >-
       Rakazo prod+test, t3code, coding agents, CoreDNS on :53. sudo needs a
-      password (docs/decisions/0010). Planned: grow to ~13 GB / 6 vCPU.
+      password (docs/decisions/0010).
 
   hp-prodesk-600:
     kind: hardware

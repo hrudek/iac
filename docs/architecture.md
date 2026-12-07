@@ -47,7 +47,7 @@ flowchart LR
 |---|---|---|---|
 | `homebase` | Raspberry Pi 5 8 GB, Debian 13 | `10.8.10.71` | `prod` k3s (single node) |
 | `pve` | Mac Mini 2018 16 GB, Proxmox VE 9.1 | `10.8.10.19` | VM host |
-| `devbox` | VM 210 on `pve`, Ubuntu 26.04, 4 vCPU / 8 GB | `10.8.10.20` | development, Rakazo, t3code, LAN DNS secondary |
+| `devbox` | VM 210 on `pve`, Ubuntu 26.04, 6 vCPU / 13 GB | `10.8.10.20` | development, Rakazo, t3code, LAN DNS secondary |
 | `hp-prodesk-600` | HP ProDesk 600 G3, TrueNAS SCALE 25.10 | `10.8.10.40` | storage and backup target (`tank`); failed pool `nas-01` removed |
 | `fra-prod-unifi-2` | OCI A1 | public | UniFi controller (`unifi.beary.cloud`) |
 
