@@ -97,10 +97,10 @@ aws iam get-account-authorization-details --filter Role User --output json | jq 
 Expected: `role/agent-admin`, `user/agent`, `user/terraform-state` (plus `user/bootstrap-admin` until step 4 of the bootstrap). Every other entry must be one of:
 
 - **deleted** (`aws iam delete-role` / `delete-user` after removing its policies, instance profiles, keys);
-- **bounded**: `aws iam put-role-permissions-boundary --role-name <name> --permissions-boundary arn:aws:iam::872096535821:policy/agent-boundary` (or `put-user-permissions-boundary --user-name`). Agents can then manage it like their own;
-- **protected**: its ARN and the ARNs of its customer-managed policies go into `protected_iam_arns` in `terraform/stacks/aws-bootstrap/agent.tf`, then apply. Only acceptable if its trust policy does not name this account (`arn:aws:iam::872096535821:root` or any principal in it) or `*`; otherwise `agent-admin` can still assume it.
+- **bounded**: `aws iam put-role-permissions-boundary --role-name <name> --permissions-boundary arn:aws:iam::872096535821:policy/agent-boundary` (or `put-user-permissions-boundary --user-name`). Run this from the owner's session: agents cannot attach the boundary to identities outside `/agent/`;
+- **protected**: its ARN and the ARNs of its customer-managed policies go into `protected_iam_arns` in `terraform/stacks/aws-bootstrap/agent.tf`, then apply. Only acceptable if no existing compute (Lambda, EC2, ECS) uses it (an agent could change that code and act as the role) and its trust policy does not name this account (`arn:aws:iam::872096535821:root` or any principal in it) or `*`; otherwise `agent-admin` can still assume it.
 
-Without any action the guardrails already block policy, trust, credential and PassRole changes on such an identity. What they cannot block is assuming a role whose trust names this account, and new versions of customer-managed policies attached to it; that is what the three options above close.
+Without any action the guardrails already block boundary, policy, trust, credential and PassRole changes on such an identity. What they cannot block is assuming a role whose trust names this account, and new versions of customer-managed policies attached to it; that is what the three options above close.
 
 **What agents left behind.** Roles and users under `/agent/`, their access keys, and identity providers. Look for trusts to other accounts, `Federated` principals and `*`:
 

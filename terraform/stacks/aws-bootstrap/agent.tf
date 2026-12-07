@@ -225,9 +225,12 @@ locals {
       Resource = "*"
     },
     {
-      # iam:PermissionsBoundary does not exist for these actions, so they are
-      # scoped by path: new roles and users go under /agent/; trust policies,
-      # PassRole, user path changes and user credentials only there. Role
+      # iam:PermissionsBoundary is not available for most of these actions, so
+      # they are scoped by path: new roles and users go under /agent/; boundary
+      # attachment, trust policies, PassRole, user path changes and user
+      # credentials only there (bounding a pre-existing identity is the owner's
+      # job, runbook step 1). Explicitly passing a service-linked role
+      # (role/aws-service-role/*) is denied too: omit service_linked_role_arn. Role
       # paths cannot be changed, and pre-existing identities are not under
       # /agent/. The user `agent` (path /) stays owner-managed.
       Sid    = "AgentPaths"
@@ -235,6 +238,8 @@ locals {
       Action = [
         "iam:CreateRole",
         "iam:CreateUser",
+        "iam:PutRolePermissionsBoundary",
+        "iam:PutUserPermissionsBoundary",
         "iam:UpdateAssumeRolePolicy",
         "iam:PassRole",
         "iam:UpdateUser",
