@@ -55,7 +55,7 @@ and use it in `values.yaml` (`envFrom: [{secretRef: {name: myapp}}]` under the c
 
 ## 3. Storage (optional)
 
-Use `local-path` (the default StorageClass) for state; it lives on homebase's SSD and the nightly backup CronJob copies it to the NAS. Add a `pvc.yaml` like `kubernetes/apps/mosquitto/pvc.yaml` and mount it with `persistence:` in `values.yaml`. Do not use NFS for databases.
+Use `local-path` (the default StorageClass) for state; it lives on homebase's SSD and the nightly backup CronJob copies it to the NAS. Add a `pvc.yaml` like `kubernetes/apps/mosquitto/pvc.yaml`, add it to the `include` list in `kubernetes/clusters/prod/app-volumes.yaml` (that Application deploys all app PVCs, separately from the app), and mount it with `persistence:` in `values.yaml`. Do not use NFS for databases.
 
 ## 4. DNS and TLS
 
@@ -102,5 +102,5 @@ The `root` Application self-heals, so deleting the child Application by hand doe
      -p '{"metadata":{"finalizers":["resources-finalizer.argocd.argoproj.io"]}}'
    ```
 
-3. In one commit, remove the line from `kubernetes/clusters/prod/kustomization.yaml`, delete `kubernetes/apps/myapp/` and its entry in `inventory/services.yaml`. Merge it; root prunes the child Application, and the finalizer cascades to its resources.
-4. Check: `kubectl -n argocd get application myapp` and `kubectl get ns myapp` find nothing (PVCs with `Prune=false` stay and must be deleted by hand if wanted).
+3. In one commit, remove the line from `kubernetes/clusters/prod/kustomization.yaml`, remove the app's `pvc.yaml` from the `include` list in `kubernetes/clusters/prod/app-volumes.yaml` (if it has one), delete `kubernetes/apps/myapp/` and its entry in `inventory/services.yaml`. Merge it; root prunes the child Application, and the finalizer cascades to its workload.
+4. Check: `kubectl -n argocd get application myapp` finds nothing and `kubectl -n myapp get pods` is empty. The namespace stays (Argo CD does not delete a namespace it created with `CreateNamespace=true`), and so do PVCs annotated `Delete=false`. After the backup, remove both with `kubectl delete ns myapp`.
