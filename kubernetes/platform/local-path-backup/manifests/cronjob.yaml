@@ -50,7 +50,8 @@ spec:
             - name: storage
               hostPath:
                 path: /var/lib/rancher/k3s/storage
-                type: Directory
+                # Created by local-path only when the first PVC binds.
+                type: DirectoryOrCreate
             - name: backup
               nfs:
                 server: 10.8.10.40
