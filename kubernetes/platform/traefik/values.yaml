@@ -1,9 +1,7 @@
 ---
 service:
   annotations:
-    # Phase 3: temporary pool IP. Phase 4: flip to "10.8.10.90" after
-    # metallb-final-ips is enabled (see docs/runbooks/k3s-prod.md).
-    metallb.io/loadBalancerIPs: "10.8.10.94"
+    metallb.io/loadBalancerIPs: "10.8.10.90"
 ingressClass:
   enabled: true
   isDefaultClass: true

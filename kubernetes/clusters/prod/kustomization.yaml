@@ -16,4 +16,4 @@ resources:
   # Phase 4 (maintenance window): workloads that take over .90-.93 and the
   # Zigbee dongle. Enable by uncommenting the next line, then follow the
   # switch-on order in phase4/kustomization.yaml and docs/runbooks/k3s-prod.md.
-  # - phase4
+  - phase4
