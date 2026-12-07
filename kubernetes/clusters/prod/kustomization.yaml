@@ -1,10 +1,6 @@
 ---
 # App-of-apps for the prod cluster (homebase), synced by the root Application
-# (kubernetes/bootstrap/root.yaml). Order comes from the sync-wave annotations:
-#   -10 argocd · 0 metallb, external-secrets
-#   1 metallb-config, metallb-final-ips, external-secrets-config
-#   2 cert-manager, traefik, coredns · 3 cert-manager-config · 4 local-path-backup
-#   5 mosquitto · 6 homeassistant · 7 cloudflared · 8 zigbee2mqtt · 10 app-volumes
+# (kubernetes/bootstrap/root.yaml). Order comes from the sync-wave annotations.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:

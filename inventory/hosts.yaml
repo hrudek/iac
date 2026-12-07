@@ -14,8 +14,8 @@ hosts:
     managed_by: [ansible/playbooks/k3s.yml, kubernetes/clusters/prod]
     notes: >-
       Single-node k3s v1.35.4 with the prod cluster (services.yaml). Outside
-      k3s it runs two user services: rex (Rex personal server, as user rex) and
-      firetv-auto-update (systemd user unit of hrudek). Docker is installed (dotctl
+      k3s it runs two systemd user units of hrudek: rex.socket (socket-activated
+      Rex personal server, `rex server run`) and firetv-auto-update. Docker is installed (dotctl
       installs it on Debian hosts) but docker/containerd are stopped and
       disabled since 2026-12-07; k3s uses its own containerd. Static IP in netplan
       (NetworkManager renderer), node DNS 1.1.1.1/9.9.9.9.

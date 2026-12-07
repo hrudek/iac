@@ -83,14 +83,7 @@ to `tank/backup/k3s-prod` (7 archives) and mirrors Home Assistant's
 `/config/backups` to `tank/backup/home-assistant`. If the NAS is unreachable
 only the NAS job fails.
 
-Check after a change:
-
-```sh
-# needs a local archive younger than 6 h: run local-path-backup first if it is later than ~09:30
-kubectl -n local-path-backup create job --from=cronjob/local-path-backup-nas nas-copy-test
-kubectl -n local-path-backup logs -f job/nas-copy-test
-kubectl -n local-path-backup delete job nas-copy-test
-```
+The CronJobs come with the root Application (step 6); test them in step 7.
 
 ### 4. Argo CD and the ESO bootstrap token
 
@@ -175,6 +168,15 @@ Then check `https://home.beary.cloud` (Cloudflare tunnel) and
 kubectl -n local-path-backup create job --from=cronjob/local-path-backup manual-1
 kubectl -n local-path-backup logs -f job/manual-1
 ssh homebase sudo ls -lh /var/backups/k3s-prod
+```
+
+Then the NAS copy (also after any change to the NAS share; it needs a local
+archive younger than 6 h):
+
+```sh
+kubectl -n local-path-backup create job --from=cronjob/local-path-backup-nas nas-copy-test
+kubectl -n local-path-backup logs -f job/nas-copy-test
+kubectl -n local-path-backup delete job nas-copy-test
 ```
 
 ## Removing an app

@@ -25,8 +25,6 @@ data "terraform_remote_state" "unifi" {
 # not "strict") for this host only. Device traffic (inform, STUN) keeps using
 # the unproxied unifi.beary.cloud record managed in fra-prod/oci-unifi.
 
-# Both resources were created through the Cloudflare API on 2026-12-06 and
-# imported on 2026-12-07.
 resource "cloudflare_dns_record" "unifi_api" {
   zone_id = data.cloudflare_zone.this.id
   name    = var.unifi_api_record_name
