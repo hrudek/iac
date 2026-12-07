@@ -12,8 +12,9 @@ services:
     storage: local-path
     notes: >-
       .93 is the Shelly CoIoT listener; the UI goes through Traefik (.90) and
-      cloudflared (home.beary.cloud). home.rudek.dev has no certificate until
-      the cert-manager token covers rudek.dev.
+      cloudflared (home.beary.cloud). home.rudek.dev is LAN-only (CoreDNS
+      answer .90, no public record); its certificate needs the cert-manager
+      token to cover rudek.dev.
 
   mosquitto:
     description: MQTT broker

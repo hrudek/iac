@@ -195,3 +195,37 @@ aws iam create-access-key --user-name agent --output json \
 Then update `~/.aws/credentials` on both hosts (`op inject` above), run the checks, and delete the old key: `aws iam delete-access-key --user-name agent --access-key-id "$old_id"`.
 
 Rotation only replaces the `agent` key. Users, access keys, roles and trusts (other accounts, OIDC/SAML providers) that agents created keep working. If the key may have leaked, run both [IAM audits](#iam-audits) and delete everything under `/agent/` you do not recognise, plus any unknown identity provider; check CloudTrail for the sessions that created them.
+
+## Rotating the `terraform-state` key
+
+Owner only, from a root `aws login` session: the guardrails deny `agent-admin` every credential action on `terraform-state` (checked 2026-12-07: `iam:CreateAccessKey` → explicit deny). Agents may still read the key list (`aws iam list-access-keys`, `get-access-key-last-used`).
+
+The user holds at most two keys. If it already has two, first remove the one that is **not** in 1Password (step 1), then create the new one.
+
+```sh
+export AWS_PROFILE=aws-root
+cur_id=$(op read "op://Dev Keys/AWS terraform-state/access key id")
+
+# 1. Which keys exist, which one 1Password holds, when each was last used
+for k in $(aws iam list-access-keys --user-name terraform-state --query 'AccessKeyMetadata[].AccessKeyId' --output text); do
+  echo "$k $( [ "$k" = "$cur_id" ] && echo '(1Password)') $(aws iam get-access-key-last-used --access-key-id "$k" --query 'AccessKeyLastUsed.LastUsedDate' --output text)"
+done
+# A key that is not in 1Password: deactivate, wait a few days for failures, then delete.
+aws iam update-access-key --user-name terraform-state --access-key-id <stale_id> --status Inactive
+# Only after a few days without failures (separate step, do not paste with the line above):
+#   aws iam delete-access-key --user-name terraform-state --access-key-id <stale_id>
+
+# 2. New key into the existing item (same pattern as for `agent`)
+aws iam create-access-key --user-name terraform-state --output json \
+  | jq --slurpfile item <(op item get "AWS terraform-state" --vault "Dev Keys" --format json) '
+      .AccessKey as $k | $item[0] | .fields |= map(
+        if   .label == "access key id"     then .value = $k.AccessKeyId
+        elif .label == "secret access key" then .value = $k.SecretAccessKey
+        else . end)' \
+  | op item edit "AWS terraform-state" --vault "Dev Keys" >/dev/null
+```
+
+3. Update `~/.aws/credentials` on the devbox and the EliteBook (`op inject` above) and check `AWS_PROFILE=terraform-state aws sts get-caller-identity` plus one `mise run tf:plan <stack>`.
+4. Deactivate `$cur_id` (`update-access-key --status Inactive`), run a plan from every host again, then delete it.
+
+State at 2026-12-07: two active keys. The one created 2026-12-06 is in 1Password and in use; the one created 2026-05-12 is not in 1Password and stale: step 1 removes it.

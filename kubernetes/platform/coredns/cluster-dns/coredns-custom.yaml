@@ -12,3 +12,9 @@ data:
         cache 30
         forward . 10.8.10.92
     }
+  rudek.server: |
+    rudek.dev:53 {
+        errors
+        cache 30
+        forward . 10.8.10.92
+    }

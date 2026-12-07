@@ -10,9 +10,10 @@ data "cloudflare_zone" "this" {
 data "terraform_remote_state" "unifi" {
   backend = "s3"
   config = {
-    bucket = var.state_bucket
-    key    = "fra-prod/oci-unifi/terraform.tfstate"
-    region = var.state_region
+    bucket  = var.state_bucket
+    key     = "fra-prod/oci-unifi/terraform.tfstate"
+    region  = var.state_region
+    profile = "terraform-state" # same profile as the backend
   }
 }
 
