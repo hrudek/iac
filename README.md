@@ -4,18 +4,6 @@ Infrastructure as code for the home network: a single-node k3s cluster for Home 
 
 Agents: start with [AGENTS.md](AGENTS.md).
 
-```mermaid
-flowchart LR
-  cf[Cloudflare] -- tunnel --> homebase
-  oci[OCI: UniFi controller] -. manages .-> gw[USG 3P .1]
-  subgraph lan[10.8.10.0/24]
-    homebase[homebase .71<br/>k3s prod: HA, Mosquitto, Z2M,<br/>CoreDNS, Traefik, cloudflared]
-    pve[pve .19<br/>Proxmox] --> devbox[devbox .20<br/>Rakazo, t3code, agents,<br/>LAN DNS secondary]
-    nas[hp-prodesk-600 .40<br/>TrueNAS]
-  end
-  gw --- lan
-```
-
 Hosts, network, IPs and backups: [docs/architecture.md](docs/architecture.md). Machine-readable: [inventory/](inventory/). Names, IP plan and domains: [docs/conventions.md](docs/conventions.md).
 
 ## Stack

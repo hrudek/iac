@@ -68,7 +68,7 @@ Not every `beary.cloud` record belongs to this repo: `home-edge1.beary.cloud` is
 
 ## Tailscale on clients
 
-An accepted Tailscale route for `10.8.10.0/24` or split-DNS route for `beary.cloud` can make LAN names time out on a client while the ingress is healthy. The owner's laptop's home WLAN profile ("Susi") overrides both: route `10.8.10.0/24 via 10.8.20.1`, policy rule `priority 5200 to 10.8.10.0/24 table 254` (before Tailscale's 5270), DNS `10.8.10.92` with routing-only domains `~prod.beary.cloud`, `~home.beary.cloud`, `~mqtt.beary.cloud`, `~nas.beary.cloud`.
+An accepted Tailscale route for `10.8.10.0/24` or split-DNS route for `beary.cloud` can make LAN names time out on a client while the ingress is healthy. On the owner's laptop, the home WLAN profile ("Susi") overrides both: route `10.8.10.0/24 via 10.8.20.1`, policy rule `priority 5200 to 10.8.10.0/24 table 254` (before Tailscale's 5270), DNS `10.8.10.92` with routing-only domains `~prod.beary.cloud`, `~home.beary.cloud`, `~mqtt.beary.cloud`, `~nas.beary.cloud`.
 
 On a failing device, check its actual DNS answer and route (Tailscale, browser secure DNS) before suspecting the cluster.
 

@@ -62,7 +62,7 @@ Legacy names stay until the system is rebuilt; do not rename running systems in 
 
 ## IP plan
 
-Same layout in every VLAN ([ADR 0007](decisions/0007-ip-plan.md)). Current VLANs, pools and reservations: [`inventory/network.yaml`](../inventory/network.yaml).
+Target layout per VLAN ([ADR 0007](decisions/0007-ip-plan.md)); older DHCP pools in vlan2 and vlan3 differ. Current VLANs, pools and reservations: [`inventory/network.yaml`](../inventory/network.yaml).
 
 | Range | Use |
 |---|---|

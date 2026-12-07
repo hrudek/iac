@@ -5,5 +5,5 @@ output "devbox_mac_address" {
 
 output "devbox_ipv4" {
   description = "LAN IPv4 address reported by the guest agent (Docker and Tailscale addresses left out)."
-  value       = one([for ip in flatten(proxmox_virtual_environment_vm.devbox.ipv4_addresses) : ip if startswith(ip, "10.8.10.")])
+  value       = try([for ip in flatten(proxmox_virtual_environment_vm.devbox.ipv4_addresses) : ip if startswith(ip, "10.8.10.")][0], null)
 }
