@@ -93,11 +93,12 @@ services:
 
   unifi:
     description: UniFi OS Server (Network application)
-    runs_on: fra-prod-unifi-2
-    source: terraform/live/fra-prod/oci-unifi
+    runs_on: unifi
+    source: terraform/stacks/oci-unifi
     urls: [https://unifi.beary.cloud, https://unifi-api.rudek.dev]
     notes: >-
       unifi.beary.cloud is unproxied (device inform, STUN); unifi-api.rudek.dev is proxied for API clients.
+      Device inform URL: http://unifi.beary.cloud:8080/inform (by name, never an IP).
       Executor app unifi-network (executor-apps/) uses an Integration API key and the local admin
       agent-executor (classic API); it writes only to site Drosselstr. 17a.
 

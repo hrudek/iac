@@ -93,12 +93,16 @@ hosts:
     status: active
     notes: Owner's laptop; control host for Terraform, Ansible and kubectl.
 
-  fra-prod-unifi-2:
+  unifi:
     kind: cloud
     provider: oci
-    model: OCI A1, 2 OCPU / 4 GB
-    os: UniFi OS Server 5.1
+    model: OCI VM.Standard.A1.Flex, 2 OCPU / 4 GB, Ubuntu 24.04 aarch64 (eu-frankfurt-1)
+    os: UniFi OS Server 5.1.42 (Network 10.6.109)
+    ip: 130.61.226.121
     roles: [unifi-controller]
     status: active
-    managed_by: [terraform/live/fra-prod/oci-networking, terraform/live/fra-prod/oci-unifi]
-    notes: Planned name "unifi". Public IP behind unifi.beary.cloud (unproxied).
+    managed_by: [terraform/stacks/oci-network, terraform/stacks/oci-unifi]
+    notes: >-
+      Public IP behind unifi.beary.cloud (unproxied) and unifi-api.rudek.dev (proxied).
+      Tailscale unifi.tail22a17.ts.net (tag:server, SSH as ubuntu). Built and restored
+      from the old controller on 2026-12-07. Runbook: docs/runbooks/unifi.md.

@@ -2,7 +2,7 @@
 
 Infrastructure for the home network (UniFi site **Drosselstr. 17a**): k3s `prod` on `homebase`, VMs on `pve`, NAS, Cloudflare DNS, UniFi on OCI. Public repo `hrudek/iac`: never commit secrets.
 
-**Status:** the December 2026 rebuild is done ([docs/runbooks/rebuild-2026-12.md](docs/runbooks/rebuild-2026-12.md)); the old `dus-prod` cluster (VMs 200–202) was destroyed on 2026-12-07. Open items are listed at the end of that runbook. **NAS (`hp-prodesk-600`):** pool `tank` (USB WD 1 TB) is the backup target and SMB archive. The failed Crucial MX100 (`nas-01`) was physically removed and its TrueNAS pool configuration deleted on 2026-12-07; no old shares or tasks remain.
+**Status:** the December 2026 rebuild is done ([docs/runbooks/rebuild-2026-12.md](docs/runbooks/rebuild-2026-12.md)); the old `dus-prod` cluster (VMs 200–202) was destroyed on 2026-12-07. The UniFi controller moved to the OCI instance `unifi` on 2026-12-07 ([docs/runbooks/unifi.md](docs/runbooks/unifi.md)); the old instance and VCN are destroyed. Open items are listed at the end of that runbook. **NAS (`hp-prodesk-600`):** pool `tank` (USB WD 1 TB) is the backup target and SMB archive. The failed Crucial MX100 (`nas-01`) was physically removed and its TrueNAS pool configuration deleted on 2026-12-07; no old shares or tasks remain.
 
 Start with [docs/architecture.md](docs/architecture.md), [docs/conventions.md](docs/conventions.md) and [inventory/](inventory/).
 
@@ -13,8 +13,8 @@ Start with [docs/architecture.md](docs/architecture.md), [docs/conventions.md](d
 | `inventory/` | hosts, network (VLANs, IPs, reservations), services; JSON Schemas in `inventory/schema/` |
 | `docs/architecture.md`, `docs/conventions.md` | how it fits together; names, IP plan, secrets, code rules |
 | `docs/decisions/` | ADRs |
-| `docs/runbooks/` | procedures: `k3s-prod.md` (build/restore prod), `new-app.md`, `aws.md` (AWS access), `rebuild-2026-12.md` |
-| `terraform/stacks/<stack>/` | one directory = one state: `aws-bootstrap`, `cloudflare-rudek-dev`, `proxmox-vms` |
+| `docs/runbooks/` | procedures: `k3s-prod.md` (build/restore prod), `new-app.md`, `aws.md` (AWS access), `unifi.md` (UniFi controller build/restore), `rebuild-2026-12.md` |
+| `terraform/stacks/<stack>/` | one directory = one state: `aws-bootstrap`, `cloudflare-rudek-dev`, `oci-network`, `oci-unifi`, `proxmox-vms` |
 | `terraform/modules/` | shared modules (OCI) |
 | `ansible/` | `playbooks/k3s.yml` (homebase), `playbooks/devbox.yml`; inventories in `ansible/inventory/` |
 | `kubernetes/bootstrap/` | Argo CD install and the root Application |
@@ -23,12 +23,6 @@ Start with [docs/architecture.md](docs/architecture.md), [docs/conventions.md](d
 | `kubernetes/apps/<app>/` | Home Assistant, Mosquitto, Zigbee2MQTT, cloudflared |
 | `templates/app/` | cookiecutter template for a new app |
 | `executor-apps/` | Executor apps: `unifi-network` (Integration + classic UniFi API, writes only to Drosselstr. 17a); tests in `executor-apps/tests/` |
-
-### Legacy
-
-| Path | What |
-|---|---|
-| `terraform/live/fra-prod/oci-networking`, `oci-unifi` | live UniFi on OCI; move to `terraform/stacks/oci-*` later (needs a state move) |
 
 ## Commands
 
