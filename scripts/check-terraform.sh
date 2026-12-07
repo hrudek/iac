@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # terraform fmt, init (no backend), validate and tflint for every stack and
-# module. Legacy roots under terraform/live/ are only validated until they
-# move to terraform/stacks/.
+# module.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p "${TF_PLUGIN_CACHE_DIR:-.cache/terraform/plugins}"
@@ -11,11 +10,8 @@ terraform fmt -check -recursive -diff terraform/stacks terraform/modules
 lint_dirs=()
 while IFS= read -r d; do lint_dirs+=("$d"); done < <(
   find terraform/stacks terraform/modules -name '*.tf' -printf '%h\n' | sort -u)
-legacy_dirs=()
-while IFS= read -r d; do legacy_dirs+=("$d"); done < <(
-  find terraform/live -name '*.tf' -not -path '*/.terraform/*' -printf '%h\n' | sort -u)
 
-for d in "${lint_dirs[@]}" "${legacy_dirs[@]}"; do
+for d in "${lint_dirs[@]}"; do
   echo "--- validate $d"
   lock=(-lockfile=readonly)
   [[ $d == terraform/modules/* ]] && lock=() # modules have no lock file

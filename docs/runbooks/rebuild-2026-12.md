@@ -1,6 +1,6 @@
 # Infrastructure rebuild, December 2026
 
-Status: **phases 0–5 done 2026-12-07**; remaining items in [Open items](#open-items). What actually happened: [Execution log](#9-execution-log-2026-12-0607). Written 2026-12-06, reviewed the same day (see section 8); the review decisions are folded into the phases below. "Verified facts" describe the state **before** the rebuild.
+Status: **complete.** Phases 0–5 done 2026-12-07, the UniFi controller moved to a new OCI instance the same day (phase 6); remaining items in [Open items](#open-items). What actually happened: [Execution log](#9-execution-log-2026-12-0607). Written 2026-12-06, reviewed the same day (see section 8); the review decisions are folded into the phases below. "Verified facts" describe the state **before** the rebuild.
 
 The owner has approved every step in this plan, including deleting the stale Terraform lock, IAM changes and UniFi changes. The only steps that need the owner present are marked **[owner]**.
 
@@ -8,12 +8,12 @@ The owner has approved every step in this plan, including deleting the stale Ter
 
 1. **Stable Home Assistant stack** (Home Assistant, Mosquitto, Zigbee2MQTT, cloudflared) on dedicated hardware that is not disturbed by development work.
 2. **One devbox** for development and automation (Rakazo, bots, coding agents) with most of the compute.
-3. **UniFi controller** stays reachable from the internet at all times (OCI, unchanged by this plan).
+3. **UniFi controller** stays reachable from the internet at all times (OCI; unchanged by phases 0–5, moved to the instance `unifi` in phase 6).
 4. Keep **Kubernetes** (single-node k3s) for practice and GitOps.
 5. A **clean, agent-friendly repository** that describes the whole infrastructure (see section 7).
 6. No host needs to be reflashed. VMs may be rebuilt freely.
 
-Non-goals for now: OCI changes (renaming `fra-prod-unifi-2`), a `lab` k3s VM, moving the Vaillant gateway to the IoT VLAN, off-site backups.
+Non-goals for now: a `lab` k3s VM, moving the Vaillant gateway to the IoT VLAN, off-site backups.
 
 ## 2. Verified facts (2026-12-06)
 
@@ -98,7 +98,7 @@ Use the real binary `/usr/bin/op` with a service-account env file (the `~/.local
 | `pve` (Mac Mini, Proxmox stays) | VM host | `devbox` VM (Ubuntu 26.04 LTS, **10.8.10.20**), later optional `lab` VM. Nightly vzdump to the NAS. |
 | `devbox` | development and automation | Docker, mise, gh, Tailscale, dotctl (headless 1Password service account), Rakazo prod+test, t3code, coding agents, second LAN DNS (CoreDNS on `10.8.10.20:53`). |
 | NAS | storage and backup target | Daily ZFS snapshots, Proxmox backup target, Home Assistant backup target, nightly `local-path` backups. No plaintext secrets. |
-| OCI | UniFi | unchanged |
+| OCI | UniFi | instance `unifi` from `terraform/stacks/oci-network` + `oci-unifi` (added later as phase 6; [unifi.md](unifi.md)) |
 
 Sizing on `pve` (16 GB): during the transition `dus-cp-01` 6 GB + `devbox` 7–8 GB + Proxmox ~1.5 GB; workers 201/202 are stopped. Once VM 200 is stopped after phase 4, grow `devbox` to ~13 GB and 5–6 vCPU. Stopped VMs are deleted only in the deferred part of phase 5.
 
@@ -304,6 +304,7 @@ Run by agents from the EliteBook, owner approvals as in section 2. Private evide
 | 3 | 2026-12-07 ~01:15 | homebase on `10.8.10.71` (netplan static, UniFi reservation). k3s v1.35.4, Argo CD v3.4.1 on `main`, MetalLB temp pool `.94–.99`, ESO store valid, cert-manager issuing for `beary.cloud`. local-path PVCs pre-created, first backup on the NAS. |
 | 4 | 2026-12-07 ~01:41 | Fresh HA backup, ZFS snapshot `@pre-phase4`, local-path archive. Old cluster: Argo CD paused, HA/Z2M/Mosquitto/cloudflared at 0, its four LoadBalancer Services deleted. Data copied into the local-path volumes. New cluster serves `.90` Traefik, `.91` Mosquitto, `.92` CoreDNS, `.93` HA CoIoT; HA, Z2M, Mosquitto, cloudflared and CoreDNS run on homebase. One commit per switch-on step on `main`. VM 200 stopped afterwards; VMs 200–202 stopped, not destroyed. |
 | 5 | 2026-12-07 | Brought forward from 2026-12-14: the `local-lvm` thin pool reached 93 % and paused the devbox, so VMs 200, 201, 202 and template 9000 were destroyed at ~08:35 UTC (pool at ~40 % since). A final vzdump of VM 200 and a ZFS copy of the app data were started on the NAS before, but pool `nas-01` turned out **degraded** (read/checksum errors, reads hang ~100 s), so `dus-prod-final` is partial and step D (delete the old NFS datasets/shares) is postponed. State `dus-prod/proxmox-k3s` (only VMs 200–202 + the generated inventory) copied to the control host, then deleted from S3 (versioning keeps it). Proxmox token `root@pam!terraform` deleted; `root@pam!terraform-rebuild` stays for `proxmox-vms`. Repo: legacy `dus-prod` code, democratic-csi, `kubernetes/tools/pvc-migrate`, `terraform/live/dus-prod`, the old Ansible inventory/playbook and old-cluster docs removed. The nightly local-path backup writes to `/var/backups/k3s-prod` on homebase instead of the NAS. |
+| 6 (OCI) | 2026-12-07 | UniFi controller rebuilt under the new naming ([unifi.md](unifi.md)). ~15:00 UTC cold backup of the old instance `fra-prod-unifi-2` (UniFi OS Server 5.1.42, Network 10.6.109) to NAS `tank/backup/unifi-rebuild-2026-12` (`@pre-oci-rebuild`). PR #25 added `terraform/stacks/oci-network` and `oci-unifi`; the instance `unifi` was built with the 5.1.42 installer (same version as the data) and restored from the full-host tar. PR #26 moved `unifi.beary.cloud` to it (~16:45); all 6 Drosselstr. 17a devices and 6 of 7 Dachsberg devices (one offline since 2026-07) reconnected, and the old controller was stopped (~16:49). PR #27 (~17:30–17:45): final cold backup of the old host to `final-old-host/` (`@post-cutover`), its Tailscale node logged out and removed, `terraform/live/fra-prod/oci-unifi` and `oci-networking` destroyed (instance, NSG, VCN), their S3 state objects deleted (versions kept) and `terraform/live/` removed from the repo. |
 
 ### Deviations from the plan
 
@@ -332,3 +333,4 @@ Run by agents from the EliteBook, owner approvals as in section 2. Private evide
 2. **Owner only:** erase or dispose of the removed Crucial MX100. Its `vzdump-qemu-200` archive holds the old k3s datastore and the Sealed Secrets keys in plaintext ([ADR 0005](../decisions/0005-secrets-in-1password-eso.md) says those never live on the NAS) and remains recoverable from the disk.
 3. Off-site backup: nothing leaves the house yet. The app data has two copies besides the live volumes, the nightly archive on homebase (same disk as the data) and its copy on NAS `tank`.
 4. **Owner only:** revoke the temporary 1Password service accounts "agent: rebuild 2026-12" and "agent: rebuild infra 2026-12" (the latter expires on its own) and delete any env file still holding their tokens; end the AWS root session.
+5. No scheduled full (cold) backup of the `unifi` instance; only the Network app's monthly `.unf` autobackups on the instance itself ([unifi.md](unifi.md#backups)).

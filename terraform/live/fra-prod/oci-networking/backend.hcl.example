@@ -1,5 +1,0 @@
-bucket       = "bearylabs-platform-tfstate-euc1"
-key          = "fra-prod/oci-networking/terraform.tfstate"
-region       = "eu-central-1"
-use_lockfile = true
-encrypt      = true

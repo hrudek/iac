@@ -5,7 +5,7 @@ variable "compartment_id" {
 }
 
 variable "name_prefix" {
-  description = "Prefix for all resource display names (e.g. fra-prod)"
+  description = "Prefix for all resource display names (e.g. cloud)"
   type        = string
 
   validation {

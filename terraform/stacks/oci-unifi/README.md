@@ -2,7 +2,7 @@
 
 UniFi OS Server on an Always Free `VM.Standard.A1.Flex` (2 OCPU, 4 GB, Ubuntu 24.04 aarch64) in the `oci-network` subnet. Instance, hostname and Tailscale name are `unifi`; NSG `unifi-nsg`. State: `s3://bearylabs-platform-tfstate-euc1/oci-unifi/terraform.tfstate`.
 
-It replaces `terraform/live/fra-prod/oci-unifi` (instance `fra-prod-unifi`). It also owns the unproxied DNS record `unifi.beary.cloud` (devices use it for inform and STUN), adopted from the old stack with an `import` block. `terraform/stacks/cloudflare-rudek-dev` reads `public_ip` from this state for the proxied `unifi-api.rudek.dev`.
+It also owns the unproxied DNS record `unifi.beary.cloud` (devices use it for inform and STUN), adopted into this state on 2026-12-07. `terraform/stacks/cloudflare-rudek-dev` reads `public_ip` from this state for the proxied `unifi-api.rudek.dev`.
 
 Credentials as in `../oci-network/README.md`, plus the Tailscale auth key and a Cloudflare API token with DNS edit rights on `beary.cloud` (the cert-manager token covers `beary.cloud` and `rudek.dev`):
 

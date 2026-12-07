@@ -53,11 +53,11 @@ Legacy names stay until the corresponding system is rebuilt as part of the infra
 |---------|---------|------|-------|
 | `dus-prod` (3 VMs on `pve`) | `prod` | cluster | done 2026-12-07: single-node k3s on `homebase`; old VMs destroyed |
 | — | `lab` | cluster | not built; single-node k3s on the `lab` VM |
-| `fra-prod` | — | cluster | dropped; its `oci-k3s` code removed 2026-12-07 (UniFi stacks stay in `terraform/live/fra-prod/`) |
+| `fra-prod` | — | cluster | dropped; its `oci-k3s` code removed 2026-12-07; its UniFi stacks replaced by `terraform/stacks/oci-*` and destroyed 2026-12-07 |
 | `dus-cp-01`, `dus-worker-01/02` | — | VMs | destroyed 2026-12-07 |
 | — | `devbox` | VM on `pve` | done 2026-12-06 (VM 210, `10.8.10.20`) |
 | — | `lab` | VM on `pve` | not built; hosts the `lab` cluster |
-| `fra-prod-unifi-2` | `unifi` | OCI instance | open: UniFi OS Server |
+| `fra-prod-unifi-2` | `unifi` | OCI instance | done 2026-12-07: new instance restored from the old one ([runbook](runbooks/unifi.md)); old instance destroyed |
 | `dc1-nas-01` | `hp-prodesk-600` | TrueNAS (bare metal, HP ProDesk 600 G3 DM) | done 2026-12-07 (hardware rule); service name stays `nas.beary.cloud` |
 | USW Lite 16 PoE (`10.8.10.2`) | `sw-<place>` | switch | open; name after its location |
 | USW Flex (`10.8.10.3`) | `sw-<place>` | switch | open |
