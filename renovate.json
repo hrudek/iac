@@ -4,9 +4,6 @@
   "timezone": "Europe/Berlin",
   "schedule": ["before 6am on saturday"],
   "minimumReleaseAge": "7 days",
-  "ignorePaths": [
-    "terraform/live/**"
-  ],
   "customManagers": [
     {
       "description": "Tool versions pinned in scripts/ after a '# renovate:' comment",
