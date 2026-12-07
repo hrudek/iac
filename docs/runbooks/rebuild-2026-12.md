@@ -333,3 +333,4 @@ Run by agents from the EliteBook, owner approvals as in section 2. Private evide
 2. **Owner only:** erase or dispose of the removed Crucial MX100. Its `vzdump-qemu-200` archive holds the old k3s datastore and the Sealed Secrets keys in plaintext ([ADR 0005](../decisions/0005-secrets-in-1password-eso.md) says those never live on the NAS) and remains recoverable from the disk.
 3. Off-site backup: nothing leaves the house yet. The app data has two copies besides the live volumes, the nightly archive on homebase (same disk as the data) and its copy on NAS `tank`.
 4. **Owner only:** revoke the temporary 1Password service accounts "agent: rebuild 2026-12" and "agent: rebuild infra 2026-12" (the latter expires on its own) and delete any env file still holding their tokens; end the AWS root session.
+5. No scheduled full (cold) backup of the `unifi` instance; only the Network app's monthly `.unf` autobackups on the instance itself ([unifi.md](unifi.md#backups)).

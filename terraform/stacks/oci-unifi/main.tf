@@ -120,11 +120,6 @@ data "cloudflare_zone" "beary_cloud" {
   }
 }
 
-import {
-  to = cloudflare_dns_record.unifi
-  id = "${data.cloudflare_zone.beary_cloud.id}/5a1c509cf5028580b640a2eea55cd5cf"
-}
-
 resource "cloudflare_dns_record" "unifi" {
   zone_id = data.cloudflare_zone.beary_cloud.id
   name    = "unifi.beary.cloud"
