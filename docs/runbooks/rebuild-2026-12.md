@@ -78,7 +78,7 @@ The agent runs on the EliteBook. Hostnames `pve` and `nas` do not resolve there:
 |---|---|
 | Control host | EliteBook (`hp-elitebook`, `10.8.20.77`). All SSH goes through the 1Password SSH agent. |
 | `pve` | `ssh root@10.8.10.19` (key "k3s on-prem") |
-| Old cluster | `KUBECONFIG=~/.kube/config-dus-prod` on the EliteBook (also on homebase; stale since phase 5); `ssh ubuntu@10.8.10.70` for `dus-cp-01` |
+| Old cluster | `KUBECONFIG=~/.kube/config-dus-prod` on the EliteBook (removed from homebase in phase 5); `ssh ubuntu@10.8.10.70` for `dus-cp-01` |
 | NAS | `ssh truenas_admin@10.8.10.40`, sudo needs password. Prefer `midclt call ...` (as root) for datasets, snapshot tasks and NFS shares so the middleware knows about them. |
 | homebase | `ssh homebase` (`10.8.10.218`, user `hrudek`). Login shell is fish: run scripts with `bash -s`. sudo needs password. |
 | AWS | Bootstrap only, on homebase: `aws login` profile `tfstate` (root session, ≤12 h), used once to create the IAM user `terraform-state`. From phase 0b on, Terraform uses profile **`terraform-state`** only: `eval "$(aws configure export-credentials --profile terraform-state --format env)"`. |
@@ -320,13 +320,13 @@ Now (phase 5 "now"):
 
 1. ~~Grow the devbox~~ dropped: the thin pool filled on 2026-12-07; the devbox keeps 8 GB RAM / 120 GB disk, nothing new on `local-lvm`.
 2. ~~Apply the `aws-bootstrap` imports~~ done 2026-12-07 (PR #12, `docs/runbooks/aws.md`); still open: delete the stale `terraform-state` key created 2026-05-12 (not in 1Password). Owner only, the guardrails deny agents ([aws.md](aws.md#rotating-the-terraform-state-key)).
-3. Cloudflare token for `rudek.dev`: `home.rudek.dev` ingress, certificate request and LAN DNS (`.92`, `.20`) are in the repo (2026-12-07). **Blocked:** checked 2026-12-07, the cert-manager token ("Infra" / `cloudflare-api-token (cert-manager)`) still sees only `beary.cloud` (`GET /zones` lists one zone, `rudek.dev` → 9109 Unauthorized). Owner: add zone `rudek.dev` to that token (Zone:Read, DNS:Edit; for the imports also Config Rules/Zone Rulesets:Edit, or use a separate Terraform token), then: cert-manager retries `homeassistant-rudek-dev-tls` on its own, and run `mise run tf:plan cloudflare-rudek-dev` (expect 2 to import, 0 change/destroy) and apply it.
+3. ~~Cloudflare token for `rudek.dev`~~ done 2026-12-07: the cert-manager token ("Edit zone DNS") covers `beary.cloud` and `rudek.dev` (DNS Edit, Config Rules Edit); `home.rudek.dev` has its Let's Encrypt certificate and LAN DNS on `.92`/`.20`; the `cloudflare-rudek-dev` imports are applied (2 imported, plan clean).
 4. ~~Remove Rakazo/t3code from homebase~~ done 2026-12-07.
 5. **Replace the NAS SSD** (pool `nas-01` degraded since 2026-12-07; do not read or write it until then). Afterwards: check what is still readable, point the local-path backup CronJob at the NAS again (as a second copy next to homebase), enable the vzdump job.
 6. After the new NAS disk: destroy `nas-01/nfs/k8s/dus-prod` and its snapshots, the old NFS shares 6–9, and the partial dataset `nas-01/backup/rebuild-2026-12/dus-prod-final`.
 7. Decide on the `vzdump-qemu-200` archive in `nas-01/backup/proxmox/dump/`: it holds the old k3s datastore and the Sealed Secrets keys in plaintext ([ADR 0005](../decisions/0005-secrets-in-1password-eso.md) says those never live on the NAS). Default: delete it with step 6.
 8. Off-site backup (nothing leaves the house yet; until the NAS is back the only second copy of the app data is on homebase itself) and a copy of the prod volumes off homebase (blocked on 2026-12-07: needs sudo on homebase).
 9. Home Assistant's own backups still go to the NAS: point them at local storage (and off-site) while the NAS is degraded.
-10. On homebase, `~/.kube/config` and `~/.kube/config-dus-prod` point at the destroyed `10.8.10.70`: replace with the prod kubeconfig or remove.
+10. ~~Stale kubeconfigs on homebase~~ done 2026-12-07: `~/.kube/config` and `~/.kube/config-prod` on homebase and `~/.kube/config-prod` on the devbox point at prod (`10.8.10.71`); `config-dus-prod` removed.
 11. Revoke the service accounts "agent: rebuild 2026-12" and "agent: rebuild infra 2026-12" (the latter expires on its own) and delete their env files. End the AWS root session; use only `terraform-state` from now on.
 
