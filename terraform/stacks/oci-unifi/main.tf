@@ -113,6 +113,3 @@ module "unifi" {
   ocpus         = 2
   memory_in_gbs = 4
 }
-
-# No DNS record here: unifi.beary.cloud stays with terraform/live/fra-prod/oci-unifi
-# until the cutover moves it.
