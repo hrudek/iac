@@ -51,10 +51,10 @@ Legacy names stay until the corresponding system is rebuilt as part of the infra
 
 | Current | Planned | Kind | Notes |
 |---------|---------|------|-------|
-| `dus-prod` (3 VMs on `pve`) | `prod` | cluster | done 2026-12-07: single-node k3s on `homebase`; old VMs stopped |
+| `dus-prod` (3 VMs on `pve`) | `prod` | cluster | done 2026-12-07: single-node k3s on `homebase`; old VMs destroyed |
 | `dus-dev` (planned) | `lab` | cluster | single-node k3s VM on `pve` |
 | `fra-prod` (on hold) | — | cluster | dropped |
-| `dus-cp-01`, `dus-worker-01/02` | — | VMs | stopped, destroyed on/after 2026-12-14 |
+| `dus-cp-01`, `dus-worker-01/02` | — | VMs | destroyed 2026-12-07 |
 | — | `devbox` | VM on `pve` | done 2026-12-06 (VM 210, `10.8.10.20`) |
 | — | `lab` | VM on `pve` | hosts the `lab` cluster |
 | `fra-prod-unifi-2` | `unifi` | OCI instance | UniFi OS Server |

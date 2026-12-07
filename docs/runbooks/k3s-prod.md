@@ -15,7 +15,6 @@ the repo root unless noted. The guardrails in `rebuild-2026-12.md` apply.
 | `kubernetes/clusters/prod/phase4/` | apps that take over `.90`–`.93` and the Zigbee dongle, off by default |
 | `kubernetes/platform/<name>/` | MetalLB, ESO, cert-manager, Traefik, CoreDNS, local-path backup, Argo CD itself |
 | `kubernetes/apps/<app>/` | `application.yaml`, `values.yaml`, `pvc.yaml` |
-| `kubernetes/tools/pvc-migrate/` | helper pods that bind the PVCs and copy data from the old NFS volumes |
 
 Sync waves: `-10` argocd, `0` metallb + external-secrets, `1` their config,
 `2` cert-manager + traefik (+ coredns), `3` cert-manager-config,
@@ -77,7 +76,9 @@ release. `local-path` (k3s built-in) is the default StorageClass.
 Create dataset `nas-01/backup/k3s-prod` and an NFS share for
 `/mnt/nas-01/backup/k3s-prod` with host `10.8.10.71` and `maproot_user root`
 (`midclt call pool.dataset.create` / `sharing.nfs.create`). The CronJob in
-`kubernetes/platform/local-path-backup` writes there.
+`kubernetes/platform/local-path-backup` wrote there until 2026-12-07; while
+pool `nas-01` is degraded it writes to `/var/backups/k3s-prod` on homebase
+only (7 archives). Re-add the NAS once its disk is replaced.
 
 ### 4. Argo CD and the ESO bootstrap token
 
@@ -120,30 +121,28 @@ kubectl -n cert-manager get externalsecret,secret cloudflare-api-token
 kubectl -n traefik get svc traefik                    # EXTERNAL-IP 10.8.10.94
 ```
 
-### 5. Bind the PVCs and pre-copy data
+### 5. Bind the PVCs and restore data
 
-```sh
-kubectl apply -f kubernetes/tools/pvc-migrate/
-kubectl get pvc -A                                    # all Bound
-```
+The PVCs come from `app-volumes` and stay Pending until a pod mounts them
+(`local-path` creates the directory only then). In the 2026-12 rebuild, helper
+pods (`kubernetes/tools/pvc-migrate/`, removed in phase 5 together with the old
+NFS volumes) bound them and rsynced the data in from the old `dus-prod` cluster.
 
-Each helper pod mounts its namespace's new PVC(s) under `/new/<pvc>` and the old
-dus-prod NFS volume read-only under `/old/<pvc>`. A first copy while the old
-apps still run shortens the window:
-
-```sh
-kubectl -n homeassistant exec pvc-migrate -- rsync -aH --numeric-ids --delete /old/homeassistant-config/ /new/homeassistant-config/
-kubectl -n mosquitto exec pvc-migrate -- rsync -aH --numeric-ids --delete /old/mosquitto-data/ /new/mosquitto-data/
-kubectl -n mosquitto exec pvc-migrate -- rsync -aH --numeric-ids --delete /old/mosquitto-log/ /new/mosquitto-log/
-kubectl -n zigbee2mqtt exec pvc-migrate -- rsync -aH --numeric-ids --delete /old/zigbee2mqtt-data/ /new/zigbee2mqtt-data/
-```
+For a rebuild of `prod`, restore from the nightly archive instead, before the
+apps start: bind each PVC with a short-lived pod (mount the PVC, `sleep`), then
+unpack the newest `k3s-storage-*.tar.gz` from `/var/backups/k3s-prod` on
+homebase (or an off-host copy; formerly `nas-01/backup/k3s-prod`) (one
+directory per volume, `<pv>_<namespace>_<pvc>`) into
+`/var/lib/rancher/k3s/storage/` on homebase with ownership preserved
+(`tar -xzpf … --numeric-owner`), matching each old directory to the new PV by
+namespace and PVC name. Delete the helper pods; the PVCs stay.
 
 ### 6. First backup
 
 ```sh
 kubectl -n local-path-backup create job --from=cronjob/local-path-backup manual-1
 kubectl -n local-path-backup logs -f job/manual-1
-ssh truenas_admin@10.8.10.40 ls -lh /mnt/nas-01/backup/k3s-prod
+ssh homebase sudo ls -lh /var/backups/k3s-prod
 ```
 
 ## Phase 4: switch-on
@@ -156,8 +155,9 @@ Wait for each Application before the next:
 
 0. Old cluster (`KUBECONFIG=~/.kube/config-dus-prod`), per `rebuild-2026-12.md`:
    pause its Argo CD, scale HA, Z2M, Mosquitto and cloudflared to 0, confirm
-   the pods are gone. Run the four `rsync` commands above once more, then
-   `kubectl delete -f kubernetes/tools/pvc-migrate/` (PVCs stay).
+   the pods are gone. Copy the data once more through the helper pods, then
+   delete them (PVCs stay). (The old cluster and its helper pods were removed
+   in phase 5; this step is history.)
    Release `.90`–`.93` there (delete those LoadBalancer Services or stop VM 200)
    and check that nothing answers: `arping -c 2 10.8.10.90` (… `.93`).
 1. MetalLB final IPs: in `kubernetes/clusters/prod/kustomization.yaml`

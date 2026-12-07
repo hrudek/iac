@@ -13,4 +13,4 @@ App volumes in `prod` (HA config, Mosquitto data and log, Zigbee2MQTT data) use 
 ## Consequences
 
 - No live app data on the NAS; NAS slowness no longer affects HA.
-- Volumes are bound to homebase; moving them means a copy (`kubernetes/tools/pvc-migrate`).
+- Volumes are bound to homebase; moving them means a copy (restore from the nightly archive, `docs/runbooks/k3s-prod.md`).

@@ -11,10 +11,9 @@ flowchart LR
   subgraph lan[10.8.10.0/24]
     homebase[homebase .71<br/>k3s prod: HA, Mosquitto, Z2M,<br/>CoreDNS, Traefik, cloudflared]
     pve[pve .19<br/>Proxmox] --> devbox[devbox .20<br/>Rakazo, t3code, agents,<br/>LAN DNS secondary]
-    nas[hp-prodesk-600 .40<br/>TrueNAS]
+    nas[hp-prodesk-600 .40<br/>TrueNAS, degraded]
   end
   gw --- lan
-  homebase -- nightly backups --> nas
 ```
 
 Details: [docs/architecture.md](docs/architecture.md). Machine-readable: [inventory/](inventory/).
@@ -24,9 +23,9 @@ Details: [docs/architecture.md](docs/architecture.md). Machine-readable: [invent
 | Host | What | IP | Runs |
 |---|---|---|---|
 | `homebase` | Raspberry Pi 5, Debian 13 | `10.8.10.71` | `prod` k3s v1.35.4: Home Assistant, Mosquitto, Zigbee2MQTT, cloudflared, CoreDNS, Traefik, MetalLB, cert-manager, ESO, Argo CD |
-| `pve` | Mac Mini 2018, Proxmox VE 9.1 | `10.8.10.19` | `devbox` VM; old cluster VMs 200–202 **stopped** (deleted on/after 2026-12-14) |
+| `pve` | Mac Mini 2018, Proxmox VE 9.1 | `10.8.10.19` | `devbox` VM (old cluster VMs 200–202 destroyed 2026-12-07) |
 | `devbox` | VM, Ubuntu 26.04 | `10.8.10.20` | Rakazo prod+test ([rakazo-ops](https://github.com/hrudek/rakazo-ops), private), t3code, coding agents, LAN DNS secondary |
-| `hp-prodesk-600` | TrueNAS SCALE 25.10 | `10.8.10.40` | backups, ZFS snapshots (`nas.beary.cloud`) |
+| `hp-prodesk-600` | TrueNAS SCALE 25.10 | `10.8.10.40` | backups, ZFS snapshots (`nas.beary.cloud`); **pool degraded since 2026-12-07, disk to be replaced** |
 | `fra-prod-unifi-2` | OCI A1 | public | UniFi OS Server (`unifi.beary.cloud`) |
 
 ## Network
@@ -58,7 +57,7 @@ IP plan, names and domains (`rudek.dev` for new names, `beary.cloud` legacy): [d
 | GitOps | Argo CD (app-of-apps `kubernetes/clusters/prod`) |
 | Secrets | 1Password + External Secrets Operator |
 | Load balancer, ingress, TLS | MetalLB, Traefik, cert-manager (Let's Encrypt, Cloudflare DNS-01) |
-| Storage | k3s `local-path`, nightly backup to the NAS |
+| Storage | k3s `local-path`, nightly backup to `/var/backups/k3s-prod` on homebase (NAS off while degraded, see [Backups](docs/architecture.md#backups)) |
 | DNS | CoreDNS (LAN), Cloudflare (public) |
 
 ## Quickstart
@@ -75,4 +74,3 @@ mise run tf:plan proxmox-vms    # needs AWS profile terraform-state and PROXMOX_
 - [Architecture](docs/architecture.md), [Conventions](docs/conventions.md), [Decisions](docs/decisions/README.md)
 - Runbooks: [prod cluster](docs/runbooks/k3s-prod.md), [add an app](docs/runbooks/new-app.md), [rebuild 2026-12](docs/runbooks/rebuild-2026-12.md)
 - [DNS](docs/dns.md)
-- Legacy `dus-prod` cluster: [Argo CD bootstrap](docs/argocd-bootstrap.md), [Sealed Secrets](docs/sealed-secrets.md), [Storage](docs/storage.md), [cert-manager](docs/cert-manager.md), [shutdown](docs/runbook-onprem-shutdown.md)

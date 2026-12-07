@@ -1,3 +1,0 @@
-# Check latest: https://github.com/k3s-io/k3s/releases
-k3s_version: "v1.35.4+k3s1"
-control_plane_ip: "10.8.10.70"

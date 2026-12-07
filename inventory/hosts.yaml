@@ -24,7 +24,7 @@ hosts:
     network: vlan1-infra
     roles: [vm-host]
     status: active
-    notes: VM storage local-lvm (thin, overcommitted until VMs 200-202 are destroyed). NAS backup storage "nas-backup".
+    notes: VM storage local-lvm (thin). NAS backup storage "nas-backup". Old cluster VMs 200-202 and template 9000 destroyed in phase 5 (2026-12-07).
 
   devbox:
     kind: vm
@@ -41,7 +41,7 @@ hosts:
     managed_by: [terraform/stacks/proxmox-vms, ansible/playbooks/devbox.yml]
     notes: >-
       Rakazo prod+test, t3code, coding agents, CoreDNS on :53. sudo needs a
-      password (docs/decisions/0010). Grows to ~13 GB / 6 vCPU in phase 5.
+      password (docs/decisions/0010). Planned: grow to ~13 GB / 6 vCPU.
 
   hp-prodesk-600:
     kind: hardware
@@ -50,11 +50,13 @@ hosts:
     ip: 10.8.10.40
     network: vlan1-infra
     roles: [nas, backup-target]
-    status: active
+    status: degraded
     notes: >-
-      Pool nas-01 on one disk (Crucial MX100, slow under bulk writes). Hosts
-      HA backups, nightly local-path archives (nas-01/backup/k3s-prod) and the
-      Proxmox backup storage. Service name nas.beary.cloud. Legacy hostname dc1-nas-01.
+      Pool nas-01 on one disk (Crucial MX100). DEGRADED since 2026-12-07: read
+      and checksum errors, reads hang for ~100 s. Do not read from or write to
+      it until the disk is replaced (open item in docs/runbooks/rebuild-2026-12.md).
+      Hosts HA backups, the Proxmox backup storage and (until 2026-12-07) the nightly
+      local-path archives (nas-01/backup/k3s-prod). Service name nas.beary.cloud. Legacy hostname dc1-nas-01.
 
   hp-elitebook:
     kind: hardware
@@ -75,63 +77,3 @@ hosts:
     status: active
     managed_by: [terraform/live/fra-prod/oci-networking, terraform/live/fra-prod/oci-unifi]
     notes: Planned name "unifi". Public IP behind unifi.beary.cloud (unproxied).
-
-  dus-cp-01:
-    kind: vm
-    parent: pve
-    vmid: 200
-    os: Ubuntu 22.04
-    ip: 10.8.10.70
-    network: vlan1-infra
-    cpu: 2
-    memory_gb: 6
-    disk_gb: 32
-    roles: [k3s-server]
-    cluster: dus-prod
-    status: stopped
-    delete_after: 2026-12-14
-    managed_by: [terraform/live/dus-prod/proxmox-k3s]
-    notes: Old cluster, rollback for the rebuild. onboot off, ArgoCD paused.
-
-  dus-worker-01:
-    kind: vm
-    parent: pve
-    vmid: 201
-    os: Ubuntu 22.04
-    ip: 10.8.10.71
-    network: vlan1-infra
-    cpu: 2
-    memory_gb: 4
-    disk_gb: 32
-    roles: [k3s-agent]
-    cluster: dus-prod
-    status: stopped
-    delete_after: 2026-12-14
-    managed_by: [terraform/live/dus-prod/proxmox-k3s]
-    notes: Its old IP .71 now belongs to homebase; never start it again, destroy in phase 5.
-
-  dus-worker-02:
-    kind: vm
-    parent: pve
-    vmid: 202
-    os: Ubuntu 22.04
-    ip: 10.8.10.72
-    network: vlan1-infra
-    cpu: 2
-    memory_gb: 4
-    disk_gb: 32
-    roles: [k3s-agent]
-    cluster: dus-prod
-    status: stopped
-    delete_after: 2026-12-14
-    managed_by: [terraform/live/dus-prod/proxmox-k3s]
-
-  ubuntu-2204-template:
-    kind: vm
-    parent: pve
-    vmid: 9000
-    os: Ubuntu 22.04
-    roles: [template]
-    status: stopped
-    delete_after: 2026-12-14
-    notes: Cloud-init template of the old cluster; delete if unused.

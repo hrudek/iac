@@ -19,4 +19,4 @@ The old cluster used Sealed Secrets. The repo is public, and Sealed Secrets ciph
 
 - Existing Kubernetes Secrets survive a 1Password outage; only refreshes fail.
 - No extra key to back up, no ciphertext in the public repo.
-- Sealed Secrets stays only on the legacy `dus-prod` cluster until phase 5.
+- Sealed Secrets was removed with the legacy `dus-prod` cluster (phase 5, 2026-12-07).

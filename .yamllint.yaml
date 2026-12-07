@@ -11,8 +11,5 @@ rules:
     min-spaces-from-content: 1
 ignore: |
   .cache/
-  # Legacy cluster, removed in phase 5 of the rebuild.
-  kubernetes/**/dus-prod/
-  ansible/inventories/dus-prod/
   # Jinja/cookiecutter sources, not YAML until rendered.
   templates/

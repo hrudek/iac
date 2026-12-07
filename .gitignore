@@ -12,7 +12,6 @@ override.tf.json
 # Ansible
 *.retry
 ansible/inventories/fra-prod/hosts.ini
-ansible/inventories/dus-prod/hosts.ini
 
 # Secrets / keys
 *.pem

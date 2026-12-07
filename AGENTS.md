@@ -2,7 +2,7 @@
 
 Infrastructure for the home network (UniFi site **Drosselstr. 17a**): k3s `prod` on `homebase`, VMs on `pve`, NAS, Cloudflare DNS, UniFi on OCI. Public repo `hrudek/iac`: never commit secrets.
 
-**Status:** the December 2026 rebuild is done except phase 5 (cleanup), which starts **on or after 2026-12-14**: see [docs/runbooks/rebuild-2026-12.md](docs/runbooks/rebuild-2026-12.md). Until then the old cluster (VMs 200–202, stopped) is the rollback: do not start, change or delete it.
+**Status:** the December 2026 rebuild is done ([docs/runbooks/rebuild-2026-12.md](docs/runbooks/rebuild-2026-12.md)); the old `dus-prod` cluster (VMs 200–202) was destroyed on 2026-12-07. Open items are listed at the end of that runbook. **The NAS pool `nas-01` is degraded** (since 2026-12-07): do not read from or write to the NAS, and do not touch its datasets or shares, until its disk is replaced.
 
 Start with [docs/architecture.md](docs/architecture.md), [docs/conventions.md](docs/conventions.md) and [inventory/](inventory/).
 
@@ -24,16 +24,12 @@ Start with [docs/architecture.md](docs/architecture.md), [docs/conventions.md](d
 | `templates/app/` | cookiecutter template for a new app |
 | `executor-apps/` | Executor apps: `unifi-network` (Integration + classic UniFi API, writes only to Drosselstr. 17a); tests in `executor-apps/tests/` |
 
-### Legacy (do not touch until phase 5)
+### Legacy
 
 | Path | What |
 |---|---|
-| `kubernetes/apps/dus-prod/`, `kubernetes/clusters/dus-prod/`, `kubernetes/infrastructure/dus-prod/` | old 3-VM cluster, ArgoCD paused |
-| `terraform/live/dus-prod/proxmox-k3s` | VMs 200–202 (stopped) |
 | `terraform/live/fra-prod/oci-networking`, `oci-unifi` | live UniFi on OCI; move to `terraform/stacks/oci-*` later (needs a state move) |
 | `terraform/live/fra-prod/oci-k3s` | on hold, to be dropped |
-| `ansible/inventories/dus-prod/`, `ansible/playbooks/site.yml` | old cluster bootstrap |
-| `docs/argocd-bootstrap.md`, `docs/sealed-secrets.md`, `docs/storage.md`, `docs/cert-manager.md`, `docs/runbook-onprem-shutdown.md` | describe the old cluster |
 
 ## Commands
 
