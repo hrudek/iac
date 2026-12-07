@@ -1,12 +1,12 @@
 # DNS setup
 
-Current production DNS is **CoreDNS at `10.8.10.92`**. The old BIND9 address `10.8.10.50` and former Swarm DNS `10.8.10.20` are retired/unreachable; do not configure new clients to use them.
+LAN DNS for vlan1 and vlan2 is **CoreDNS at `10.8.10.92`** (prod cluster on homebase) plus an identical **secondary at `10.8.10.20`** (container on the devbox, [ADR 0008](decisions/0008-lan-dns-coredns.md)). DHCP hands out both. The old BIND9 address `10.8.10.50` is retired.
 
 ## Resolution paths
 
 ```text
 LAN client
-  → CoreDNS LoadBalancer 10.8.10.92 (UDP and TCP 53)
+  → CoreDNS LoadBalancer 10.8.10.92 or devbox 10.8.10.20 (UDP and TCP 53)
       home.beary.cloud       → 10.8.10.90 (Traefik)
       mqtt.beary.cloud       → 10.8.10.91 (Mosquitto)
       nas.beary.cloud        → 10.8.10.40 (TrueNAS)
@@ -19,21 +19,18 @@ Kubernetes pod
       beary.cloud            → 10.8.10.92 (coredns-custom ConfigMap)
       other names            → node resolver upstreams
 
-Kubernetes node (systemd-resolved)
-  beary.cloud                → eth0 DNS 10.8.10.92 (~beary.cloud)
-  other names                → global 1.1.1.1 / 1.0.0.1 (~.)
+Kubernetes node (homebase, netplan static)
+  all names                  → 1.1.1.1 / 9.9.9.9
 ```
 
 The node bootstrap resolver must not depend on a DNS pod starting first. Otherwise pulling DNS/controller images after a reboot can deadlock or cause DNS-related ImagePullBackOff failures. Public registry lookups use independent upstreams; private names still use the LAN resolver.
 
-## GitOps configuration
+## Configuration
 
-- `kubernetes/infrastructure/dus-prod/coredns.yaml`: pinned CoreDNS Helm chart.
-- `kubernetes/infrastructure/dus-prod/coredns/values.yaml`: LAN DNS records and forwarding.
-- `kubernetes/infrastructure/dus-prod/cluster-dns-config.yaml`: Application managing K3s's supported custom DNS ConfigMap in `kube-system`.
-- `kubernetes/infrastructure/dus-prod/cluster-dns-config/coredns-custom.yaml`: private-zone forwarding; do not patch K3s's generated Corefile directly.
-- `ansible/playbooks/site.yml`, tag `node_dns`: persistent node resolver/networkd configuration. The link override assumes these Ubuntu VMs use netplan's `10-netplan-eth0.network`.
-- `terraform/live/dus-prod/proxmox-k3s/vms.tf`: cloud-init DNS address for future provisioning. Existing VM cloud-init seeds were updated to .92 without rebooting the guests.
+- `kubernetes/platform/coredns/values.yaml`: LAN DNS records and forwarding of the cluster CoreDNS (`.92`).
+- `kubernetes/platform/coredns/Corefile.lan`: the same records for the devbox CoreDNS (`.20`), rendered by `ansible/roles/coredns_lan`. Change both files together and compare answers from `.92` and `.20`.
+- `kubernetes/platform/coredns/cluster-dns/coredns-custom.yaml`: private-zone forwarding for pods via k3s's `coredns-custom` ConfigMap; do not patch k3s's generated Corefile directly.
+- `ansible/roles/homebase_network`: node DNS `1.1.1.1, 9.9.9.9`, so the node never depends on a DNS pod.
 
 Keep `use_tcp: true` on the CoreDNS server zones. With Helm chart 1.43.0 this generates both UDP and TCP service/container ports. Removing TCP from a mixed-protocol Service can also trigger client-side strategic-merge patch failures (`spec.ports: Required value`). Validate the rendered Service before changing ports; do not delete/recreate the DNS Service as a shortcut.
 
@@ -41,10 +38,10 @@ Keep `use_tcp: true` on the CoreDNS server zones. With Helm chart 1.43.0 this ge
 helm pull coredns --repo https://coredns.github.io/helm --version 1.43.0 \
   --untar --untardir /tmp/coredns-lint
 helm lint /tmp/coredns-lint/coredns \
-  -f kubernetes/infrastructure/dus-prod/coredns/values.yaml
+  -f kubernetes/platform/coredns/values.yaml
 helm template coredns coredns --repo https://coredns.github.io/helm \
   --version 1.43.0 --namespace coredns \
-  -f kubernetes/infrastructure/dus-prod/coredns/values.yaml \
+  -f kubernetes/platform/coredns/values.yaml \
   --show-only templates/service.yaml
 ```
 
