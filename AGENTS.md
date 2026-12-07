@@ -29,7 +29,6 @@ Start with [docs/architecture.md](docs/architecture.md), [docs/conventions.md](d
 | Path | What |
 |---|---|
 | `terraform/live/fra-prod/oci-networking`, `oci-unifi` | live UniFi on OCI; move to `terraform/stacks/oci-*` later (needs a state move) |
-| `terraform/live/fra-prod/oci-k3s` | on hold, to be dropped |
 
 ## Commands
 
