@@ -66,7 +66,7 @@ IP plan, names and domains (`rudek.dev` for new names, `beary.cloud` legacy): [d
 git clone https://github.com/hrudek/iac.git && cd iac
 mise install
 mise run check                  # same as CI
-mise run tf:plan proxmox-vms    # needs AWS profile terraform-state and PROXMOX_VE_API_TOKEN
+mise run tf:plan proxmox-vms    # needs AWS profile terraform-state and PROXMOX_VE_API_TOKEN (terraform/stacks/proxmox-vms/README.md)
 ```
 
 ## Docs

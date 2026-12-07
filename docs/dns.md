@@ -64,6 +64,8 @@ extraArgs:
 
 This bypasses private-zone overrides when checking public challenge records.
 
+Not every `beary.cloud` record belongs to this repo: `home-edge1.beary.cloud` is Tristan's `rpi5` (site Schneckull), managed in [`hrudek/iac-managed`](https://github.com/hrudek/iac-managed).
+
 ## Tailscale and the maintenance laptop
 
 A stale accepted Tailscale route for `10.8.10.0/24` and split-DNS route for `beary.cloud` caused normal browser access to time out even though the ingress was healthy. Binding curl to WLAN bypassed routing, but did not by itself fix system DNS.
