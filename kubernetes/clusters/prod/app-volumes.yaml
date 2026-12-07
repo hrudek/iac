@@ -1,6 +1,6 @@
 ---
-# Namespaces and local-path PVCs of the phase-4 apps, created ahead of the
-# workloads so data can be restored into them first (docs/runbooks/k3s-prod.md). The PVCs
+# Namespaces and local-path PVCs of the apps, created ahead of the workloads
+# so data can be restored into them first (docs/runbooks/k3s-prod.md). The PVCs
 # stay Pending (WaitForFirstConsumer) until a pod mounts them, so this app is
 # the last wave and nothing waits on it.
 apiVersion: argoproj.io/v1alpha1
