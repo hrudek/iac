@@ -1,8 +1,11 @@
+---
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: "{{ cookiecutter.app_name }}"
   namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "{{ cookiecutter.sync_wave }}"
 spec:
   project: default
   sources:
@@ -11,9 +14,9 @@ spec:
       targetRevision: 3.7.3
       helm:
         valueFiles:
-          - $values/kubernetes/apps/dus-prod/{{ cookiecutter.app_name }}/values.yaml
-    - repoURL: https://github.com/bearylabs/operations.git
-      targetRevision: HEAD
+          - $values/kubernetes/apps/{{ cookiecutter.app_name }}/values.yaml
+    - repoURL: https://github.com/hrudek/iac.git
+      targetRevision: main
       ref: values
   destination:
     server: https://kubernetes.default.svc

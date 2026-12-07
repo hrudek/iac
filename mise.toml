@@ -16,6 +16,7 @@ uv = "0.13.13"
 "pipx:ansible-core" = "2.22.1"
 "pipx:ansible-lint" = "26.11.1"
 "pipx:check-jsonschema" = "0.40.0"
+"pipx:cookiecutter" = "2.7.1"
 
 [env]
 ANSIBLE_COLLECTIONS_PATH = "{{config_root}}/.cache/ansible/collections"
@@ -40,6 +41,10 @@ run = "scripts/check-terraform.sh"
 [tasks."check:kubernetes"]
 description = "kustomize build + helm template of the prod cluster, validated with kubeconform"
 run = "scripts/check-kubernetes.sh"
+
+[tasks."check:template"]
+description = "Render templates/app and validate the result"
+run = "scripts/check-template.sh"
 
 [tasks."check:ansible"]
 description = "ansible-playbook --syntax-check and ansible-lint"
