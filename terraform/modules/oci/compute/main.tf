@@ -30,7 +30,7 @@ resource "oci_core_instance" "this" {
   preserve_boot_volume = false
 
   lifecycle {
-    ignore_changes  = [metadata]
+    ignore_changes  = [metadata, source_details[0].source_id]
     prevent_destroy = true
   }
 }
