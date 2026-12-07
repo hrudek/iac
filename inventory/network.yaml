@@ -52,7 +52,7 @@ metallb:
   cluster: prod
   pools:
     - {name: prod-final, range: 10.8.10.90-10.8.10.93, auto_assign: false}
-    - {name: prod-temp, range: 10.8.10.94-10.8.10.99, auto_assign: true}
+    - {name: temp, range: 10.8.10.94-10.8.10.99, auto_assign: true}
   addresses:
     - {ip: 10.8.10.90, service: traefik}
     - {ip: 10.8.10.91, service: mosquitto}

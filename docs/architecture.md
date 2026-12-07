@@ -73,7 +73,7 @@ k3s v1.35.4 on homebase, `--disable traefik,servicelb`, storage `local-path` on 
 
 - LAN clients on vlan1 and vlan2 get `10.8.10.92, 10.8.10.20` from DHCP. Both CoreDNS instances serve the same records ([ADR 0008](decisions/0008-lan-dns-coredns.md)); see [dns.md](dns.md) for the record list.
 - vlan3 (IoT) uses `1.1.1.1`.
-- homebase and the pods do not depend on LAN DNS (node resolvers `1.1.1.1, 9.9.9.9`).
+- k3s and the pods do not depend on LAN DNS: netplan and k3s use `1.1.1.1, 9.9.9.9`; homebase's `/etc/resolv.conf` is Tailscale MagicDNS.
 - Public zones on Cloudflare: `rudek.dev` (new names, `terraform/stacks/cloudflare-rudek-dev`), `beary.cloud` (legacy).
 
 ## Secrets

@@ -14,4 +14,4 @@ CoreDNS stays in the `prod` cluster on MetalLB IP `10.8.10.92`. An identical Cor
 
 - Either host can be down without breaking name resolution.
 - A record change must go into both the Helm values and `Corefile.lan`.
-- Nodes and pods do not depend on LAN DNS: homebase uses `1.1.1.1, 9.9.9.9`.
+- k3s and the pods do not depend on LAN DNS: netplan and k3s on homebase use `1.1.1.1, 9.9.9.9` (the host `/etc/resolv.conf` is Tailscale MagicDNS).

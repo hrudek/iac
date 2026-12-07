@@ -14,7 +14,7 @@ This creates `kubernetes/apps/myapp/` with:
 | File | What |
 |---|---|
 | `application.yaml` | Argo CD Application: bjw-s `app-template` chart, values from this repo |
-| `values.yaml` | chart values: image, resources, Service, Ingress on `myapp.rudek.dev` |
+| `values.yaml` | chart values: image, resources, Service, Ingress on `<subdomain>.rudek.dev` (default `subdomain` = `app_name`) |
 | `kustomization.yaml` | lets the cluster kustomization include the app |
 
 The image must be multi-arch (homebase is arm64).
@@ -60,7 +60,7 @@ Use `local-path` (the default StorageClass) for state; it lives on homebase's SS
 ## 4. DNS and TLS
 
 - The Ingress uses Traefik (`10.8.10.90`) and cert-manager `letsencrypt-prod` (Cloudflare DNS-01).
-- `*.rudek.dev` certificates need the cert-manager Cloudflare token to cover the `rudek.dev` zone (pending, see the rebuild runbook). Until then use `myapp.prod.beary.cloud`, which LAN DNS already points at `.90`.
+- The template sets the host to `<subdomain>.rudek.dev`, but cert-manager's Cloudflare token currently covers only `beary.cloud`, so a `rudek.dev` certificate cannot be issued yet (pending, see the rebuild runbook). Until a `rudek.dev` token exists, edit both host lines in `values.yaml`, `ingress.app.hosts[0].host` and `ingress.app.tls[0].hosts[0]`, to `myapp.prod.beary.cloud`; LAN DNS already points `*.prod.beary.cloud` at `.90`. Use the same host in the `curl` check in step 6.
 - For a LAN name other than `*.prod.beary.cloud`, add the record to **both** `kubernetes/platform/coredns/values.yaml` and `kubernetes/platform/coredns/Corefile.lan` (devbox secondary), then re-run the devbox playbook (`ansible/README.md`) so the devbox CoreDNS picks up the new Corefile.
 
 ## 5. Enable it
@@ -87,9 +87,17 @@ After merge, Argo CD syncs `main` within a few minutes. Verify:
 export KUBECONFIG=~/.kube/config-prod
 kubectl -n argocd get application myapp
 kubectl -n myapp get pods,ingress
-curl -sI https://myapp.rudek.dev | head -1
+curl -sI https://myapp.prod.beary.cloud | head -1   # or myapp.rudek.dev once its certificate works
 ```
 
 ## Remove an app
 
-Delete the line from `kubernetes/clusters/prod/kustomization.yaml`. The root Application prunes the child Application and Argo CD deletes its resources. PVCs with data: back them up first.
+Back up PVCs with data first. Then delete the child Application with cascade, so Argo CD deletes its resources too (the template's Application has no `resources-finalizer.argocd.argoproj.io` finalizer, so pruning it alone would leave the workload running):
+
+```sh
+argocd app delete myapp --cascade   # or: kubectl -n argocd patch application myapp --type merge \
+                                    #   -p '{"metadata":{"finalizers":["resources-finalizer.argocd.argoproj.io"]}}'
+                                    # then kubectl -n argocd delete application myapp
+```
+
+Then remove the line from `kubernetes/clusters/prod/kustomization.yaml`, delete `kubernetes/apps/myapp/` and its entry in `inventory/services.yaml`.

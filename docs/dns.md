@@ -19,8 +19,11 @@ Kubernetes pod
       beary.cloud            → 10.8.10.92 (coredns-custom ConfigMap)
       other names            → node resolver upstreams
 
-Kubernetes node (homebase, netplan static)
-  all names                  → 1.1.1.1 / 9.9.9.9
+homebase host processes
+  /etc/resolv.conf           → Tailscale MagicDNS 100.100.100.100
+
+k3s on homebase (kubelet image pulls, cluster DNS upstream)
+  /etc/rancher/k3s/resolv.conf → 1.1.1.1 / 9.9.9.9
 ```
 
 The node bootstrap resolver must not depend on a DNS pod starting first. Otherwise pulling DNS/controller images after a reboot can deadlock or cause DNS-related ImagePullBackOff failures. Public registry lookups use independent upstreams; private names still use the LAN resolver.
@@ -30,7 +33,7 @@ The node bootstrap resolver must not depend on a DNS pod starting first. Otherwi
 - `kubernetes/platform/coredns/values.yaml`: LAN DNS records and forwarding of the cluster CoreDNS (`.92`).
 - `kubernetes/platform/coredns/Corefile.lan`: the same records for the devbox CoreDNS (`.20`), rendered by `ansible/roles/coredns_lan`. Change both files together and compare answers from `.92` and `.20`.
 - `kubernetes/platform/coredns/cluster-dns/coredns-custom.yaml`: private-zone forwarding for pods via k3s's `coredns-custom` ConfigMap; do not patch k3s's generated Corefile directly.
-- `ansible/roles/homebase_network`: node DNS `1.1.1.1, 9.9.9.9`, so the node never depends on a DNS pod.
+- homebase's `/etc/resolv.conf` belongs to Tailscale (MagicDNS `100.100.100.100`). Only the netplan link DNS (`ansible/roles/homebase_network`) and k3s (`/etc/rancher/k3s/resolv.conf`, `ansible/roles/k3s`) use `1.1.1.1, 9.9.9.9`, so k3s never depends on a DNS pod.
 
 Keep `use_tcp: true` on the CoreDNS server zones. With Helm chart 1.43.0 this generates both UDP and TCP service/container ports. Removing TCP from a mixed-protocol Service can also trigger client-side strategic-merge patch failures (`spec.ports: Required value`). Validate the rendered Service before changing ports; do not delete/recreate the DNS Service as a shortcut.
 

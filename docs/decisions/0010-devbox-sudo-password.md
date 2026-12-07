@@ -4,7 +4,7 @@ Status: accepted, 2026-12-06 (infrastructure rebuild, `docs/runbooks/rebuild-202
 
 ## Context
 
-Coding agents run on the devbox as the admin user `hrudek`. With passwordless sudo, every agent is effectively root. The devbox also reads all of 1Password "Dev Keys" (dotctl), which includes the `pve` root SSH key; homebase had the same exposure before.
+Coding agents run on the devbox as the admin user `hrudek`. With passwordless sudo, every agent is effectively root. The devbox also reads all of 1Password "Dev Keys" (dotctl), and the vault contains infrastructure SSH keys; homebase had the same exposure before.
 
 ## Decision
 

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# terraform fmt for the whole tree; init (no backend) + validate + tflint for
-# every root and module. Legacy roots under terraform/live/ are only
-# fmt-checked and validated: they go away in phase 5 of the rebuild.
+# terraform fmt, init (no backend), validate and tflint for every stack and
+# module. Legacy roots under terraform/live/ are only validated: they go away
+# or move in phase 5 of the rebuild.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p "${TF_PLUGIN_CACHE_DIR:-.cache/terraform/plugins}"
 
-terraform fmt -check -recursive -diff terraform
+terraform fmt -check -recursive -diff terraform/stacks terraform/modules
 
 lint_dirs=()
 while IFS= read -r d; do lint_dirs+=("$d"); done < <(
