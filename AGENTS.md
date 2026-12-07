@@ -22,7 +22,7 @@ Start with [docs/architecture.md](docs/architecture.md), [docs/conventions.md](d
 | `kubernetes/platform/` | MetalLB, Traefik, cert-manager, ESO, CoreDNS, local-path backup |
 | `kubernetes/apps/<app>/` | Home Assistant, Mosquitto, Zigbee2MQTT, cloudflared |
 | `templates/app/` | cookiecutter template for a new app |
-| `executor-apps/` | Executor apps (UniFi Network API) |
+| `executor-apps/` | Executor apps: `unifi-network` (Integration + classic UniFi API, writes only to Drosselstr. 17a); tests in `executor-apps/tests/` |
 
 ### Legacy (do not touch until phase 5)
 
@@ -64,4 +64,4 @@ The self-hosted UniFi controller (`unifi.beary.cloud`, API `unifi-api.rudek.dev`
 | Dachsberg | `d5538e3d-46f2-3fbc-9146-5d386a13984b` | `4z1flmdf` | `192.168.1.0/24` | other location; read-only unless the user explicitly asks |
 | Default | `88f7af54-98f8-306a-a1c7-c9349722b1f6` | `default` | — | empty |
 
-When the user says "my network", "here" or "at home", use **Drosselstr. 17a**. Never change devices, clients or settings on another site without an explicit request naming it.
+When the user says "my network", "here" or "at home", use **Drosselstr. 17a**. Never change devices, clients or settings on another site without an explicit request naming it. The `unifi-network` app enforces this in code: writes to any other site are refused (`WRITABLE_SITES` in `executor-apps/unifi-network/sites.ts`).

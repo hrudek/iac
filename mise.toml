@@ -10,6 +10,7 @@ kustomize = "5.8.3"
 yq = "4.54.3"
 gitleaks = "8.30.1"
 actionlint = "1.7.12"
+node = "26.14.0"
 python = "3.13"
 uv = "0.13.13"
 "pipx:yamllint" = "1.38.0"
@@ -56,6 +57,10 @@ run = [
   "ansible-playbook -i inventory/k3s.yml --syntax-check playbooks/k3s.yml",
   "ansible-lint playbooks/devbox.yml playbooks/k3s.yml",
 ]
+
+[tasks."check:executor-apps"]
+description = "Type-check the Executor apps and run their unit tests"
+run = "scripts/check-executor-apps.sh"
 
 [tasks."check:actions"]
 description = "actionlint for GitHub workflows"

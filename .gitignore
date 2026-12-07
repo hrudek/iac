@@ -22,6 +22,7 @@ kubeconfig*
 !kubeconfig.example
 
 tmp/
+node_modules/
 .envrc
 .cache/
 

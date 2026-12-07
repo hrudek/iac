@@ -8,6 +8,14 @@
     "**/dus-prod/**",
     "terraform/live/**"
   ],
+  "customManagers": [
+    {
+      "description": "Tool versions pinned in scripts/ after a '# renovate:' comment",
+      "customType": "regex",
+      "managerFilePatterns": ["/^scripts/.+\\.sh$/"],
+      "matchStrings": ["# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n[A-Za-z_]+=(?<currentValue>\\S+)"]
+    }
+  ],
   "argocd": {
     "managerFilePatterns": ["/kubernetes/.+/application\\.yaml$/"]
   },
@@ -16,6 +24,11 @@
       "description": "Home Assistant stack: never automerge, review each update",
       "matchFileNames": ["kubernetes/apps/**"],
       "automerge": false
+    },
+    {
+      "description": "Executor apps pin the apps framework of the Executor host (executor apps framework): upgrade by hand",
+      "matchFileNames": ["executor-apps/**"],
+      "enabled": false
     }
   ]
 }
