@@ -2,7 +2,9 @@
 useDefault = true
 
 # SealedSecret ciphertext of the legacy dus-prod cluster (encrypted with the
-# controller key, which lives only in 1Password). Not plaintext secrets.
+# controller key, which lives only in 1Password). Not plaintext secrets. The
+# files were removed in phase 5 of the rebuild (2026-12-07) but stay in the git
+# history, which gitleaks scans.
 [[allowlists]]
 description = "SealedSecret ciphertext"
 paths = ['''(^|/)[^/]*sealed[^/]*\.yaml$''']

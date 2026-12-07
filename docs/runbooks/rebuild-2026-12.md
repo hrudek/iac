@@ -1,6 +1,6 @@
 # Infrastructure rebuild, December 2026
 
-Status: **phases 0–4 done 2026-12-07; phase 5 pending** (cleanup now, destructive steps on or after 2026-12-14). What actually happened: [Execution log](#9-execution-log-2026-12-0607). Written 2026-12-06, reviewed the same day (see section 8); the review decisions are folded into the phases below. "Verified facts" describe the state **before** the rebuild.
+Status: **phases 0–4 done 2026-12-07; phase 5 done 2026-12-07 except the NAS cleanup** (postponed until the NAS disk is replaced, see [Open items](#open-items)). What actually happened: [Execution log](#9-execution-log-2026-12-0607). Written 2026-12-06, reviewed the same day (see section 8); the review decisions are folded into the phases below. "Verified facts" describe the state **before** the rebuild.
 
 The owner has approved every step in this plan, including deleting the stale Terraform lock, IAM changes and UniFi changes. The only steps that need the owner present are marked **[owner]**.
 
@@ -303,6 +303,7 @@ Run by agents from the EliteBook, owner approvals as in section 2. Private evide
 | 2 | 2026-12-06/07 | `devbox` (VM 210, `10.8.10.20`) from `terraform/stacks/proxmox-vms` + `ansible/playbooks/devbox.yml`; sudo needs a password. CoreDNS secondary on `.20`; DHCP DNS for vlan1/vlan2 is `.92, .20`. Rakazo prod+test and t3code run on the devbox (migrated with `hrudek/rakazo-ops`); `openbot`/`openmausbot` deleted after backup. |
 | 3 | 2026-12-07 ~01:15 | homebase on `10.8.10.71` (netplan static, UniFi reservation). k3s v1.35.4, Argo CD v3.4.1 on `main`, MetalLB temp pool `.94–.99`, ESO store valid, cert-manager issuing for `beary.cloud`. local-path PVCs pre-created, first backup on the NAS. |
 | 4 | 2026-12-07 ~01:41 | Fresh HA backup, ZFS snapshot `@pre-phase4`, local-path archive. Old cluster: Argo CD paused, HA/Z2M/Mosquitto/cloudflared at 0, its four LoadBalancer Services deleted. Data copied into the local-path volumes. New cluster serves `.90` Traefik, `.91` Mosquitto, `.92` CoreDNS, `.93` HA CoIoT; HA, Z2M, Mosquitto, cloudflared and CoreDNS run on homebase. One commit per switch-on step on `main`. VM 200 stopped afterwards; VMs 200–202 stopped, not destroyed. |
+| 5 | 2026-12-07 | Brought forward from 2026-12-14: the `local-lvm` thin pool reached 93 % and paused the devbox, so VMs 200, 201, 202 and template 9000 were destroyed at ~08:35 UTC (pool at ~40 % since). A final vzdump of VM 200 and a ZFS copy of the app data were started on the NAS before, but pool `nas-01` turned out **degraded** (read/checksum errors, reads hang ~100 s), so `dus-prod-final` is partial and step D (delete the old NFS datasets/shares) is postponed. State `dus-prod/proxmox-k3s` (only VMs 200–202 + the generated inventory) copied to the control host, then deleted from S3 (versioning keeps it). Proxmox token `root@pam!terraform` deleted; `root@pam!terraform-rebuild` stays for `proxmox-vms`. Repo: legacy `dus-prod` code, democratic-csi, `kubernetes/tools/pvc-migrate`, `terraform/live/dus-prod`, the old Ansible inventory/playbook and old-cluster docs removed. The nightly local-path backup writes to `/var/backups/k3s-prod` on homebase instead of the NAS. |
 
 ### Deviations from the plan
 
@@ -321,7 +322,9 @@ Now (phase 5 "now"):
 2. Apply the `aws-bootstrap` imports with an admin profile, together with the agent access, CloudTrail and budget ([runbooks/aws.md](aws.md#bootstrap-apply-owner-once)); rotate out the old `terraform-state` access key once nothing uses it.
 3. Get a Cloudflare token for `rudek.dev` (cert-manager and Terraform), then apply the `cloudflare-rudek-dev` imports.
 4. Remove the stopped Rakazo/t3code units and data from homebase once the migration proof in phase 2 step 8 is complete.
-5. Replace the NAS SSD, then enable the vzdump job.
-
-On or after **2026-12-14**: the deferred steps of phase 5 (destroy VMs 200–202, remove `kubernetes/*/dus-prod/` and `terraform/live/dus-prod/`, revoke the rebuild service accounts).
+5. **Replace the NAS SSD** (pool `nas-01` degraded since 2026-12-07; do not read or write it until then). Afterwards: check what is still readable, point the local-path backup CronJob at the NAS again (as a second copy next to homebase), enable the vzdump job.
+6. After the new NAS disk: destroy `nas-01/nfs/k8s/dus-prod` and its snapshots, the old NFS shares 6–9, and the partial dataset `nas-01/backup/rebuild-2026-12/dus-prod-final`.
+7. Decide on the `vzdump-qemu-200` archive in `nas-01/backup/proxmox/dump/`: it holds the old k3s datastore and the Sealed Secrets keys in plaintext ([ADR 0005](../decisions/0005-secrets-in-1password-eso.md) says those never live on the NAS). Default: delete it with step 6.
+8. Off-site backup (nothing leaves the house yet; until the NAS is back the only second copy of the app data is on homebase itself) and a copy of the prod volumes off homebase (blocked on 2026-12-07: needs sudo on homebase).
+9. Revoke the service accounts "agent: rebuild 2026-12" and "agent: rebuild infra 2026-12" (the latter expires on its own) and delete their env files. End the AWS root session; use only `terraform-state` from now on.
 

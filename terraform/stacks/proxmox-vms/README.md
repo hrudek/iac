@@ -8,7 +8,7 @@ Before the first apply:
 - Export `PROXMOX_VE_API_TOKEN` (`user@realm!id=secret`, from 1Password).
 - The snippet upload uses SSH as root. The bpg provider reads `SSH_AUTH_SOCK` and ignores `IdentityAgent` in `~/.ssh/config`, so point it at an agent that holds the `pve` root key:
   `export SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/rebuild-ssh-agent.sock`.
-- `local-lvm` is thin-provisioned and overcommitted. The pool is 138 GB, about 57 GB were free on 2026-12-06, and VMs 200–202 plus the 120 GB devbox disk total about 216 GB. Watch the pool (`lvs pve/data`) until VMs 201 and 202 are destroyed.
+- `local-lvm` is thin-provisioned (138 GB pool). It filled to 93 % on 2026-12-07 and paused the devbox until VMs 200–202 were destroyed; it is at about 40 % since. Watch it (`lvs pve/data`) before adding VMs or growing disks.
 
 ```sh
 terraform init

@@ -1,6 +1,11 @@
 ---
-# The NFS export must allow 10.8.10.71 with maproot root. SQLite files are
-# copied live; Home Assistant's own backups are the consistent copy.
+# Archives go to /var/backups/k3s-prod on homebase itself (same disk as the
+# data: protects against app/data mistakes, not against losing homebase).
+# The NAS target (NFS 10.8.10.40:/mnt/nas-01/backup/k3s-prod, export must allow
+# 10.8.10.71 with maproot root) is off while pool nas-01 is degraded
+# (2026-12-07); add it back as a second copy once the disk is replaced.
+# SQLite files are copied live; Home Assistant's own backups are the
+# consistent copy.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -32,8 +37,8 @@ spec:
                   archive=/backup/k3s-storage-$stamp.tar.gz
                   tar -czf "$archive.partial" -C /storage .
                   mv "$archive.partial" "$archive"
-                  ls -1 /backup/k3s-storage-*.tar.gz | sort -r | tail -n +15 | xargs -r rm -f
-                  ls -lh /backup | tail -n 15
+                  ls -1 /backup/k3s-storage-*.tar.gz | sort -r | tail -n +8 | xargs -r rm -f
+                  ls -lh /backup | tail -n 8
               resources:
                 requests:
                   cpu: 50m
@@ -53,6 +58,6 @@ spec:
                 # Created by local-path only when the first PVC binds.
                 type: DirectoryOrCreate
             - name: backup
-              nfs:
-                server: 10.8.10.40
-                path: /mnt/nas-01/backup/k3s-prod
+              hostPath:
+                path: /var/backups/k3s-prod
+                type: DirectoryOrCreate

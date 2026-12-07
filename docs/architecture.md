@@ -1,6 +1,6 @@
 # Architecture
 
-State after the rebuild of 2026-12-06/07 ([runbook](runbooks/rebuild-2026-12.md)). Machine-readable version: [`inventory/`](../inventory/).
+State after the rebuild of 2026-12-06/07 and its cleanup (phase 5, 2026-12-07) ([runbook](runbooks/rebuild-2026-12.md)). Machine-readable version: [`inventory/`](../inventory/).
 
 ```mermaid
 flowchart LR
@@ -20,9 +20,8 @@ flowchart LR
     end
     subgraph pve[pve .19 · Mac Mini · Proxmox]
       devbox[devbox .20<br/>Rakazo, t3code, agents<br/>CoreDNS :53]
-      old[VMs 200-202 dus-prod<br/>stopped]
     end
-    nas[hp-prodesk-600 .40<br/>TrueNAS]
+    nas[hp-prodesk-600 .40<br/>TrueNAS, degraded]
     dongle[Zigbee dongle .230]
   end
 
@@ -39,7 +38,6 @@ flowchart LR
   z2m -- tcp 6638 --> dongle
   iot -- MQTT, CoIoT --> mqtt
   iot --> ha
-  homebase -- nightly local-path backup --> nas
   pve -- vzdump (disabled) --> nas
 ```
 
@@ -50,16 +48,15 @@ flowchart LR
 | `homebase` | Raspberry Pi 5 8 GB, Debian 13 | `10.8.10.71` | `prod` k3s (single node) |
 | `pve` | Mac Mini 2018 16 GB, Proxmox VE 9.1 | `10.8.10.19` | VM host |
 | `devbox` | VM 210 on `pve`, Ubuntu 26.04, 4 vCPU / 8 GB | `10.8.10.20` | development, Rakazo, t3code, LAN DNS secondary |
-| `hp-prodesk-600` | HP ProDesk 600 G3, TrueNAS SCALE 25.10 | `10.8.10.40` | storage and backup target |
+| `hp-prodesk-600` | HP ProDesk 600 G3, TrueNAS SCALE 25.10 | `10.8.10.40` | storage and backup target; **pool `nas-01` degraded since 2026-12-07** |
 | `fra-prod-unifi-2` | OCI A1 | public | UniFi controller (`unifi.beary.cloud`) |
-| `dus-cp-01`, `dus-worker-01/02` | VMs 200–202 on `pve` | `.70–.72` | old cluster, **stopped**, destroyed on/after 2026-12-14 |
 
 ## prod cluster
 
 k3s v1.35.4 on homebase, `--disable traefik,servicelb`, storage `local-path` on the SSD.
 
 - **GitOps:** Argo CD v3.4.1 from `kubernetes/bootstrap/`; the root Application syncs `kubernetes/clusters/prod` (app-of-apps, sync waves).
-- **Platform** (`kubernetes/platform/`): MetalLB (L2, `.90–.93` fixed, `.94–.99` auto), Traefik, cert-manager (Let's Encrypt, Cloudflare DNS-01), External Secrets Operator (1Password, vault "Infra"), CoreDNS for the LAN, nightly `local-path` backup to the NAS.
+- **Platform** (`kubernetes/platform/`): MetalLB (L2, `.90–.93` fixed, `.94–.99` auto), Traefik, cert-manager (Let's Encrypt, Cloudflare DNS-01), External Secrets Operator (1Password, vault "Infra"), CoreDNS for the LAN, nightly `local-path` backup to `/var/backups/k3s-prod` on homebase (NAS target off while its pool is degraded).
 - **Apps** (`kubernetes/apps/`): Home Assistant, Mosquitto, Zigbee2MQTT, cloudflared.
 
 | IP | Service |
@@ -84,13 +81,14 @@ k3s v1.35.4 on homebase, `--disable traefik,servicelb`, storage `local-path` on 
 
 | What | Where | How often |
 |---|---|---|
-| `local-path` volumes (HA, Mosquitto, Z2M) | NAS `nas-01/backup/k3s-prod`, 14 archives | nightly 03:30 (CronJob) |
-| Home Assistant backups | NAS | HA schedule |
+| `local-path` volumes (HA, Mosquitto, Z2M) | homebase `/var/backups/k3s-prod`, 7 archives (NAS `nas-01/backup/k3s-prod` until 2026-12-07) | nightly 03:30 (CronJob) |
+| Home Assistant backups | NAS (unreliable while degraded) | HA schedule |
 | NAS datasets | ZFS snapshots | daily, keep 14 |
 | VMs on `pve` | NAS `nas-backup` (vzdump) | job exists, **disabled** while the NAS disk is slow |
 | Terraform state | S3 `bearylabs-platform-tfstate-euc1` (versioned) | on every apply |
+| Old `dus-prod` cluster (removed 2026-12-07) | NAS: vzdump of VM 200 in `nas-01/backup/proxmox/dump/` (holds plaintext cluster secrets, to be deleted), partial app-data copy in `nas-01/backup/rebuild-2026-12/dus-prod-final`; both on the degraded pool | final, one-off |
 
-No off-site copy yet; the NAS has a single disk.
+**The NAS pool `nas-01` (single Crucial MX100) is degraded since 2026-12-07** (read/checksum errors, reads hang ~100 s): treat everything on it as possibly unreadable and do not use it until the disk is replaced. No off-site copy yet; the only other copy of the app data is the nightly archive on homebase itself (same disk as the data).
 
 ## Terraform state
 
@@ -101,6 +99,5 @@ Bucket `bearylabs-platform-tfstate-euc1` (eu-central-1), IAM user `terraform-sta
 | `aws-bootstrap/terraform.tfstate` | `terraform/stacks/aws-bootstrap` (apply pending) |
 | `cloudflare-rudek-dev/terraform.tfstate` | `terraform/stacks/cloudflare-rudek-dev` (import pending) |
 | `proxmox-vms/terraform.tfstate` | `terraform/stacks/proxmox-vms` |
-| `dus-prod/proxmox-k3s/terraform.tfstate` | `terraform/live/dus-prod/proxmox-k3s` (legacy) |
 | `fra-prod/oci-networking/terraform.tfstate`, `fra-prod/oci-unifi/terraform.tfstate` | `terraform/live/fra-prod/*` (UniFi on OCI) |
 | `fra-prod/oci-k3s/terraform.tfstate` | `terraform/live/fra-prod/oci-k3s` (on hold, to be dropped) |

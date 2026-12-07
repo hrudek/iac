@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Render everything the prod cluster syncs and validate it with kubeconform:
-#   1. every kustomization outside the legacy dus-prod paths (kustomize build)
+#   1. every kustomization (kustomize build)
 #   2. every plain manifest directory that an Application points at
 #   3. every Helm chart an Application installs, with its values file from this repo
-# The legacy dus-prod trees are not checked; they are removed in phase 5.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -17,10 +16,8 @@ kubeconform_args=(
 )
 validate() { kubeconform "${kubeconform_args[@]}" "$@"; }
 
-not_legacy() { grep -v -e '/dus-prod' -e '^kubernetes/tools/'; }
-
 echo "--- kustomize"
-find kubernetes -name kustomization.yaml -printf '%h\n' | not_legacy | sort | while read -r dir; do
+find kubernetes -name kustomization.yaml -printf '%h\n' | sort | while read -r dir; do
   echo "$dir"
   kustomize build "$dir" | validate -
 done
@@ -28,12 +25,12 @@ done
 echo "--- plain manifests"
 find kubernetes -name '*.yaml' \
   ! -name kustomization.yaml ! -name values.yaml ! -name application.yaml \
-  | grep -v '/dus-prod' | sort | xargs kubeconform "${kubeconform_args[@]}"
+  | sort | xargs kubeconform "${kubeconform_args[@]}"
 
 echo "--- helm charts"
 render_dir=$(mktemp -d)
 trap 'rm -rf "$render_dir"' EXIT
-find kubernetes -name application.yaml | grep -v '/dus-prod' | sort | while read -r app; do
+find kubernetes -name application.yaml | sort | while read -r app; do
   yq -r '
     .spec.destination.namespace as $ns
     | (.spec.sources // [.spec.source])[]

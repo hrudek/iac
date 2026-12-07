@@ -1,8 +1,0 @@
-apiVersion: metallb.io/v1beta1
-kind: IPAddressPool
-metadata:
-  name: dus-prod-pool
-  namespace: metallb-system
-spec:
-  addresses:
-    - 10.8.10.90-10.8.10.99

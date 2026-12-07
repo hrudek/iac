@@ -5,7 +5,6 @@
   "schedule": ["before 6am on saturday"],
   "minimumReleaseAge": "7 days",
   "ignorePaths": [
-    "**/dus-prod/**",
     "terraform/live/**"
   ],
   "customManagers": [
