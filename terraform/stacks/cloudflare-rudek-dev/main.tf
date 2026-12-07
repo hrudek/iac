@@ -24,6 +24,14 @@ data "terraform_remote_state" "unifi" {
 # not "strict") for this host only. Device traffic (inform, STUN) keeps using
 # the unproxied unifi.beary.cloud record managed in fra-prod/oci-unifi.
 
+# Both resources were created through the Cloudflare API on 2026-12-06 and are
+# not in state yet. The imports need a token with rudek.dev zone access
+# (pending, see docs/runbooks/rebuild-2026-12.md "Execution log").
+import {
+  to = cloudflare_dns_record.unifi_api
+  id = "526f8c54c36ca2c0fcf246773637d186/f65a7b6908e9d99da1e6ccee0dbc19ec"
+}
+
 resource "cloudflare_dns_record" "unifi_api" {
   zone_id = data.cloudflare_zone.this.id
   name    = var.unifi_api_record_name
@@ -37,6 +45,11 @@ resource "cloudflare_dns_record" "unifi_api" {
 # --- Zone configuration rules ------------------------------------------------
 # Owns the zone's http_config_settings phase entrypoint (one per zone).
 # Add every further rudek.dev config rule here.
+
+import {
+  to = cloudflare_ruleset.config_rules
+  id = "zones/526f8c54c36ca2c0fcf246773637d186/f56aedcff6d34519a6bca0c0f5ad7273"
+}
 
 resource "cloudflare_ruleset" "config_rules" {
   zone_id     = data.cloudflare_zone.this.id
