@@ -31,6 +31,23 @@ servers:
         parameters: . 1.1.1.1 1.0.0.1
       - name: cache
         parameters: "30"
+  # rudek.dev: LAN-only names (no public record); everything else in the
+  # zone (e.g. unifi-api) falls through to the public resolvers.
+  - zones:
+      - zone: rudek.dev
+        use_tcp: true
+    port: 53
+    plugins:
+      - name: errors
+      - name: log
+      - name: hosts
+        configBlock: |-
+          10.8.10.90  home.rudek.dev
+          fallthrough
+      - name: forward
+        parameters: . 1.1.1.1 1.0.0.1
+      - name: cache
+        parameters: "30"
   - zones:
       - zone: .
         use_tcp: true

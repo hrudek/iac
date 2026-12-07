@@ -11,12 +11,14 @@ LAN client
       mqtt.beary.cloud       → 10.8.10.91 (Mosquitto)
       nas.beary.cloud        → 10.8.10.40 (TrueNAS)
       *.prod.beary.cloud     → 10.8.10.90
+      home.rudek.dev         → 10.8.10.90 (LAN only, no public record)
+      other rudek.dev names  → 1.1.1.1 / 1.0.0.1 (e.g. unifi-api.rudek.dev)
       other names            → 1.1.1.1 / 1.0.0.1
 
 Kubernetes pod
   → K3s cluster DNS 10.43.0.10
       cluster.local          → Kubernetes service discovery
-      beary.cloud            → 10.8.10.92 (coredns-custom ConfigMap)
+      beary.cloud, rudek.dev → 10.8.10.92 (coredns-custom ConfigMap)
       other names            → node resolver upstreams
 
 homebase host processes
@@ -50,7 +52,7 @@ helm template coredns coredns --repo https://coredns.github.io/helm \
 
 ## Public access and TLS
 
-Cloudflare supplies public DNS and DNS-01 challenges. `home.beary.cloud` has a public Cloudflare path through the tunnel, while the LAN override uses Traefik directly. `*.prod.beary.cloud` is intended for private LAN/VPN access; public DNS returning a private address does not make that address internet-routable.
+Cloudflare supplies public DNS and DNS-01 challenges. `home.beary.cloud` has a public Cloudflare path through the tunnel, while the LAN override uses Traefik directly. `home.rudek.dev` is LAN-only: no public record, only the CoreDNS answer `10.8.10.90`; its certificate still comes from DNS-01 in the public `rudek.dev` zone, so the cert-manager token needs DNS edit on `rudek.dev`. `*.prod.beary.cloud` is intended for private LAN/VPN access; public DNS returning a private address does not make that address internet-routable.
 
 cert-manager deliberately uses explicit public recursive resolvers for DNS-01 verification:
 

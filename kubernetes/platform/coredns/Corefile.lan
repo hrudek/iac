@@ -18,6 +18,17 @@ beary.cloud:53 {
     cache 30
 }
 
+rudek.dev:53 {
+    errors
+    log
+    hosts {
+        10.8.10.90  home.rudek.dev
+        fallthrough
+    }
+    forward . 1.1.1.1 1.0.0.1
+    cache 30
+}
+
 .:53 {
     errors
     health {

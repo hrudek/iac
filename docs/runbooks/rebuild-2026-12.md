@@ -319,8 +319,8 @@ Run by agents from the EliteBook, owner approvals as in section 2. Private evide
 Now (phase 5 "now"):
 
 1. ~~Grow the devbox~~ dropped: the thin pool filled on 2026-12-07; the devbox keeps 8 GB RAM / 120 GB disk, nothing new on `local-lvm`.
-2. ~~Apply the `aws-bootstrap` imports~~ done 2026-12-07 (PR #12, `docs/runbooks/aws.md`); rotate out the old `terraform-state` access key once nothing uses it.
-3. Cloudflare token for `rudek.dev`: cert-manager's token now covers `rudek.dev` (2026-12-07). Still open: `home.rudek.dev` ingress/LAN DNS, and the `cloudflare-rudek-dev` imports.
+2. ~~Apply the `aws-bootstrap` imports~~ done 2026-12-07 (PR #12, `docs/runbooks/aws.md`); still open: delete the stale `terraform-state` key `…OM7O` (2026-05-12, last used 2026-07-18, not in 1Password). Owner only, the guardrails deny agents ([aws.md](aws.md#rotating-the-terraform-state-key)).
+3. Cloudflare token for `rudek.dev`: `home.rudek.dev` ingress, certificate request and LAN DNS (`.92`, `.20`) are in the repo (2026-12-07). **Blocked:** checked 2026-12-07, the cert-manager token ("Infra" / `cloudflare-api-token (cert-manager)`) still sees only `beary.cloud` (`GET /zones` lists one zone, `rudek.dev` → 9109 Unauthorized). Owner: add zone `rudek.dev` to that token (Zone:Read, DNS:Edit; for the imports also Config Rules/Zone Rulesets:Edit, or use a separate Terraform token), then: cert-manager retries `homeassistant-rudek-dev-tls` on its own, and run `mise run tf:plan cloudflare-rudek-dev` (expect 2 to import, 0 change/destroy) and apply it.
 4. ~~Remove Rakazo/t3code from homebase~~ done 2026-12-07.
 5. **Replace the NAS SSD** (pool `nas-01` degraded since 2026-12-07; do not read or write it until then). Afterwards: check what is still readable, point the local-path backup CronJob at the NAS again (as a second copy next to homebase), enable the vzdump job.
 6. After the new NAS disk: destroy `nas-01/nfs/k8s/dus-prod` and its snapshots, the old NFS shares 6–9, and the partial dataset `nas-01/backup/rebuild-2026-12/dus-prod-final`.
