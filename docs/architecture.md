@@ -83,7 +83,7 @@ k3s v1.35.4 on homebase, `--disable traefik,servicelb`, storage `local-path` on 
 
 | What | Where | How often |
 |---|---|---|
-| `local-path` volumes (HA, Mosquitto, Z2M) | homebase `/var/backups/k3s-prod`, 7 archives; second copy NAS `tank/backup/k3s-prod` (NFS), 7 archives | nightly 03:30 (CronJob `local-path-backup`), NAS copy 06:15 (CronJob `local-path-backup-nas`) |
+| `local-path` volumes (HA, Mosquitto, Z2M) | homebase `/var/backups/k3s-prod`, 7 archives; second copy NAS `tank/backup/k3s-prod` (NFS), 7 archives | nightly 03:30 (CronJob `local-path-backup`), NAS copy 06:15 (CronJob `local-path-backup-nas`); the NAS copies are mode 0600 (plaintext app secrets): `hrudek` sees them over SMB but cannot read them; HA's own backups there are 0640 |
 | Home Assistant backups | HA "local" agent in `/config/backups` (in the `local-path` archive); mirrored to NAS `tank/backup/home-assistant` (NFS) | HA automatic backup ~05:35, NAS mirror 06:15 (CronJob `local-path-backup-nas`) |
 | NAS datasets | ZFS snapshots (`tank` recursive) | daily 03:15, keep 14 |
 | VMs on `pve` (devbox, VM 210) | NAS `tank/backup/proxmox`, Proxmox storage `tank-backup` (vzdump, snapshot, zstd) | nightly 05:30, keep-daily 7, keep-weekly 4 |

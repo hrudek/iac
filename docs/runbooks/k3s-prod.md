@@ -87,6 +87,7 @@ only the NAS job fails.
 Check after a change:
 
 ```sh
+# needs a local archive younger than 6 h: run local-path-backup first if it is later than ~09:30
 kubectl -n local-path-backup create job --from=cronjob/local-path-backup-nas nas-copy-test
 kubectl -n local-path-backup logs -f job/nas-copy-test
 kubectl -n local-path-backup delete job nas-copy-test
