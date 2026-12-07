@@ -24,7 +24,10 @@ hosts:
     network: vlan1-infra
     roles: [vm-host]
     status: active
-    notes: VM storage local-lvm (thin). NAS backup storage "nas-backup". Old cluster VMs 200-202 and template 9000 destroyed in phase 5 (2026-12-07).
+    notes: >-
+      VM storage local-lvm (thin). NAS backup storage "tank-backup" (nightly vzdump of VM 210;
+      old "nas-backup" on nas-01 unused). Old cluster VMs 200-202 and template 9000 destroyed
+      in phase 5 (2026-12-07).
 
   devbox:
     kind: vm
@@ -45,18 +48,21 @@ hosts:
 
   hp-prodesk-600:
     kind: hardware
-    model: HP ProDesk 600 G3 DM, Pentium G4400, 8 GB, single SSD
+    model: HP ProDesk 600 G3 DM, Pentium G4400, 8 GB, internal SSD + USB HDD
     os: TrueNAS SCALE 25.10
     ip: 10.8.10.40
     network: vlan1-infra
     roles: [nas, backup-target]
     status: degraded
     notes: >-
-      Pool nas-01 on one disk (Crucial MX100). DEGRADED since 2026-12-07: read
-      and checksum errors, reads hang for ~100 s. Do not read from or write to
-      it until the disk is replaced (open item in docs/runbooks/rebuild-2026-12.md).
-      Hosts HA backups, the Proxmox backup storage and (until 2026-12-07) the nightly
-      local-path archives (nas-01/backup/k3s-prod). Service name nas.beary.cloud. Legacy hostname dc1-nas-01.
+      Pool tank (since 2026-12-07) on one USB disk (WD Elements 1 TB, WDC WD10SMZW,
+      SMART via -d sat): lz4, atime off, daily recursive snapshots (keep 14), weekly
+      scrub. Datasets: tank/archive/wd-elements (owner's former USB disk contents,
+      recordsize 1M) and tank/backup/{k3s-prod,home-assistant,proxmox}; NFS export
+      tank/backup/proxmox to pve only (Proxmox storage tank-backup, nightly vzdump).
+      Default backup target. Old pool nas-01 (Crucial MX100) DEGRADED since
+      2026-12-07 (read/checksum errors, reads hang ~100 s): do not read or write it;
+      to be removed. Service name nas.beary.cloud. Legacy hostname dc1-nas-01.
 
   hp-elitebook:
     kind: hardware
