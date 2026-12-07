@@ -45,7 +45,7 @@ flowchart LR
 
 | Host | Hardware / OS | IP | Role |
 |---|---|---|---|
-| `homebase` | Raspberry Pi 5 8 GB, Debian 13 | `10.8.10.71` | `prod` k3s (single node) |
+| `homebase` | Raspberry Pi 5 8 GB, Debian 13 | `10.8.10.71` | `prod` k3s (single node); user services `rex` (Rex personal server) and `firetv-auto-update` outside k3s |
 | `pve` | Mac Mini 2018 16 GB, Proxmox VE 9.1 | `10.8.10.19` | VM host |
 | `devbox` | VM 210 on `pve`, Ubuntu 26.04, 6 vCPU / 13 GB | `10.8.10.20` | development, Rakazo, t3code, LAN DNS secondary |
 | `hp-prodesk-600` | HP ProDesk 600 G3, TrueNAS SCALE 25.10 | `10.8.10.40` | storage and backup target (`tank`); failed pool `nas-01` removed |
@@ -89,7 +89,7 @@ k3s v1.35.4 on homebase, `--disable traefik,servicelb`, storage `local-path` on 
 | VMs on `pve` (devbox, VM 210) | NAS `tank/backup/proxmox`, Proxmox storage `tank-backup` (vzdump, snapshot, zstd) | nightly 05:30, keep-daily 7, keep-weekly 4 |
 | Terraform state | S3 `bearylabs-platform-tfstate-euc1` (versioned) | on every apply |
 
-**NAS pools.** `tank` (since 2026-12-07, single USB WD Elements 1 TB, lz4, atime off, weekly scrub) is the default backup target: `tank/backup/{k3s-prod,home-assistant,proxmox}` and the archive `tank/archive/wd-elements` (recordsize 1M). The failed Crucial MX100 (`nas-01`) was physically removed on 2026-12-07; its offline pool entry and empty mount directory were removed through TrueNAS middleware. No old shares, snapshot/scrub tasks or Proxmox storage references remain. Data on the removed disk was not erased. No off-site copy yet; the app data has two copies besides the live volumes: the nightly archive on homebase itself (same disk as the data) and its copy on `tank`. The owner reads `tank/archive` (read/write) and `tank/backup` (read-only) over SMB as user `hrudek`, on the LAN and over Tailscale (`hp-prodesk-600`).
+**NAS pools.** `tank` (since 2026-12-07, single USB WD Elements 1 TB, lz4, atime off, weekly scrub) is the default backup target: `tank/backup/{k3s-prod,home-assistant,proxmox}`, the archive `tank/archive/wd-elements` (recordsize 1M) and `tank/files` (SMB share `files`, created 2026-12-07, empty). The failed Crucial MX100 (`nas-01`) was physically removed on 2026-12-07; its offline pool entry and empty mount directory were removed through TrueNAS middleware. No old shares, snapshot/scrub tasks or Proxmox storage references remain. Data on the removed disk was not erased. No off-site copy yet; the app data has two copies besides the live volumes: the nightly archive on homebase itself (same disk as the data) and its copy on `tank`. The owner reads `tank/archive` (read/write) and `tank/backup` (read-only) over SMB as user `hrudek`, on the LAN and over Tailscale (`hp-prodesk-600`).
 
 ## Terraform state
 

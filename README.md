@@ -25,7 +25,7 @@ Details: [docs/architecture.md](docs/architecture.md). Machine-readable: [invent
 | `homebase` | Raspberry Pi 5, Debian 13 | `10.8.10.71` | `prod` k3s v1.35.4: Home Assistant, Mosquitto, Zigbee2MQTT, cloudflared, CoreDNS, Traefik, MetalLB, cert-manager, ESO, Argo CD |
 | `pve` | Mac Mini 2018, Proxmox VE 9.1 | `10.8.10.19` | `devbox` VM (old cluster VMs 200–202 destroyed 2026-12-07) |
 | `devbox` | VM, Ubuntu 26.04 | `10.8.10.20` | Rakazo prod+test ([rakazo-ops](https://github.com/hrudek/rakazo-ops), private), t3code, coding agents, LAN DNS secondary |
-| `hp-prodesk-600` | TrueNAS SCALE 25.10 | `10.8.10.40` | backups (pool `tank`), SMB shares `archive`/`backup` over Tailscale, ZFS snapshots (`nas.beary.cloud`); failed pool `nas-01` removed |
+| `hp-prodesk-600` | TrueNAS SCALE 25.10 | `10.8.10.40` | backups (pool `tank`), SMB shares `archive`/`backup`/`files` over Tailscale, ZFS snapshots (`nas.beary.cloud`); failed pool `nas-01` removed |
 | `fra-prod-unifi-2` | OCI A1 | public | UniFi OS Server (`unifi.beary.cloud`) |
 
 ## Network

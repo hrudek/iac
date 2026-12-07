@@ -108,9 +108,9 @@ services:
     ip: 10.8.10.40
 
   nas-smb:
-    description: SMB shares archive (read/write) and backup (read-only) for user hrudek
+    description: SMB shares archive (read/write), backup (read-only) and files for user hrudek
     runs_on: hp-prodesk-600
-    urls: [smb://hp-prodesk-600/archive, smb://hp-prodesk-600/backup, smb://nas.rudek.dev/archive]
+    urls: [smb://hp-prodesk-600/archive, smb://hp-prodesk-600/backup, smb://hp-prodesk-600/files, smb://nas.rudek.dev/archive]
     ip: 10.8.10.40
     ports: [445/tcp]
     notes: >-

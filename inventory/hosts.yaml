@@ -13,8 +13,10 @@ hosts:
     status: active
     managed_by: [ansible/playbooks/k3s.yml, kubernetes/clusters/prod]
     notes: >-
-      Single-node k3s v1.35.4. Runs only the prod cluster (services.yaml).
-      Static IP in netplan (NetworkManager renderer), node DNS 1.1.1.1/9.9.9.9.
+      Single-node k3s v1.35.4 with the prod cluster (services.yaml). Outside
+      k3s it runs two user services: rex (Rex personal server, as user rex) and
+      firetv-auto-update (systemd user unit of hrudek). Static IP in netplan
+      (NetworkManager renderer), node DNS 1.1.1.1/9.9.9.9.
 
   pve:
     kind: hardware
@@ -58,14 +60,15 @@ hosts:
       Pool tank (since 2026-12-07) on one USB disk (WD Elements 1 TB, WDC WD10SMZW,
       SMART via -d sat): lz4, atime off, daily recursive snapshots (keep 14), weekly
       scrub. Datasets: tank/archive/wd-elements (owner's former USB disk contents,
-      recordsize 1M) and tank/backup/{k3s-prod,home-assistant,proxmox}; NFS export
+      recordsize 1M), tank/backup/{k3s-prod,home-assistant,proxmox} and tank/files
+      (created 2026-12-07, empty); NFS export
       tank/backup/proxmox to pve only (Proxmox storage tank-backup, nightly vzdump);
       NFS exports tank/backup/k3s-prod and tank/backup/home-assistant to homebase
       (10.8.10.71) only, maproot root (CronJob local-path-backup-nas). SMB (local
       user hrudek, no guest, shadow copies from the tank snapshots): share
       "archive" -> /mnt/tank/archive (read/write, owned by hrudek), share "backup"
       -> /mnt/tank/backup (read-only; k3s-prod and home-assistant are setgid
-      root:hrudek 2750, files 0640). Tailscale: TrueNAS app "tailscale"
+      root:hrudek 2750, files 0640), share "files" -> /mnt/tank/files. Tailscale: TrueNAS app "tailscale"
       (community train, kernel networking, host network), tailnet name
       hp-prodesk-600, tag:server, no routes, no exit node. Apps (Docker) on pool
       tank (tank/ix-apps). Default backup target. Failed Crucial MX100 (nas-01)
