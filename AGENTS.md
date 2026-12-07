@@ -1,42 +1,6 @@
 # Agent notes for this repo
 
-Infrastructure for the home network (UniFi site **Drosselstr. 17a**): k3s `prod` on `homebase`, VMs on `pve`, NAS, Cloudflare DNS, UniFi on OCI. Public repo `hrudek/iac`: never commit secrets.
-
-**Status:** the December 2026 rebuild is done ([docs/runbooks/rebuild-2026-12.md](docs/runbooks/rebuild-2026-12.md)); the old `dus-prod` cluster (VMs 200–202) was destroyed on 2026-12-07. The UniFi controller moved to the OCI instance `unifi` on 2026-12-07 ([docs/runbooks/unifi.md](docs/runbooks/unifi.md)); the old instance and VCN are destroyed. Open items are listed at the end of that runbook. **NAS (`hp-prodesk-600`):** pool `tank` (USB WD 1 TB) is the backup target and SMB archive. The failed Crucial MX100 (`nas-01`) was physically removed and its TrueNAS pool configuration deleted on 2026-12-07; no old shares or tasks remain.
-
-Start with [docs/architecture.md](docs/architecture.md), [docs/conventions.md](docs/conventions.md) and [inventory/](inventory/).
-
-## Map
-
-| Path | What |
-|---|---|
-| `inventory/` | hosts, network (VLANs, IPs, reservations), services; JSON Schemas in `inventory/schema/` |
-| `docs/architecture.md`, `docs/conventions.md` | how it fits together; names, IP plan, secrets, code rules |
-| `docs/decisions/` | ADRs |
-| `docs/runbooks/` | procedures: `k3s-prod.md` (build/restore prod), `new-app.md`, `aws.md` (AWS access), `unifi.md` (UniFi controller build/restore), `rebuild-2026-12.md` |
-| `terraform/stacks/<stack>/` | one directory = one state: `aws-bootstrap`, `cloudflare-rudek-dev`, `oci-network`, `oci-unifi`, `proxmox-vms` |
-| `terraform/modules/` | shared modules (OCI) |
-| `ansible/` | `playbooks/k3s.yml` (homebase), `playbooks/devbox.yml`; inventories in `ansible/inventory/` |
-| `kubernetes/bootstrap/` | Argo CD install and the root Application |
-| `kubernetes/clusters/prod/` | app-of-apps for `prod` |
-| `kubernetes/platform/` | MetalLB, Traefik, cert-manager, ESO, CoreDNS, local-path backup |
-| `kubernetes/apps/<app>/` | Home Assistant, Mosquitto, Zigbee2MQTT, cloudflared |
-| `templates/app/` | cookiecutter template for a new app |
-| `executor-apps/` | Executor apps: `unifi-network` (Integration + classic UniFi API, writes only to Drosselstr. 17a); tests in `executor-apps/tests/` |
-
-## Commands
-
-```sh
-mise install            # pinned tools from mise.toml
-mise run check          # everything CI runs: yamllint, inventory schemas, terraform fmt/validate/tflint,
-                        # kustomize/helm + kubeconform, app template, ansible syntax + lint, actionlint, gitleaks
-mise run check:<name>   # one part, e.g. check:kubernetes
-mise run tf:plan <stack>   # terraform init + plan in terraform/stacks/<stack>
-```
-
-Terraform state: S3 `bearylabs-platform-tfstate-euc1`, AWS profile `terraform-state` (only S3 rights; `aws-bootstrap` needs an admin profile). Kubernetes: `KUBECONFIG=~/.kube/config-prod`.
-
-AWS (account `872096535821`, [ADR 0012](docs/decisions/0012-aws-agent-admin-role.md), [runbook](docs/runbooks/aws.md)): build only through Terraform stacks under `terraform/stacks/`, run as `AWS_PROFILE=agent-admin` (admin role, 1 h sessions, logged in CloudTrail). The backend in `versions.tf` keeps `profile = "terraform-state"`. Do not touch `aws-bootstrap`, the CloudTrail trail or the IAM users `agent`/`terraform-state`; those are owner-only and denied to `agent-admin`. Every IAM role or user you create **must** set `path = "/agent/"` and `permissions_boundary = "arn:aws:iam::872096535821:policy/agent-boundary"` (creation fails otherwise; example in the runbook); roles and users outside `/agent/` without the boundary are off limits; IAM groups are not available.
+Infrastructure for the home network: k3s `prod` on `homebase`, VMs on `pve`, NAS, Cloudflare DNS, UniFi on OCI. Public repo: never commit secrets. Start with [docs/architecture.md](docs/architecture.md) (open items at its end), [docs/conventions.md](docs/conventions.md) and [inventory/](inventory/); `mise run check` runs what CI runs.
 
 ## Rules
 
@@ -44,15 +8,20 @@ AWS (account `872096535821`, [ADR 0012](docs/decisions/0012-aws-agent-admin-role
 - Secrets live in 1Password only ([ADR 0005](docs/decisions/0005-secrets-in-1password-eso.md)).
 - Never run two Zigbee2MQTT instances against the dongle (`tcp://10.8.10.230:6638`); never let two MetalLB instances announce `.90`–`.93`.
 - Update `inventory/` in the same PR as the change it describes. `mise run check` must pass.
+- Terraform state: S3 `bearylabs-platform-tfstate-euc1`, backend profile `terraform-state` (S3 rights only). Kubernetes: `KUBECONFIG=~/.kube/config-prod`.
+
+## AWS
+
+Account `872096535821` ([ADR 0012](docs/decisions/0012-aws-agent-admin-role.md), [runbook](docs/runbooks/aws.md)). Build only through stacks under `terraform/stacks/`, run as `AWS_PROFILE=agent-admin`; the backend keeps `profile = "terraform-state"`. Do not touch `aws-bootstrap`, the CloudTrail trail or the IAM users `agent`/`terraform-state` (owner only). Every IAM role or user you create **must** set `path = "/agent/"` and `permissions_boundary = "arn:aws:iam::872096535821:policy/agent-boundary"`; identities outside `/agent/` without the boundary are off limits; IAM groups are not available.
 
 ## UniFi sites
 
-The self-hosted UniFi controller (`unifi.beary.cloud`, API `unifi-api.rudek.dev`, Executor app `unifi-network`) manages several sites. **Only one is this home network:**
+The controller (`unifi.beary.cloud`, API `unifi-api.rudek.dev`, Executor app `unifi-network`) manages several sites. **Only one is this home network:**
 
 | Site | Site ID | internalReference | Network | Scope |
 |------|---------|-------------------|---------|-------|
-| **Drosselstr. 17a** | `0ed0e32b-8b12-3617-b01c-0eefc26a3af2` | `s9humrm0` | `10.8.10.0/24`, gateway `10.8.10.1` | **home network: homebase, pve, NAS, k3s, everything in this repo** |
+| **Drosselstr. 17a** | `0ed0e32b-8b12-3617-b01c-0eefc26a3af2` | `s9humrm0` | `10.8.10.0/24`, gateway `10.8.10.1` | **home network: everything in this repo** |
 | Dachsberg | `d5538e3d-46f2-3fbc-9146-5d386a13984b` | `4z1flmdf` | `192.168.1.0/24` | other location; read-only unless the user explicitly asks |
 | Default | `88f7af54-98f8-306a-a1c7-c9349722b1f6` | `default` | — | empty |
 
-When the user says "my network", "here" or "at home", use **Drosselstr. 17a**. Never change devices, clients or settings on another site without an explicit request naming it. The `unifi-network` app enforces this in code: writes to any other site are refused (`WRITABLE_SITES` in `executor-apps/unifi-network/sites.ts`).
+"My network", "here" or "at home" means **Drosselstr. 17a**. Never change devices, clients or settings on another site without an explicit request naming it; the `unifi-network` app refuses such writes (`WRITABLE_SITES` in `executor-apps/unifi-network/sites.ts`).

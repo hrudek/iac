@@ -15,14 +15,7 @@ Two stacks, applied in this order:
 - [`terraform/stacks/oci-network`](../../terraform/stacks/oci-network/README.md): VCN `cloud-vcn`, internet gateway, public subnet.
 - [`terraform/stacks/oci-unifi`](../../terraform/stacks/oci-unifi/README.md): NSG `unifi-nsg`, instance `unifi`, DNS record `unifi.beary.cloud`. `terraform/stacks/cloudflare-rudek-dev` reads its `public_ip` for `unifi-api.rudek.dev`.
 
-Credentials come from 1Password through `op run` (references in the stack READMEs): "Dev Keys/OCI API key terraform", "Dev Keys/Tailscale auth key unifi" and the cert-manager Cloudflare token. The Tailscale key must be a one-time key tagged `tag:server`; it ends up in the instance metadata and the S3 state.
-
-cloud-init ([template](../../terraform/stacks/oci-unifi/templates/cloud-init.tftpl)) installs podman and Tailscale, runs the UniFi OS Server installer from `unifi_deb_url` in `main.tf` and opens the host firewall:
-
-- iptables INPUT accept TCP 443, 8080, 11443 and UDP 3478 (STUN), 10001 (discovery); NAT 443 → 11443; saved with `netfilter-persistent`.
-- The NSG allows the same ports plus Tailscale (UDP 41641). OCI images drop everything not listed in iptables, so a port needs both.
-
-The compute module ignores later changes to `metadata` and the image and has `prevent_destroy`: editing the template or rotating the auth key never touches the running instance.
+Credentials, cloud-init, host firewall and the instance's lifecycle rules: [oci-unifi README](../../terraform/stacks/oci-unifi/README.md).
 
 ## Inform URL
 
@@ -181,7 +174,7 @@ sudo systemctl start user@1002.service
 sudo systemctl start uosserver-updater.service uosserver.service
 sudo -u uosserver XDG_RUNTIME_DIR=/run/user/1002 podman ps      # (healthy) after 5–10 min
 curl -sk https://127.0.0.1:11443/api/system | jq '.name, .deviceState'
-sudo iptables -S INPUT | grep -E 'dport (443|8080|11443|3478|10001)'   # see Build; NSG must match
+sudo iptables -S INPUT | grep -E 'dport (443|8080|11443|3478|10001)'   # ports as in the oci-unifi README
 ```
 
 Then log in at `https://<new public IP>:11443` with the owner account, check the sites (Default, Drosselstr. 17a, Dachsberg) and the Network version, point `unifi.beary.cloud` at the new IP (PR to `oci-unifi`) and watch the devices reconnect: Drosselstr. 17a has 6 devices; Dachsberg has 7, of which the U7LT has been offline since 2026-07. The Executor app `unifi-network` (`/api/s/s9humrm0/stat/device`) should list all of them with `state` 1 and `last_seen` under 2 minutes. Afterwards remove the leftovers:

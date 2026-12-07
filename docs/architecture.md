@@ -1,6 +1,6 @@
 # Architecture
 
-State after the rebuild of 2026-12-06/07 and its cleanup (phase 5, 2026-12-07) ([runbook](runbooks/rebuild-2026-12.md)). Machine-readable version: [`inventory/`](../inventory/).
+Machine-readable version: [`inventory/`](../inventory/).
 
 ```mermaid
 flowchart LR
@@ -48,7 +48,7 @@ flowchart LR
 | `homebase` | Raspberry Pi 5 8 GB, Debian 13 | `10.8.10.71` | `prod` k3s (single node); user services `rex` (Rex personal server) and `firetv-auto-update` outside k3s |
 | `pve` | Mac Mini 2018 16 GB, Proxmox VE 9.1 | `10.8.10.19` | VM host |
 | `devbox` | VM 210 on `pve`, Ubuntu 26.04, 6 vCPU / 13 GB | `10.8.10.20` | development, Rakazo, t3code, LAN DNS secondary |
-| `hp-prodesk-600` | HP ProDesk 600 G3, TrueNAS SCALE 25.10 | `10.8.10.40` | storage and backup target (`tank`); failed pool `nas-01` removed |
+| `hp-prodesk-600` | HP ProDesk 600 G3, TrueNAS SCALE 25.10 | `10.8.10.40` | storage and backup target (`tank`) |
 | `unifi` | OCI A1 2 OCPU / 4 GB, Ubuntu 24.04 | `130.61.226.121` | UniFi controller (`unifi.beary.cloud`), [runbook](runbooks/unifi.md) |
 
 Not part of this home network: the external device `rpi5` (Tristan, site Schneckull, tailnet tags `tag:tristan` + `tag:site-schneckull`) and other devices managed for friends live in the private repo [`hrudek/iac-managed`](https://github.com/hrudek/iac-managed).
@@ -68,12 +68,17 @@ k3s v1.35.4 on homebase, `--disable traefik,servicelb`, storage `local-path` on 
 | `10.8.10.92` | CoreDNS LAN DNS (53 UDP/TCP) |
 | `10.8.10.93` | Home Assistant Shelly CoIoT (5683/udp) |
 
-## DNS
+## Network
 
-- LAN clients on vlan1 and vlan2 get `10.8.10.92, 10.8.10.20` from DHCP. Both CoreDNS instances serve the same records ([ADR 0008](decisions/0008-lan-dns-coredns.md)); see [dns.md](dns.md) for the record list.
-- vlan3 (IoT) uses `1.1.1.1`.
-- k3s and the pods do not depend on LAN DNS: netplan and k3s use `1.1.1.1, 9.9.9.9`; homebase's `/etc/resolv.conf` is Tailscale MagicDNS.
-- Public zones on Cloudflare: `rudek.dev` (new names, `terraform/stacks/cloudflare-rudek-dev`), `beary.cloud` (legacy). LAN-only names such as `home.rudek.dev` exist only in CoreDNS; certificates for them still use DNS-01 in the public zone.
+UniFi site **Drosselstr. 17a** (the controller also manages other sites, see [AGENTS.md](../AGENTS.md#unifi-sites)). Reservations: [`inventory/network.yaml`](../inventory/network.yaml).
+
+| VLAN | Subnet | DHCP pool | DHCP DNS |
+|---|---|---|---|
+| vlan1-infra | `10.8.10.0/24` | `.200–.240` | `10.8.10.92`, `10.8.10.20` |
+| vlan2-trusted | `10.8.20.0/24` | `.10–.99` | `10.8.10.92`, `10.8.10.20` |
+| vlan3-iot | `10.8.30.0/24` | `.100–.254` | `1.1.1.1` |
+
+LAN DNS (CoreDNS on `.92` and the devbox, k3s independent of it), public zones and TLS: [dns.md](dns.md).
 
 ## Secrets
 
@@ -90,7 +95,7 @@ k3s v1.35.4 on homebase, `--disable traefik,servicelb`, storage `local-path` on 
 | UniFi Network (controller on `unifi`) | Network autobackups (`.unf`) inside the controller volume only; cold copies of the old controller in NAS `tank/backup/unifi-rebuild-2026-12` ([unifi.md](runbooks/unifi.md#backups)) | autobackup monthly; cold copies one-off (2026-12-07) |
 | Terraform state | S3 `bearylabs-platform-tfstate-euc1` (versioned) | on every apply |
 
-**NAS pools.** `tank` (since 2026-12-07, single USB WD Elements 1 TB, lz4, atime off, weekly scrub) is the default backup target: `tank/backup/{k3s-prod,home-assistant,proxmox}`, the archive `tank/archive/wd-elements` (recordsize 1M) and `tank/files` (SMB share `files`, created 2026-12-07, empty). The failed Crucial MX100 (`nas-01`) was physically removed on 2026-12-07; its offline pool entry and empty mount directory were removed through TrueNAS middleware. No old shares, snapshot/scrub tasks or Proxmox storage references remain. Data on the removed disk was not erased. No off-site copy yet; the app data has two copies besides the live volumes: the nightly archive on homebase itself (same disk as the data) and its copy on `tank`. The owner reads `tank/archive` (read/write) and `tank/backup` (read-only) over SMB as user `hrudek`, on the LAN and over Tailscale (`hp-prodesk-600`).
+**NAS pool.** `tank` (single USB WD Elements 1 TB, lz4, atime off, weekly scrub) holds `tank/backup/{k3s-prod,home-assistant,proxmox}`, the archive `tank/archive/wd-elements` (recordsize 1M) and `tank/files` (SMB share `files`). No off-site copy yet. The owner reads `tank/archive` (read/write) and `tank/backup` (read-only) over SMB as user `hrudek`, on the LAN and over Tailscale (`hp-prodesk-600`).
 
 ## Terraform state
 
@@ -103,3 +108,11 @@ Bucket `bearylabs-platform-tfstate-euc1` (eu-central-1), IAM user `terraform-sta
 | `proxmox-vms/terraform.tfstate` | `terraform/stacks/proxmox-vms` |
 | `oci-network/terraform.tfstate` | `terraform/stacks/oci-network` (VCN `cloud-vcn`) |
 | `oci-unifi/terraform.tfstate` | `terraform/stacks/oci-unifi` (instance `unifi`, NSG, DNS `unifi.beary.cloud`) |
+
+## Open items
+
+1. **Owner only:** delete the stale `terraform-state` access key created 2026-05-12 (not in 1Password); the guardrails deny agents ([aws.md](runbooks/aws.md#rotating-the-terraform-state-key)).
+2. **Owner only:** erase or dispose of the removed NAS SSD (Crucial MX100, old pool `nas-01`). Its `vzdump-qemu-200` archive holds the old k3s datastore and the Sealed Secrets keys in plaintext and is still recoverable from the disk.
+3. Off-site backup: nothing leaves the house. The app data has two copies besides the live volumes: the nightly archive on homebase (same disk as the data) and its copy on `tank`.
+4. **Owner only:** revoke the temporary 1Password service accounts "agent: rebuild 2026-12" and "agent: rebuild infra 2026-12" and delete any env file still holding their tokens; end the AWS root session.
+5. No scheduled full (cold) backup of the `unifi` instance; only the Network app's monthly `.unf` autobackups on the instance itself ([unifi.md](runbooks/unifi.md#backups)).

@@ -6,9 +6,9 @@ Before the first apply:
 
 - `local` must allow snippets: `pvesm set local --content iso,vztmpl,backup,import,snippets`.
 - Export `PROXMOX_VE_API_TOKEN` as `<username>=<credential>` from the 1Password item "Proxmox API token terraform" (vault "Dev Keys").
-  The token is `root@pam!terraform` (since 2026-12-07) with privilege separation: its ACL on `/` grants only the custom role `TerraformProv` (Datastore.Allocate/AllocateSpace/AllocateTemplate/Audit, Pool.Audit, SDN.Audit, SDN.Use, Sys.Audit, Sys.Modify, VM.Allocate, VM.Audit, VM.Clone, VM.Config.CDROM/CPU/Cloudinit/Disk/HWType/Memory/Network/Options, VM.Console, VM.GuestAgent.Audit, VM.Migrate, VM.PowerMgmt).
+  The token is `root@pam!terraform` with privilege separation: its ACL on `/` grants only the custom role `TerraformProv` (Datastore.Allocate/AllocateSpace/AllocateTemplate/Audit, Pool.Audit, SDN.Audit, SDN.Use, Sys.Audit, Sys.Modify, VM.Allocate, VM.Audit, VM.Clone, VM.Config.CDROM/CPU/Cloudinit/Disk/HWType/Memory/Network/Options, VM.Console, VM.GuestAgent.Audit, VM.Migrate, VM.PowerMgmt).
 - The snippet upload uses SSH as root. The bpg provider reads `SSH_AUTH_SOCK` and ignores `IdentityAgent` in `~/.ssh/config`, so point `SSH_AUTH_SOCK` at an agent that holds the `pve` root key. `ssh -G 10.8.10.19 | grep -i identityagent` shows the one ssh uses.
-- `local-lvm` is thin-provisioned (138 GB pool). It filled to 93 % on 2026-12-07 and paused the devbox until VMs 200–202 were destroyed. Watch it (`lvs pve/data`) before adding VMs or growing disks.
+- `local-lvm` is thin-provisioned (138 GB pool); when it fills up, Proxmox pauses the VMs. Watch it (`lvs pve/data`) before adding VMs or growing disks.
 
 ```sh
 terraform init

@@ -66,4 +66,4 @@ executor apps deploy --app app_aa1d64b1-5dff-40c2-9e0c-37bd705ec1d8 --files ./ex
 ```
 
 The CLI sends the directory without `node_modules`. The `apps` version in `package.json` must match
-`executor apps framework`. The Integration API tools moved under `integration.*` with the controller tools.
+`executor apps framework`.

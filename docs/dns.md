@@ -1,6 +1,6 @@
 # DNS setup
 
-LAN DNS for vlan1 and vlan2 is **CoreDNS at `10.8.10.92`** (prod cluster on homebase) plus an identical **secondary at `10.8.10.20`** (container on the devbox, [ADR 0008](decisions/0008-lan-dns-coredns.md)). DHCP hands out both. The old BIND9 address `10.8.10.50` is retired.
+LAN DNS for vlan1 and vlan2 is **CoreDNS at `10.8.10.92`** (prod cluster on homebase) plus an identical **secondary at `10.8.10.20`** (container on the devbox, [ADR 0008](decisions/0008-lan-dns-coredns.md)). DHCP hands out both; vlan3 (IoT) uses `1.1.1.1`.
 
 ## Resolution paths
 
@@ -66,20 +66,11 @@ This bypasses private-zone overrides when checking public challenge records.
 
 Not every `beary.cloud` record belongs to this repo: `home-edge1.beary.cloud` is Tristan's `rpi5` (site Schneckull), managed in [`hrudek/iac-managed`](https://github.com/hrudek/iac-managed).
 
-## Tailscale and the maintenance laptop
+## Tailscale on clients
 
-A stale accepted Tailscale route for `10.8.10.0/24` and split-DNS route for `beary.cloud` caused normal browser access to time out even though the ingress was healthy. Binding curl to WLAN bypassed routing, but did not by itself fix system DNS.
+An accepted Tailscale route for `10.8.10.0/24` or split-DNS route for `beary.cloud` can make LAN names time out on a client while the ingress is healthy. The owner's laptop's home WLAN profile ("Susi") overrides both: route `10.8.10.0/24 via 10.8.20.1`, policy rule `priority 5200 to 10.8.10.0/24 table 254` (before Tailscale's 5270), DNS `10.8.10.92` with routing-only domains `~prod.beary.cloud`, `~home.beary.cloud`, `~mqtt.beary.cloud`, `~nas.beary.cloud`.
 
-On the laptop, the **Susi** NetworkManager profile now has:
-
-- route `10.8.10.0/24 via 10.8.20.1`;
-- policy rule `priority 5200 to 10.8.10.0/24 table 254`, before Tailscale's priority 5270;
-- DNS `10.8.10.92`;
-- routing-only DNS domains `~prod.beary.cloud`, `~home.beary.cloud`, `~mqtt.beary.cloud`, `~nas.beary.cloud`, which are more specific than Tailscale's `~beary.cloud`.
-
-These changes apply only while that WLAN profile is active; Tailscale and other VPN subnet routes remain enabled. Before/rollback values are recorded privately in the maintenance directory's `laptop-network-before-fix.json`. This is a laptop-side correction, **not** a change to every phone/client or the Tailscale control plane.
-
-On another failing device, check its actual DNS answer and route, including Tailscale and browser secure DNS. Do not infer a Kubernetes outage solely from a client DNS timeout.
+On a failing device, check its actual DNS answer and route (Tailscale, browser secure DNS) before suspecting the cluster.
 
 ## Verification
 
