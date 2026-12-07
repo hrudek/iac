@@ -212,7 +212,8 @@ for k in $(aws iam list-access-keys --user-name terraform-state --query 'AccessK
 done
 # A key that is not in 1Password: deactivate, wait a few days for failures, then delete.
 aws iam update-access-key --user-name terraform-state --access-key-id <stale_id> --status Inactive
-aws iam delete-access-key --user-name terraform-state --access-key-id <stale_id>
+# Only after a few days without failures (separate step, do not paste with the line above):
+#   aws iam delete-access-key --user-name terraform-state --access-key-id <stale_id>
 
 # 2. New key into the existing item (same pattern as for `agent`)
 aws iam create-access-key --user-name terraform-state --output json \
@@ -227,4 +228,4 @@ aws iam create-access-key --user-name terraform-state --output json \
 3. Update `~/.aws/credentials` on the devbox and the EliteBook (`op inject` above) and check `AWS_PROFILE=terraform-state aws sts get-caller-identity` plus one `mise run tf:plan <stack>`.
 4. Deactivate `$cur_id` (`update-access-key --status Inactive`), run a plan from every host again, then delete it.
 
-State at 2026-12-07: two active keys. `…OV3Y` (created 2026-12-06, in 1Password and on the devbox, last used 2026-12-07) and `…OM7O` (created 2026-05-12, last used 2026-07-18, not in 1Password). `…OM7O` is the stale key: step 1 removes it.
+State at 2026-12-07: two active keys. The one created 2026-12-06 is in 1Password and in use; the one created 2026-05-12 is not in 1Password and stale: step 1 removes it.
