@@ -113,3 +113,24 @@ module "unifi" {
   ocpus         = 2
   memory_in_gbs = 4
 }
+
+data "cloudflare_zone" "beary_cloud" {
+  filter = {
+    name = "beary.cloud"
+  }
+}
+
+import {
+  to = cloudflare_dns_record.unifi
+  id = "${data.cloudflare_zone.beary_cloud.id}/5a1c509cf5028580b640a2eea55cd5cf"
+}
+
+resource "cloudflare_dns_record" "unifi" {
+  zone_id = data.cloudflare_zone.beary_cloud.id
+  name    = "unifi.beary.cloud"
+  type    = "A"
+  content = module.unifi.public_ip
+  ttl     = 1     # auto (CF-managed)
+  proxied = false # UniFi devices must reach the real IP for inform + STUN
+  comment = "terraform managed"
+}

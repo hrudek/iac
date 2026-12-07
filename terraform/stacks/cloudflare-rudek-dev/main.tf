@@ -11,7 +11,7 @@ data "terraform_remote_state" "unifi" {
   backend = "s3"
   config = {
     bucket  = var.state_bucket
-    key     = "fra-prod/oci-unifi/terraform.tfstate"
+    key     = "oci-unifi/terraform.tfstate"
     region  = var.state_region
     profile = "terraform-state" # same profile as the backend
   }
@@ -23,7 +23,7 @@ data "terraform_remote_state" "unifi" {
 # Cloudflare: clients see Cloudflare's valid edge certificate, and the config
 # rule below lets Cloudflare accept the self-signed origin cert (SSL "full",
 # not "strict") for this host only. Device traffic (inform, STUN) keeps using
-# the unproxied unifi.beary.cloud record managed in fra-prod/oci-unifi.
+# the unproxied unifi.beary.cloud record managed in the oci-unifi stack.
 
 resource "cloudflare_dns_record" "unifi_api" {
   zone_id = data.cloudflare_zone.this.id
