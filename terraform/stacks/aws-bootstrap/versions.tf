@@ -21,7 +21,8 @@ terraform {
 provider "aws" {
   region              = "eu-central-1"
   allowed_account_ids = ["872096535821"]
-  # Credentials: an admin profile (AWS_PROFILE=aws-bootstrap-admin). The backend
-  # keeps its own profile terraform-state. agent-admin cannot apply this stack
-  # (guardrails in agent.tf). Procedure: docs/runbooks/aws.md.
+  # Credentials: an admin profile (AWS_PROFILE=aws-bootstrap-admin, or aws-root
+  # for a root `aws login` session). The backend keeps its own profile
+  # terraform-state. agent-admin cannot apply this stack (guardrails in
+  # agent.tf). Procedure: docs/runbooks/aws.md.
 }

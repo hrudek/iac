@@ -87,10 +87,19 @@ resource "aws_iam_role_policy_attachment" "agent_admin" {
 # Service-linked roles (iam:CreateServiceLinkedRole) cannot have a boundary;
 # their permissions are fixed by AWS and cannot be changed.
 #
+# Identities that agents did not create (no boundary, path other than /agent/)
+# cannot be taken over: their policies cannot be changed (OnlyBoundedPolicies),
+# and they get no new credentials, trust policy, path or PassRole (AgentPaths).
+# Roles and users agents create live under path /agent/.
+#
 # Changes here need the owner's bootstrap admin session (docs/runbooks/aws.md).
 # Size limits: inline role policies 10,240 chars, managed policies 6,144
 # chars (whitespace not counted); see docs/decisions/0012 for current sizes.
 locals {
+  # Pre-existing roles, users and their customer-managed policies that stay
+  # without the boundary and must not be changed by agents (runbook step 1).
+  protected_iam_arns = []
+
   guardrail_statements = [
     {
       Sid    = "KeepCloudTrail"
@@ -105,32 +114,23 @@ locals {
       Resource = "arn:aws:cloudtrail:*:${local.account_id}:trail/${var.cloudtrail_name}"
     },
     {
-      # Read-only for agents. CloudTrail writes through the bucket policy as
-      # a service principal, which this deny does not touch.
-      Sid       = "KeepCloudTrailLogs"
+      # Log bucket and its objects, and the state bucket's configuration, are
+      # read-only for agents. CloudTrail writes through the bucket policy as a
+      # service principal, which this deny does not touch. State objects are
+      # read and written by terraform-state (backend), not by agent-admin.
+      Sid       = "ReadOnlyBuckets"
       Effect    = "Deny"
       NotAction = ["s3:Get*", "s3:List*"]
       Resource = [
         "arn:aws:s3:::${var.cloudtrail_bucket}",
         "arn:aws:s3:::${var.cloudtrail_bucket}/*",
+        local.state_bucket_arn,
       ]
     },
     {
-      Sid    = "KeepStateBucket"
-      Effect = "Deny"
-      Action = [
-        "s3:DeleteBucket",
-        "s3:PutBucketPolicy",
-        "s3:DeleteBucketPolicy",
-        "s3:PutBucketVersioning",
-        "s3:PutLifecycleConfiguration",
-      ]
-      Resource = local.state_bucket_arn
-    },
-    {
-      Sid      = "KeepStateVersions"
+      Sid      = "KeepStateObjects"
       Effect   = "Deny"
-      Action   = "s3:DeleteObjectVersion"
+      Action   = ["s3:DeleteObjectVersion", "s3:PutObjectAcl", "s3:PutObjectVersionAcl"]
       Resource = "${local.state_bucket_arn}/*"
     },
     {
@@ -148,7 +148,7 @@ locals {
       Resource = "*"
     },
     {
-      Sid    = "KeepBootstrapIdentities"
+      Sid    = "KeepProtectedIam"
       Effect = "Deny"
       Action = [
         "iam:Add*",
@@ -163,38 +163,30 @@ locals {
         "iam:Remove*",
         "iam:Reset*",
         "iam:Resync*",
+        "iam:Set*",
         "iam:Tag*",
         "iam:Untag*",
         "iam:Update*",
         "iam:Upload*",
       ]
       # The role covers its inline policy `guardrails` (Put/DeleteRolePolicy)
-      # and its boundary (Put/DeleteRolePermissionsBoundary).
-      Resource = [
+      # and its boundary (Put/DeleteRolePermissionsBoundary); the boundary
+      # policy covers new versions, default version and deletion.
+      Resource = concat([
         aws_iam_user.agent.arn,
         aws_iam_user.terraform_state.arn,
         local.agent_admin_role_arn,
-      ]
+        local.agent_boundary_arn,
+      ], local.protected_iam_arns)
     },
     {
       # AddUserToGroup is authorized on the group, not the user, so without
       # this an agent could put terraform-state or agent into a new admin
       # group. Agents do not get groups at all.
-      Sid      = "NoGroupMembership"
+      Sid      = "NoGroups"
       Effect   = "Deny"
-      Action   = "iam:AddUserToGroup"
+      Action   = ["iam:AddUserToGroup", "iam:AttachGroupPolicy", "iam:PutGroupPolicy"]
       Resource = "arn:aws:iam::${local.account_id}:group/*"
-    },
-    {
-      Sid    = "KeepBoundaryPolicy"
-      Effect = "Deny"
-      Action = [
-        "iam:CreatePolicyVersion",
-        "iam:DeletePolicy",
-        "iam:DeletePolicyVersion",
-        "iam:SetDefaultPolicyVersion",
-      ]
-      Resource = local.agent_boundary_arn
     },
     {
       Sid    = "RequireBoundary"
@@ -209,10 +201,59 @@ locals {
       Condition = { StringNotEquals = { "iam:PermissionsBoundary" = local.agent_boundary_arn } }
     },
     {
+      # Policies of roles and users without the boundary (pre-existing ones)
+      # stay as they are. A missing boundary also matches StringNotEquals.
+      Sid    = "OnlyBoundedPolicies"
+      Effect = "Deny"
+      Action = [
+        "iam:AttachRolePolicy",
+        "iam:DetachRolePolicy",
+        "iam:PutRolePolicy",
+        "iam:DeleteRolePolicy",
+        "iam:AttachUserPolicy",
+        "iam:DetachUserPolicy",
+        "iam:PutUserPolicy",
+        "iam:DeleteUserPolicy",
+      ]
+      Resource  = "*"
+      Condition = { StringNotEquals = { "iam:PermissionsBoundary" = local.agent_boundary_arn } }
+    },
+    {
       Sid      = "KeepBoundaries"
       Effect   = "Deny"
       Action   = ["iam:DeleteRolePermissionsBoundary", "iam:DeleteUserPermissionsBoundary"]
       Resource = "*"
+    },
+    {
+      # iam:PermissionsBoundary does not exist for these actions, so they are
+      # scoped by path: new roles and users go under /agent/; trust policies,
+      # PassRole, user path changes and user credentials only there. Role
+      # paths cannot be changed, and pre-existing identities are not under
+      # /agent/. The user `agent` (path /) stays owner-managed.
+      Sid    = "AgentPaths"
+      Effect = "Deny"
+      Action = [
+        "iam:CreateRole",
+        "iam:CreateUser",
+        "iam:UpdateAssumeRolePolicy",
+        "iam:PassRole",
+        "iam:UpdateUser",
+        "iam:CreateAccessKey",
+        "iam:UpdateAccessKey",
+        "iam:CreateLoginProfile",
+        "iam:UpdateLoginProfile",
+        "iam:CreateServiceSpecificCredential",
+        "iam:UpdateServiceSpecificCredential",
+        "iam:ResetServiceSpecificCredential",
+        "iam:UploadSSHPublicKey",
+        "iam:UpdateSSHPublicKey",
+        "iam:UploadSigningCertificate",
+        "iam:UpdateSigningCertificate",
+      ]
+      NotResource = [
+        "arn:aws:iam::${local.account_id}:role/agent/*",
+        "arn:aws:iam::${local.account_id}:user/agent/*",
+      ]
     },
   ]
 }
