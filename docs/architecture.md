@@ -38,7 +38,7 @@ flowchart LR
   z2m -- tcp 6638 --> dongle
   iot -- MQTT, CoIoT --> mqtt
   iot --> ha
-  pve -- vzdump (disabled) --> nas
+  pve -- vzdump --> nas
 ```
 
 ## Hosts
@@ -82,13 +82,13 @@ k3s v1.35.4 on homebase, `--disable traefik,servicelb`, storage `local-path` on 
 | What | Where | How often |
 |---|---|---|
 | `local-path` volumes (HA, Mosquitto, Z2M) | homebase `/var/backups/k3s-prod`, 7 archives (NAS `nas-01/backup/k3s-prod` until 2026-12-07) | nightly 03:30 (CronJob) |
-| Home Assistant backups | NAS (unreliable while degraded) | HA schedule |
-| NAS datasets | ZFS snapshots | daily, keep 14 |
-| VMs on `pve` | NAS `nas-backup` (vzdump) | job exists, **disabled** while the NAS disk is slow |
+| Home Assistant backups | NAS `nas-01` (unreliable while degraded; `tank/backup/home-assistant` prepared) | HA schedule |
+| NAS datasets | ZFS snapshots (`tank` recursive) | daily 03:15, keep 14 |
+| VMs on `pve` (devbox, VM 210) | NAS `tank/backup/proxmox`, Proxmox storage `tank-backup` (vzdump, snapshot, zstd) | nightly 05:30, keep-daily 7, keep-weekly 4 |
 | Terraform state | S3 `bearylabs-platform-tfstate-euc1` (versioned) | on every apply |
 | Old `dus-prod` cluster (removed 2026-12-07) | NAS: vzdump of VM 200 in `nas-01/backup/proxmox/dump/` (holds plaintext cluster secrets, to be deleted), partial app-data copy in `nas-01/backup/rebuild-2026-12/dus-prod-final`; both on the degraded pool | final, one-off |
 
-**The NAS pool `nas-01` (single Crucial MX100) is degraded since 2026-12-07** (read/checksum errors, reads hang ~100 s): treat everything on it as possibly unreadable and do not use it until the disk is replaced. No off-site copy yet; the only other copy of the app data is the nightly archive on homebase itself (same disk as the data).
+**NAS pools.** `tank` (since 2026-12-07, single USB WD Elements 1 TB, lz4, atime off, weekly scrub) is the default backup target: `tank/backup/{k3s-prod,home-assistant,proxmox}` and the archive `tank/archive/wd-elements` (recordsize 1M). **The old pool `nas-01` (single Crucial MX100) is degraded since 2026-12-07** (read/checksum errors, reads hang ~100 s): treat everything on it as possibly unreadable and do not use it; it will be removed. No off-site copy yet; the only other copy of the app data is the nightly archive on homebase itself (same disk as the data).
 
 ## Terraform state
 
