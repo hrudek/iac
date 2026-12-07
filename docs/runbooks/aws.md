@@ -171,7 +171,6 @@ terraform apply tfplan && rm tfplan
    ```
 
 6. Set up the profiles above on the devbox and the EliteBook and run the checks. End the root session (`aws logout`).
-7. Tick off item 2 in `docs/runbooks/rebuild-2026-12.md` ("Open items") and drop "(apply pending)" for `aws-bootstrap` in `docs/architecture.md`.
 
 ## Rotating the `agent` key
 
