@@ -48,6 +48,10 @@ run = [
   "ansible-lint playbooks/devbox.yml playbooks/k3s.yml",
 ]
 
+[tasks."check:actions"]
+description = "actionlint for GitHub workflows"
+run = "actionlint"
+
 [tasks."check:secrets"]
 description = "gitleaks over the git history"
 run = "gitleaks git --no-banner --redact ."

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "timezone": "Europe/Berlin",
+  "schedule": ["before 6am on saturday"],
+  "minimumReleaseAge": "7 days",
+  "ignorePaths": [
+    "**/dus-prod/**",
+    "terraform/live/**"
+  ],
+  "argocd": {
+    "managerFilePatterns": ["/kubernetes/.+/application\\.yaml$/"]
+  },
+  "packageRules": [
+    {
+      "description": "Home Assistant stack: never automerge, review each update",
+      "matchFileNames": ["kubernetes/apps/**"],
+      "automerge": false
+    }
+  ]
+}
