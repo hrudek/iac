@@ -2,7 +2,7 @@
 
 Infrastructure for the home network (UniFi site **Drosselstr. 17a**): k3s `prod` on `homebase`, VMs on `pve`, NAS, Cloudflare DNS, UniFi on OCI. Public repo `hrudek/iac`: never commit secrets.
 
-**Status:** the December 2026 rebuild is done ([docs/runbooks/rebuild-2026-12.md](docs/runbooks/rebuild-2026-12.md)); the old `dus-prod` cluster (VMs 200–202) was destroyed on 2026-12-07. Open items are listed at the end of that runbook. **The NAS pool `nas-01` is degraded** (since 2026-12-07): do not read from or write to the NAS, and do not touch its datasets or shares, until its disk is replaced.
+**Status:** the December 2026 rebuild is done ([docs/runbooks/rebuild-2026-12.md](docs/runbooks/rebuild-2026-12.md)); the old `dus-prod` cluster (VMs 200–202) was destroyed on 2026-12-07. Open items are listed at the end of that runbook. **NAS (`hp-prodesk-600`):** pool `tank` (USB WD 1 TB) is the backup target and SMB archive. Pool `nas-01` is degraded (since 2026-12-07): do not read from or write to `nas-01`, and do not touch its datasets or shares, until it is removed.
 
 Start with [docs/architecture.md](docs/architecture.md), [docs/conventions.md](docs/conventions.md) and [inventory/](inventory/).
 

@@ -107,6 +107,17 @@ services:
     urls: [https://nas.beary.cloud]
     ip: 10.8.10.40
 
+  nas-smb:
+    description: SMB shares archive (read/write) and backup (read-only) for user hrudek
+    runs_on: hp-prodesk-600
+    urls: [smb://hp-prodesk-600/archive, smb://hp-prodesk-600/backup, smb://nas.rudek.dev/archive]
+    ip: 10.8.10.40
+    ports: [445/tcp]
+    notes: >-
+      Reachable on the LAN and over Tailscale (MagicDNS hp-prodesk-600). Local
+      TrueNAS user hrudek; password in 1Password. No guest access. Previous
+      Versions come from the daily tank snapshots (keep 14).
+
   proxmox:
     description: Proxmox VE web UI and API
     runs_on: pve

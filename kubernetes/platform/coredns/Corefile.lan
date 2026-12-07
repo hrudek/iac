@@ -23,6 +23,7 @@ rudek.dev:53 {
     log
     hosts {
         10.8.10.90  home.rudek.dev
+        10.8.10.40  nas.rudek.dev
         fallthrough
     }
     forward . 1.1.1.1 1.0.0.1

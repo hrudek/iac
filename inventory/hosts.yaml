@@ -59,10 +59,20 @@ hosts:
       SMART via -d sat): lz4, atime off, daily recursive snapshots (keep 14), weekly
       scrub. Datasets: tank/archive/wd-elements (owner's former USB disk contents,
       recordsize 1M) and tank/backup/{k3s-prod,home-assistant,proxmox}; NFS export
-      tank/backup/proxmox to pve only (Proxmox storage tank-backup, nightly vzdump).
-      Default backup target. Old pool nas-01 (Crucial MX100) DEGRADED since
-      2026-12-07 (read/checksum errors, reads hang ~100 s): do not read or write it;
-      to be removed. Service name nas.beary.cloud. Legacy hostname dc1-nas-01.
+      tank/backup/proxmox to pve only (Proxmox storage tank-backup, nightly vzdump);
+      NFS exports tank/backup/k3s-prod and tank/backup/home-assistant to homebase
+      (10.8.10.71) only, maproot root (CronJob local-path-backup-nas). SMB (local
+      user hrudek, no guest, shadow copies from the tank snapshots): share
+      "archive" -> /mnt/tank/archive (read/write, owned by hrudek), share "backup"
+      -> /mnt/tank/backup (read-only; k3s-prod and home-assistant are setgid
+      root:hrudek 2750, files 0640). Tailscale: TrueNAS app "tailscale"
+      (community train, kernel networking, host network), tailnet name
+      hp-prodesk-600, tag:server, no routes, no exit node. Apps (Docker) on pool
+      tank (tank/ix-apps). Default backup target. Old pool nas-01 (Crucial MX100)
+      DEGRADED since 2026-12-07 (read/checksum errors, reads hang ~100 s): do not
+      read or write it; to be removed. Service names nas.beary.cloud and
+      nas.rudek.dev (LAN only). Hostname hp-prodesk-600 since 2026-12-07 (was
+      dc1-nas-01).
 
   hp-elitebook:
     kind: hardware

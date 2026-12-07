@@ -1,0 +1,80 @@
+---
+# NFS exports on the NAS (pool tank), allowed for 10.8.10.71 (homebase) only,
+# maproot root. The directories are root:hrudek 2750 on the NAS so the owner
+# can read the copies over the read-only SMB share "backup".
+# soft mount: an unreachable NAS fails the copy instead of hanging the node;
+# files are written as *.partial and renamed, so a broken copy never looks
+# complete.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: nas-backup-k3s-prod
+spec:
+  capacity:
+    storage: 100Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  mountOptions:
+    - nfsvers=4.1
+    - soft
+    - timeo=150
+    - retrans=3
+  nfs:
+    server: 10.8.10.40
+    path: /mnt/tank/backup/k3s-prod
+  claimRef:
+    namespace: local-path-backup
+    name: nas-backup-k3s-prod
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: nas-backup-home-assistant
+spec:
+  capacity:
+    storage: 100Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  mountOptions:
+    - nfsvers=4.1
+    - soft
+    - timeo=150
+    - retrans=3
+  nfs:
+    server: 10.8.10.40
+    path: /mnt/tank/backup/home-assistant
+  claimRef:
+    namespace: local-path-backup
+    name: nas-backup-home-assistant
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: nas-backup-k3s-prod
+  namespace: local-path-backup
+spec:
+  storageClassName: ""
+  volumeName: nas-backup-k3s-prod
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 100Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: nas-backup-home-assistant
+  namespace: local-path-backup
+spec:
+  storageClassName: ""
+  volumeName: nas-backup-home-assistant
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 100Gi
