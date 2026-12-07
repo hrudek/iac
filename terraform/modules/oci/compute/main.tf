@@ -1,7 +1,7 @@
 resource "oci_core_instance" "this" {
   compartment_id      = var.compartment_id
   availability_domain = var.availability_domain
-  display_name        = "${var.name_prefix}-${var.hostname}"
+  display_name        = var.display_name
   shape               = var.shape
   freeform_tags       = var.common_tags
 
