@@ -49,7 +49,7 @@ module "nsg" {
 
   compartment_id = var.compartment_id
   vcn_id         = data.terraform_remote_state.networking.outputs.vcn_id
-  name_prefix    = "fra-prod-unifi"
+  display_name   = "fra-prod-unifi-nsg"
   common_tags    = local.common_tags
 
   ingress_rules = {
@@ -102,7 +102,7 @@ module "unifi" {
   image_id            = local.image_id
   user_data           = local.user_data
   hostname            = "unifi"
-  name_prefix         = "fra-prod"
+  display_name        = "fra-prod-unifi"
   common_tags         = local.common_tags
 
   ocpus         = 2

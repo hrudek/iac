@@ -74,8 +74,8 @@ variable "hostname" {
   }
 }
 
-variable "name_prefix" {
-  description = "Prefix for the instance display name"
+variable "display_name" {
+  description = "Instance display name"
   type        = string
 }
 

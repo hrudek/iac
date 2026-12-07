@@ -9,13 +9,13 @@ variable "vcn_id" {
   type        = string
 }
 
-variable "name_prefix" {
-  description = "Prefix for the NSG display name (e.g. fra-prod-unifi)"
+variable "display_name" {
+  description = "NSG display name (e.g. unifi-nsg)"
   type        = string
 
   validation {
-    condition     = can(regex("^[a-z0-9-]+$", var.name_prefix))
-    error_message = "name_prefix must be lowercase alphanumeric and hyphens only."
+    condition     = can(regex("^[a-z0-9-]+$", var.display_name))
+    error_message = "display_name must be lowercase alphanumeric and hyphens only."
   }
 }
 
