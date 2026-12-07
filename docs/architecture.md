@@ -96,7 +96,7 @@ Bucket `bearylabs-platform-tfstate-euc1` (eu-central-1), IAM user `terraform-sta
 
 | Key | Stack |
 |---|---|
-| `aws-bootstrap/terraform.tfstate` | `terraform/stacks/aws-bootstrap` (apply pending) |
+| `aws-bootstrap/terraform.tfstate` | `terraform/stacks/aws-bootstrap` |
 | `cloudflare-rudek-dev/terraform.tfstate` | `terraform/stacks/cloudflare-rudek-dev` (import pending) |
 | `proxmox-vms/terraform.tfstate` | `terraform/stacks/proxmox-vms` |
 | `fra-prod/oci-networking/terraform.tfstate`, `fra-prod/oci-unifi/terraform.tfstate` | `terraform/live/fra-prod/*` (UniFi on OCI) |
