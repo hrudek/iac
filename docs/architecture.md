@@ -77,7 +77,7 @@ k3s v1.35.4 on homebase, `--disable traefik,servicelb`, storage `local-path` on 
 
 ## Secrets
 
-1Password only ([ADR 0005](decisions/0005-secrets-in-1password-eso.md)). In the cluster, ESO reads vault "Infra" with the read-only service account "k8s: prod"; its token is the only hand-made Secret. The devbox reads vault "Dev Keys" for dotctl. Intended: service account "dotctl: devbox" (read-only "Dev Keys"); the token in its `~/.config/op/service-account.env` is currently a broader one (read/write on "Dev Keys" and "Infra"), see the open items in [runbooks/rebuild-2026-12.md](runbooks/rebuild-2026-12.md#open-items).
+1Password only ([ADR 0005](decisions/0005-secrets-in-1password-eso.md)). In the cluster, ESO reads vault "Infra" with the read-only service account "k8s: prod"; its token is the only hand-made Secret. The devbox (`~/.config/op/service-account.env`, used by dotctl and coding agents) has a service account with read/write on "Dev Keys" and "Infra"; that scope is the owner's decision (2026-12-07), so agents on the devbox can maintain infrastructure secrets.
 
 ## Backups
 
