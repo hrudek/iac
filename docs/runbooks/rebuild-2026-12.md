@@ -13,7 +13,7 @@ The owner has approved every step in this plan, including deleting the stale Ter
 5. A **clean, agent-friendly repository** that describes the whole infrastructure (see section 7).
 6. No host needs to be reflashed. VMs may be rebuilt freely.
 
-Non-goals for now: OCI changes (`outpost` instance, renaming `fra-prod-unifi-2`), a `lab` k3s VM, moving the Vaillant gateway to the IoT VLAN, off-site backups.
+Non-goals for now: OCI changes (renaming `fra-prod-unifi-2`), a `lab` k3s VM, moving the Vaillant gateway to the IoT VLAN, off-site backups.
 
 ## 2. Verified facts (2026-12-06)
 

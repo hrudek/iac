@@ -11,7 +11,7 @@ A handful of known machines, not a fleet. Names stay short and boring; context l
 | Layer | Pattern | Examples |
 |-------|---------|----------|
 | Hardware (physical devices) | what the device **is**: model/platform | `hp-elitebook`, `iphone-16`, `mac-mini-2018`, `rpi5` |
-| VMs and cloud instances | what it **does**: function | `devbox`, `lab`, `unifi`, `outpost` |
+| VMs and cloud instances | what it **does**: function | `devbox`, `lab`, `unifi` |
 | Kubernetes clusters | environment | `prod`, `lab` |
 | Network gear | type + place in the house | `gw`, `sw-rack`, `ap-flur` |
 | Services (what people and devices use) | `<service>.rudek.dev` | `home`, `mqtt`, `zigbee`, `unifi`, `nas`, `argocd` |
@@ -58,7 +58,6 @@ Legacy names stay until the corresponding system is rebuilt as part of the infra
 | — | `devbox` | VM on `pve` | done 2026-12-06 (VM 210, `10.8.10.20`) |
 | — | `lab` | VM on `pve` | not built; hosts the `lab` cluster |
 | `fra-prod-unifi-2` | `unifi` | OCI instance | open: UniFi OS Server |
-| — | `outpost` | OCI instance | not built: off-site monitoring and backup target |
 | `dc1-nas-01` | `hp-prodesk-600` | TrueNAS (bare metal, HP ProDesk 600 G3 DM) | done 2026-12-07 (hardware rule); service name stays `nas.beary.cloud` |
 | USW Lite 16 PoE (`10.8.10.2`) | `sw-<place>` | switch | open; name after its location |
 | USW Flex (`10.8.10.3`) | `sw-<place>` | switch | open |
