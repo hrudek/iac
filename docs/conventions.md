@@ -49,22 +49,23 @@ Kept on purpose; renaming is not worth the effort:
 
 Legacy names stay until the corresponding system is rebuilt as part of the infrastructure rework. Do not rename running systems in place.
 
-| Current | Planned | Kind | Notes |
+| Old | New | Kind | Status |
 |---------|---------|------|-------|
 | `dus-prod` (3 VMs on `pve`) | `prod` | cluster | done 2026-12-07: single-node k3s on `homebase`; old VMs destroyed |
-| `dus-dev` (planned) | `lab` | cluster | single-node k3s VM on `pve` |
-| `fra-prod` (on hold) | — | cluster | dropped |
+| — | `lab` | cluster | not built; single-node k3s on the `lab` VM |
+| `fra-prod` | — | cluster | dropped; its `oci-k3s` code removed 2026-12-07 (UniFi stacks stay in `terraform/live/fra-prod/`) |
 | `dus-cp-01`, `dus-worker-01/02` | — | VMs | destroyed 2026-12-07 |
 | — | `devbox` | VM on `pve` | done 2026-12-06 (VM 210, `10.8.10.20`) |
-| — | `lab` | VM on `pve` | hosts the `lab` cluster |
-| `fra-prod-unifi-2` | `unifi` | OCI instance | UniFi OS Server |
-| — | `outpost` | OCI instance | off-site monitoring and backup target |
-| `dc1-nas-01` | `hp-prodesk-600` | TrueNAS (bare metal, HP ProDesk 600 G3 DM) | hardware rule; service name stays `nas.beary.cloud`; renamed 2026-12-07 |
-| USW Lite 16 PoE (`10.8.10.2`) | `sw-<place>` | switch | identified via UniFi API; name after its location |
-| USW Flex (`10.8.10.3`) | `sw-<place>` | switch | identified via UniFi API |
-| AC LR (`10.8.10.4`) | `ap-<place>` | access point | identified via UniFi API |
-| U7 Lite (`10.8.10.231`) | `ap-<place>` | access point | identified via UniFi API |
-| USG 3P (gateway `10.8.10.1`) | `gw` | gateway | |
+| — | `lab` | VM on `pve` | not built; hosts the `lab` cluster |
+| `fra-prod-unifi-2` | `unifi` | OCI instance | open: UniFi OS Server |
+| — | `outpost` | OCI instance | not built: off-site monitoring and backup target |
+| `dc1-nas-01` | `hp-prodesk-600` | TrueNAS (bare metal, HP ProDesk 600 G3 DM) | done 2026-12-07 (hardware rule); service name stays `nas.beary.cloud` |
+| USW Lite 16 PoE (`10.8.10.2`) | `sw-<place>` | switch | open; name after its location |
+| USW Flex (`10.8.10.3`) | `sw-<place>` | switch | open |
+| AC LR (`10.8.10.4`) | `ap-<place>` | access point | open |
+| AC Mesh (`10.8.10.5`) | `ap-<place>` | access point | open |
+| U7 Lite (`10.8.10.6`) | `ap-<place>` | access point | open |
+| USG 3P (gateway `10.8.10.1`) | `gw` | gateway | open |
 
 ## IP plan
 

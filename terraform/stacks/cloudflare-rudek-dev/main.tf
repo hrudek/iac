@@ -1,5 +1,5 @@
 # Zone-level resources for rudek.dev, the primary domain for new names.
-# beary.cloud records stay where they are (legacy, see README "Domains").
+# beary.cloud records stay where they are (legacy, see docs/conventions.md "Domains").
 
 data "cloudflare_zone" "this" {
   filter = {
