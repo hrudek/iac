@@ -179,16 +179,8 @@ ssh homebase sudo ls -lh /var/backups/k3s-prod
 
 ## Removing an app
 
-Child Applications have no deletion finalizer, so removing a line from
-`kubernetes/clusters/prod/kustomization.yaml` alone leaves the workload
-running. To stop one app (its PVCs stay, they belong to app-volumes):
-
-```sh
-kubectl -n argocd patch application <name> --type merge \
-  -p '{"metadata":{"finalizers":["resources-finalizer.argocd.argoproj.io"]}}'
-# then remove the line in git and push; root prunes the Application
-# and Argo CD deletes its resources.
-```
+See [new-app.md](new-app.md#remove-an-app): removing the line alone leaves the
+workload running.
 
 ## Images
 
