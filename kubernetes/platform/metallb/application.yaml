@@ -24,8 +24,8 @@ spec:
     syncOptions:
       - CreateNamespace=true
 ---
-# Temporary pool .94-.99 and the L2 advertisement. The final .90-.93 range is
-# the separate metallb-final-ips Application (phase 4).
+# Auto-assign pool .94-.99 and the L2 advertisement. The fixed .90-.93 pool is
+# the separate metallb-final-ips Application.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
