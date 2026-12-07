@@ -1,0 +1,110 @@
+---
+# What runs where and how it is reached. Schema: schema/services.schema.json
+services:
+  homeassistant:
+    description: Home Assistant Container
+    runs_on: prod
+    namespace: homeassistant
+    source: kubernetes/apps/homeassistant
+    urls: [https://home.beary.cloud, https://home.prod.beary.cloud, https://home.rudek.dev]
+    ip: 10.8.10.93
+    ports: [5683/udp]
+    storage: local-path
+    notes: >-
+      .93 is the Shelly CoIoT listener; the UI goes through Traefik (.90) and
+      cloudflared (home.beary.cloud). home.rudek.dev has no certificate until
+      the cert-manager token covers rudek.dev.
+
+  mosquitto:
+    description: MQTT broker
+    runs_on: prod
+    namespace: mosquitto
+    source: kubernetes/apps/mosquitto
+    urls: [mqtt://mqtt.beary.cloud]
+    ip: 10.8.10.91
+    ports: [1883/tcp, 9001/tcp]
+    storage: local-path
+
+  zigbee2mqtt:
+    description: Zigbee2MQTT, coordinator at tcp://10.8.10.230:6638
+    runs_on: prod
+    namespace: zigbee2mqtt
+    source: kubernetes/apps/zigbee2mqtt
+    urls: [https://zigbee.prod.beary.cloud]
+    storage: local-path
+    notes: Never run a second instance against the dongle.
+
+  cloudflared:
+    description: Cloudflare Tunnel connector for home.beary.cloud
+    runs_on: prod
+    namespace: cloudflared
+    source: kubernetes/apps/cloudflared
+
+  coredns-lan:
+    description: LAN DNS for vlan1 and vlan2 (primary)
+    runs_on: prod
+    namespace: coredns
+    source: kubernetes/platform/coredns
+    ip: 10.8.10.92
+    ports: [53/udp, 53/tcp]
+
+  coredns-lan-devbox:
+    description: LAN DNS for vlan1 and vlan2 (secondary, same answers as .92)
+    runs_on: devbox
+    source: ansible/roles/coredns_lan
+    ip: 10.8.10.20
+    ports: [53/udp, 53/tcp]
+
+  traefik:
+    description: Ingress controller
+    runs_on: prod
+    namespace: traefik
+    source: kubernetes/platform/traefik
+    urls: [https://*.prod.beary.cloud]
+    ip: 10.8.10.90
+    ports: [80/tcp, 443/tcp]
+
+  argocd:
+    description: GitOps controller (app-of-apps kubernetes/clusters/prod)
+    runs_on: prod
+    namespace: argocd
+    source: kubernetes/bootstrap/argocd
+
+  platform:
+    description: MetalLB, cert-manager (Cloudflare DNS-01), External Secrets Operator (1Password), local-path backup CronJob
+    runs_on: prod
+    source: kubernetes/platform
+
+  rakazo-prod:
+    description: Rakazo production
+    runs_on: devbox
+    source: https://github.com/hrudek/rakazo-ops
+    notes: Private repo, deployed with its install.sh; reached over Tailscale.
+
+  rakazo-test:
+    description: Rakazo test
+    runs_on: devbox
+    source: https://github.com/hrudek/rakazo-ops
+
+  t3code:
+    description: T3 Code server for coding agents
+    runs_on: devbox
+
+  unifi:
+    description: UniFi OS Server (Network application)
+    runs_on: fra-prod-unifi-2
+    source: terraform/live/fra-prod/oci-unifi
+    urls: [https://unifi.beary.cloud, https://unifi-api.rudek.dev]
+    notes: unifi.beary.cloud is unproxied (device inform, STUN); unifi-api.rudek.dev is proxied for API clients.
+
+  truenas:
+    description: TrueNAS SCALE (NFS, backups)
+    runs_on: hp-prodesk-600
+    urls: [https://nas.beary.cloud]
+    ip: 10.8.10.40
+
+  proxmox:
+    description: Proxmox VE web UI and API
+    runs_on: pve
+    urls: [https://10.8.10.19:8006]
+    ip: 10.8.10.19

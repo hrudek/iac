@@ -29,6 +29,10 @@ depends = ["check:*"]
 description = "yamllint over the whole repo"
 run = "yamllint --strict ."
 
+[tasks."check:inventory"]
+description = "Validate inventory/*.yaml against their JSON Schemas and each other"
+run = "scripts/check-inventory.sh"
+
 [tasks."check:terraform"]
 description = "terraform fmt/validate and tflint for every stack and module"
 run = "scripts/check-terraform.sh"
