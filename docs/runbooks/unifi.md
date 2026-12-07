@@ -103,7 +103,7 @@ The NAS dataset `tank/backup/unifi-rebuild-2026-12` holds two layouts:
 
 | Layout | Folder | Files | Restore path |
 |---|---|---|---|
-| (a) full host | `unifi-backup-20261207/` (before the cutover; top-level `MANIFEST.sha256` covers the whole dataset) | `uosserver-full-host.tar.zst` (container storage, image, volumes and `/var/lib/uosserver`), `uosserver-volumes.tar.zst`, `SHA256SUMS` | 5a |
+| (a) full host | `unifi-backup-20261207/` (before the cutover; top-level `MANIFEST.sha256` covers this folder, `installer/`, `notes/` and `tfstate/`; `final-old-host/` has its own `SHA256SUMS`) | `uosserver-full-host.tar.zst` (container storage, image, volumes and `/var/lib/uosserver`), `uosserver-volumes.tar.zst`, `SHA256SUMS` | 5a |
 | (b) volumes only | `final-old-host/` (newest, after the cutover) | `uosserver-volumes.tar.zst`, `var-lib-uosserver.tar.zst`, `SHA256SUMS` | 5b |
 
 Use the newest backup. From a machine that can read the dataset (SMB share `backup`, or the NAS shell), with `D=<dataset mount>`:
