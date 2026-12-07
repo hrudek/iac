@@ -65,7 +65,8 @@ On the source host, stop the controller so the databases are consistent:
 ```sh
 mkdir -p /tmp/unifi-backup && cd /tmp/unifi-backup
 sudo systemctl stop uosserver.service uosserver-updater.service
-sudo -u uosserver XDG_RUNTIME_DIR=/run/user/1002 podman ps -a     # uosserver: Exited
+sudo -u uosserver XDG_RUNTIME_DIR=/run/user/1002 podman ps -a     # uosserver must be Exited
+# if not: sudo -u uosserver XDG_RUNTIME_DIR=/run/user/1002 podman stop -t 120 uosserver
 sudo tar --numeric-owner --xattrs --xattrs-include='*' --acls -I 'zstd -T0 -6' \
   -C /home/uosserver/.local/share/containers/storage -cpf uosserver-volumes.tar.zst volumes
 sudo tar --numeric-owner --xattrs --xattrs-include='*' --acls -I 'zstd -T0 -6' \
@@ -98,21 +99,36 @@ If the IDs differ, fix them before restoring (create `uosserver` with uid/gid 10
 
 ### 3. Copy the backup to the new host
 
-Take the newest cold backup from the NAS (`tank/backup/unifi-rebuild-2026-12/final-old-host/` or a later one). From the control host:
+The NAS dataset `tank/backup/unifi-rebuild-2026-12` holds two layouts:
+
+| Layout | Folder | Files | Restore path |
+|---|---|---|---|
+| (a) full host | `unifi-backup-20261207/` (before the cutover; top-level `MANIFEST.sha256` covers the whole dataset) | `uosserver-full-host.tar.zst` (container storage, image, volumes and `/var/lib/uosserver`), `uosserver-volumes.tar.zst`, `SHA256SUMS` | 5a |
+| (b) volumes only | `final-old-host/` (newest, after the cutover) | `uosserver-volumes.tar.zst`, `var-lib-uosserver.tar.zst`, `SHA256SUMS` | 5b |
+
+Use the newest backup. From a machine that can read the dataset (SMB share `backup`, or the NAS shell), with `D=<dataset mount>`:
 
 ```sh
 ssh ubuntu@unifi mkdir -p /tmp/restore
-scp <backup dir>/{uosserver-full-host.tar.zst,uosserver-volumes.tar.zst,SHA256SUMS} ubuntu@unifi:/tmp/restore/
+# (a) full host
+scp $D/unifi-backup-20261207/{uosserver-full-host.tar.zst,uosserver-volumes.tar.zst,SHA256SUMS} ubuntu@unifi:/tmp/restore/
+# (b) volumes only
+scp $D/final-old-host/{uosserver-volumes.tar.zst,var-lib-uosserver.tar.zst,SHA256SUMS} ubuntu@unifi:/tmp/restore/
 ```
 
-On the new host, verify the copy and install zstd:
+On the new host, verify the copy, install zstd and read the version and console UUID from the backup itself. Note the UUID for step 5; never paste it into the repo or a ticket.
 
 ```sh
-cd /tmp/restore && sha256sum -c --ignore-missing SHA256SUMS     # every copied file: OK
+cd /tmp/restore
+sha256sum -c --ignore-missing SHA256SUMS     # (a): the two copied tars OK; (b): all files OK
 sudo apt-get install -y zstd
+# (a)
+tar -I zstd -xOf uosserver-full-host.tar.zst var/lib/uosserver/server.conf | grep -E '^(UOS_UUID|APP_VERSION|CONTAINER_VERSION)='
+# (b)
+tar -I zstd -xOf var-lib-uosserver.tar.zst var/lib/uosserver/server.conf | grep -E '^(UOS_UUID|APP_VERSION|CONTAINER_VERSION)='
 ```
 
-`final-old-host/` has `uosserver-volumes.tar.zst` and `var-lib-uosserver.tar.zst` instead of a full-host tar; extract both as in the alternative under step 5.
+`APP_VERSION` and `CONTAINER_VERSION` must match the fresh install from step 2 (version rule). Reading the full-host tar takes a few minutes because tar scans the whole archive.
 
 ### 4. Stop the fresh install and move it aside
 
@@ -127,24 +143,33 @@ sudo cp -a /var/lib/uosserver /var/lib/uosserver.fresh
 
 ### 5. Restore
 
+Do not restore `/etc/passwd`, `/etc/group`, `/etc/subuid` or `/etc/subgid` from a backup; the IDs were matched in step 2.
+
+**5a. Full host** (layout a): replaces container storage (image, libpod database, volumes) and `/var/lib/uosserver`, 1:1.
+
 ```sh
 cd / && sudo tar --numeric-owner --xattrs --xattrs-include='*' --acls -I zstd -xpf /tmp/restore/uosserver-full-host.tar.zst \
   home/uosserver var/lib/uosserver
-sudo ls -ln /home/uosserver/.local/share/containers/storage/volumes/uosserver_var_lib_unifi/_data   # owner 232068
-sudo grep UOS_UUID /var/lib/uosserver/server.conf    # the backup's UUID, not the one in uosserver.fresh
 ```
 
-Do not restore `/etc/passwd`, `/etc/group`, `/etc/subuid` or `/etc/subgid` from a full-host tar.
-
-Alternative (the full tar does not start, or only a volume tar exists): put `containers.fresh` back in place, extract the volumes into the fresh storage and the old UUID into `server.conf`, then remove the container so the service recreates it with the old UUID:
+**5b. Volumes only** (layout b, or when 5a does not start): keep the fresh container storage and image, swap in the data and the old `/var/lib/uosserver` (same version, so its binaries and `server.conf` fit), then remove the container so the service recreates it with the old UUID.
 
 ```sh
+sudo rm -rf /home/uosserver/.local/share/containers
+sudo cp -a /home/uosserver/.local/share/containers.fresh /home/uosserver/.local/share/containers
 sudo tar --numeric-owner --xattrs --xattrs-include='*' --acls -I zstd -xpf /tmp/restore/uosserver-volumes.tar.zst \
   -C /home/uosserver/.local/share/containers/storage          # overwrites volumes/*/_data
-# set UOS_UUID in /var/lib/uosserver/server.conf to the backup's value
-# (from var-lib-uosserver.tar.zst or the full-host tar), then:
+cd / && sudo tar --numeric-owner --xattrs --xattrs-include='*' --acls -I zstd -xpf /tmp/restore/var-lib-uosserver.tar.zst \
+  var/lib/uosserver
 sudo systemctl start user@1002.service
 sudo -u uosserver XDG_RUNTIME_DIR=/run/user/1002 podman rm uosserver
+```
+
+Check either way:
+
+```sh
+sudo ls -ln /home/uosserver/.local/share/containers/storage/volumes/uosserver_var_lib_unifi/_data   # owner 232068
+sudo grep -E '^(UOS_UUID|APP_VERSION)=' /var/lib/uosserver/server.conf   # same values as read from the backup in step 3
 ```
 
 ### 6. Start and check
