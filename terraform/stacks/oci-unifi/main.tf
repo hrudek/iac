@@ -8,8 +8,8 @@ locals {
     Owner       = "bearylabs"
   }
 
-  # UniFi OS Server 5.1.19, arm64 installer from ui.com/download/software/unifi-os-server
-  unifi_deb_url = "https://fw-download.ubnt.com/data/unifi-os-server/e027-linux-arm64-5.1.19-ebdd998e-306a-4880-af41-2bdc50e91e70.19-arm64"
+  # UniFi OS Server 5.1.42, arm64 installer from ui.com/download/software/unifi-os-server
+  unifi_deb_url = "https://fw-download.ubnt.com/data/unifi-os-server/f730-linux-arm64-5.1.42-d2bca8bd-d6fc-4d20-99e5-b78235843c2f.42-arm64"
 
   availability_domain = data.oci_identity_availability_domains.ads.availability_domains[var.availability_domain_index].name
   image_id            = data.oci_core_images.ubuntu_arm.images[0].id
