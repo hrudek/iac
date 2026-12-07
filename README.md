@@ -57,7 +57,7 @@ IP plan, names and domains (`rudek.dev` for new names, `beary.cloud` legacy): [d
 | GitOps | Argo CD (app-of-apps `kubernetes/clusters/prod`) |
 | Secrets | 1Password + External Secrets Operator |
 | Load balancer, ingress, TLS | MetalLB, Traefik, cert-manager (Let's Encrypt, Cloudflare DNS-01) |
-| Storage | k3s `local-path`, nightly backup to the NAS (degraded, see [Backups](docs/architecture.md#backups)) |
+| Storage | k3s `local-path`, nightly backup to `/var/backups/k3s-prod` on homebase (NAS off while degraded, see [Backups](docs/architecture.md#backups)) |
 | DNS | CoreDNS (LAN), Cloudflare (public) |
 
 ## Quickstart

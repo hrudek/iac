@@ -33,12 +33,23 @@ spec:
                 - /bin/sh
                 - -euc
                 - |
+                  # Archives hold HA secrets and the Z2M network key: root-only.
+                  umask 077
+                  chmod 700 /backup
+                  chmod 600 /backup/k3s-storage-*.tar.gz 2>/dev/null || true
+                  rm -f /backup/*.partial
+                  free_kb=$(df -Pk /backup | awk 'NR==2 {print $4}')
+                  if [ "$free_kb" -lt 10485760 ]; then echo "less than 10 GB free on /backup, skipping"; exit 1; fi
                   stamp=$(date +%Y%m%d-%H%M%S)
                   archive=/backup/k3s-storage-$stamp.tar.gz
                   tar -czf "$archive.partial" -C /storage .
                   mv "$archive.partial" "$archive"
                   ls -1 /backup/k3s-storage-*.tar.gz | sort -r | tail -n +8 | xargs -r rm -f
                   ls -lh /backup | tail -n 8
+              securityContext:
+                allowPrivilegeEscalation: false
+                seccompProfile:
+                  type: RuntimeDefault
               resources:
                 requests:
                   cpu: 50m

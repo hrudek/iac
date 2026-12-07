@@ -36,7 +36,7 @@ Non-goals for now: OCI changes (`outpost` instance, renaming `fra-prod-unifi-2`)
 - PVCs on `truenas-nfs` with **reclaim policy `Delete`**: `homeassistant-config`, `mosquitto-data`, `mosquitto-log`, plus Zigbee2MQTT data. Never delete PVCs, PVs, Applications or run `terraform destroy` on this cluster until its data is migrated and verified.
 - Zigbee2MQTT reaches the SONOFF Dongle Max over TCP: `tcp://10.8.10.230:6638`. No USB dependency.
 - ArgoCD Applications reference `https://github.com/bearylabs/operations.git`; the repo lives at `https://github.com/hrudek/operations` (redirect). Leave the old cluster as is; use `hrudek/operations` for everything new.
-- Runbook `docs/runbook-onprem-shutdown.md` documents a safe scale-down/restart procedure for this cluster; reuse its ordering (stop ArgoCD controllers before scaling apps, stop HA before Mosquitto).
+- Runbook `docs/runbook-onprem-shutdown.md` (removed in phase 5) documented a safe scale-down/restart procedure for this cluster; reuse its ordering (stop ArgoCD controllers before scaling apps, stop HA before Mosquitto).
 
 ### Network (UniFi site "Drosselstr. 17a", ID `0ed0e32b-8b12-3617-b01c-0eefc26a3af2`)
 
@@ -78,7 +78,7 @@ The agent runs on the EliteBook. Hostnames `pve` and `nas` do not resolve there:
 |---|---|
 | Control host | EliteBook (`hp-elitebook`, `10.8.20.77`). All SSH goes through the 1Password SSH agent. |
 | `pve` | `ssh root@10.8.10.19` (key "k3s on-prem") |
-| Old cluster | `KUBECONFIG=~/.kube/config-dus-prod` on the EliteBook (also on homebase); `ssh ubuntu@10.8.10.70` for `dus-cp-01` |
+| Old cluster | `KUBECONFIG=~/.kube/config-dus-prod` on the EliteBook (also on homebase; stale since phase 5); `ssh ubuntu@10.8.10.70` for `dus-cp-01` |
 | NAS | `ssh truenas_admin@10.8.10.40`, sudo needs password. Prefer `midclt call ...` (as root) for datasets, snapshot tasks and NFS shares so the middleware knows about them. |
 | homebase | `ssh homebase` (`10.8.10.218`, user `hrudek`). Login shell is fish: run scripts with `bash -s`. sudo needs password. |
 | AWS | Bootstrap only, on homebase: `aws login` profile `tfstate` (root session, ≤12 h), used once to create the IAM user `terraform-state`. From phase 0b on, Terraform uses profile **`terraform-state`** only: `eval "$(aws configure export-credentials --profile terraform-state --format env)"`. |
@@ -318,13 +318,15 @@ Run by agents from the EliteBook, owner approvals as in section 2. Private evide
 
 Now (phase 5 "now"):
 
-1. Grow the devbox to ~13 GB / 6 vCPU.
-2. Apply the `aws-bootstrap` imports with an admin profile, together with the agent access, CloudTrail and budget ([runbooks/aws.md](aws.md#bootstrap-apply-owner-once)); rotate out the old `terraform-state` access key once nothing uses it.
-3. Get a Cloudflare token for `rudek.dev` (cert-manager and Terraform), then apply the `cloudflare-rudek-dev` imports.
-4. Remove the stopped Rakazo/t3code units and data from homebase once the migration proof in phase 2 step 8 is complete.
+1. ~~Grow the devbox~~ dropped: the thin pool filled on 2026-12-07; the devbox keeps 8 GB RAM / 120 GB disk, nothing new on `local-lvm`.
+2. ~~Apply the `aws-bootstrap` imports~~ done 2026-12-07 (PR #12, `docs/runbooks/aws.md`); rotate out the old `terraform-state` access key once nothing uses it.
+3. Cloudflare token for `rudek.dev`: cert-manager's token now covers `rudek.dev` (2026-12-07). Still open: `home.rudek.dev` ingress/LAN DNS, and the `cloudflare-rudek-dev` imports.
+4. ~~Remove Rakazo/t3code from homebase~~ done 2026-12-07.
 5. **Replace the NAS SSD** (pool `nas-01` degraded since 2026-12-07; do not read or write it until then). Afterwards: check what is still readable, point the local-path backup CronJob at the NAS again (as a second copy next to homebase), enable the vzdump job.
 6. After the new NAS disk: destroy `nas-01/nfs/k8s/dus-prod` and its snapshots, the old NFS shares 6–9, and the partial dataset `nas-01/backup/rebuild-2026-12/dus-prod-final`.
 7. Decide on the `vzdump-qemu-200` archive in `nas-01/backup/proxmox/dump/`: it holds the old k3s datastore and the Sealed Secrets keys in plaintext ([ADR 0005](../decisions/0005-secrets-in-1password-eso.md) says those never live on the NAS). Default: delete it with step 6.
 8. Off-site backup (nothing leaves the house yet; until the NAS is back the only second copy of the app data is on homebase itself) and a copy of the prod volumes off homebase (blocked on 2026-12-07: needs sudo on homebase).
-9. Revoke the service accounts "agent: rebuild 2026-12" and "agent: rebuild infra 2026-12" (the latter expires on its own) and delete their env files. End the AWS root session; use only `terraform-state` from now on.
+9. Home Assistant's own backups still go to the NAS: point them at local storage (and off-site) while the NAS is degraded.
+10. On homebase, `~/.kube/config` and `~/.kube/config-dus-prod` point at the destroyed `10.8.10.70`: replace with the prod kubeconfig or remove.
+11. Revoke the service accounts "agent: rebuild 2026-12" and "agent: rebuild infra 2026-12" (the latter expires on its own) and delete their env files. End the AWS root session; use only `terraform-state` from now on.
 
