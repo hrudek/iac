@@ -7,12 +7,11 @@
 //
 // No `apps` import here, so the client and the write flow are unit-tested with
 // a fake fetch (executor-apps/tests/).
-import { HOME, SiteGuardError, WRITABLE_SITES, assertWritableSite, guardRequest } from "./sites.js";
+import { HOME, HOST, NETWORK, ORIGIN, SiteGuardError, WRITABLE_SITES, assertWritableSite, guardRequest } from "./sites.js";
 
-export const HOST = "unifi-api.rudek.dev";
-export const ORIGIN = `https://${HOST}`;
-export const NETWORK = `${ORIGIN}/proxy/network`;
+export { HOST, NETWORK, ORIGIN };
 export const LOGIN_URL = `${ORIGIN}/api/auth/login`;
+export const LOGOUT_URL = `${ORIGIN}/api/auth/logout`;
 
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -122,16 +121,18 @@ export class ClassicClient {
    * before any request, including sign-in.
    */
   async request(method: string, path: string, body?: unknown): Promise<unknown> {
-    guardRequest(method, path);
     if (!/^\/(?:v2\/)?api\//.test(path)) throw new Error(`Path must start with /api/ or /v2/api/: ${path}`);
-    const write = method.toUpperCase() !== "GET";
+    const verb = method.toUpperCase();
+    const write = verb !== "GET";
     for (let attempt = 0; ; attempt++) {
+      // The site guard on the exact URL sent, on every attempt (also after signing in again).
+      const url = guardRequest(verb, `${NETWORK}${path}`);
       const session = await this.options.session();
       const headers: Record<string, string> = { accept: "application/json", cookie: session.cookie };
       if (write) headers["x-csrf-token"] = session.csrf;
       if (body !== undefined) headers["content-type"] = "application/json";
-      const response = await this.options.fetch(`${NETWORK}${path}`, {
-        method: method.toUpperCase(),
+      const response = await this.options.fetch(url, {
+        method: verb,
         signal: this.options.signal,
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
@@ -271,9 +272,18 @@ export function restPath(site: string, collection: string, id?: string): string 
 
 /** Validate a caller-supplied path for the read-only passthrough. */
 export function checkReadPath(path: string): string {
-  if (!/^\/(?:v2\/)?api\/[A-Za-z0-9_\-./%]*(?:\?[A-Za-z0-9_\-.=&%,:]*)?$/.test(path))
-    throw new Error("Path must be relative to /proxy/network and start with /api/ or /v2/api/, such as /api/s/s9humrm0/stat/health.");
-  if (/(?:^|\/)\.\.?(?:\/|$|\?)/.test(path)) throw new Error("Path must not contain . or .. segments.");
-  if (/(?:^|\/)(?:logout|cmd)(?:\/|$|\?)/.test(path)) throw new Error("Path must not call logout or cmd endpoints.");
+  if (!/^\/(?:v2\/)?api\/[A-Za-z0-9_\-./:]*(?:\?[A-Za-z0-9_\-.=&%,:]*)?$/.test(path))
+    throw new Error(
+      "Path must be relative to /proxy/network and start with /api/ or /v2/api/, such as /api/s/s9humrm0/stat/health, " +
+        "without escapes (%) in the path.",
+    );
+  const pathname = path.split("?", 1)[0]!;
+  if (/(?:^|\/)\.\.?(?:\/|$)/.test(pathname)) throw new Error("Path must not contain . or .. segments.");
+  if (pathname.includes("//")) throw new Error("Path must not contain empty segments (//).");
+  const normalized = new URL(`${NETWORK}${pathname}`).pathname;
+  if (!normalized.startsWith("/proxy/network/api/") && !normalized.startsWith("/proxy/network/v2/api/"))
+    throw new Error("Path must stay under /proxy/network/api/ or /proxy/network/v2/api/.");
+  const decoded = decodeURIComponent(normalized);
+  if (/(?:^|\/)(?:logout|cmd)(?:\/|$)/i.test(decoded)) throw new Error("Path must not call logout or cmd endpoints.");
   return path;
 }

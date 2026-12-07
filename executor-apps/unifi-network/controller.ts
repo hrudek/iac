@@ -30,6 +30,7 @@ import {
   UnifiApiError,
   type Session,
 } from "./classic.js";
+import { checkIpConfigTarget, sanitize, withIdentity } from "./writes.js";
 import { isHostInCidr, isIPv4, normalizeMac, parseCidr, parseIPv4 } from "./net.js";
 import { requirements } from "./provider.js";
 import { HOME, KNOWN_SITES, WRITABLE_SITES, resolveSite } from "./sites.js";
@@ -111,6 +112,7 @@ async function restGet(client: ClassicClient, ref: string, collection: string, o
 /** PUT the whole object with `changes` merged in, as the UniFi UI does. */
 async function restUpdate(client: ClassicClient, input: { site: string; collection: string; id: string; changes: Obj }) {
   const ref = resolveSite(input.site);
+  const changes = sanitize(input.changes);
   const path = restPath(ref, input.collection, input.id);
   return mutate(client, {
     site: input.site,
@@ -118,18 +120,19 @@ async function restUpdate(client: ClassicClient, input: { site: string; collecti
     read: () => restGet(client, ref, input.collection, input.id),
     write: async (before) => {
       if (before === null) throw new Error(`${input.collection}/${input.id} not found in site ${ref}.`);
-      return client.request("PUT", path, { ...(before as Obj), ...input.changes });
+      return client.request("PUT", path, withIdentity({ ...(before as Obj), ...changes }, input.id, before));
     },
   });
 }
 
 async function restCreate(client: ClassicClient, input: { site: string; collection: string; data: Obj }) {
   const ref = resolveSite(input.site);
+  const data = sanitize(input.data);
   return mutate(client, {
     site: input.site,
     action: `create ${input.collection}`,
     read: async () => null,
-    write: () => client.request("POST", restPath(ref, input.collection), input.data),
+    write: () => client.request("POST", restPath(ref, input.collection), data),
     readAfter: async (response) => {
       const created = Array.isArray(response) ? response[0] : response;
       const createdId = (created as Obj | undefined)?._id;
@@ -266,7 +269,7 @@ const clients = router(
                 await client.request("POST", `/api/s/${ref}/group/user`, { objects: [{ data: { mac: address, ...fields } }] }),
               );
             const userId = idOf(before, `Client ${address}`);
-            return client.request("PUT", restPath(ref, "user", userId), { _id: userId, ...fields });
+            return client.request("PUT", restPath(ref, "user", userId), withIdentity(fields, userId, before));
           },
         });
       },
@@ -287,7 +290,7 @@ const clients = router(
           read: () => client.getOptional(userPath(ref, address)),
           write: async (before) => {
             const userId = idOf(before, `Client ${address}`);
-            return client.request("PUT", restPath(ref, "user", userId), { _id: userId, use_fixedip: false });
+            return client.request("PUT", restPath(ref, "user", userId), withIdentity({ use_fixedip: false }, userId, before));
           },
         });
       },
@@ -308,7 +311,7 @@ const clients = router(
         const client = clientFor(ctx);
         const ref = resolveSite(input.site);
         const address = macOf(input.mac);
-        const fields: Obj = { ...(input.changes ?? {}) };
+        const fields: Obj = sanitize(input.changes ?? {});
         if (input.name !== undefined) fields.name = input.name;
         if (input.note !== undefined) fields.note = input.note;
         if (Object.keys(fields).length === 0) throw new Error("Nothing to change.");
@@ -318,7 +321,7 @@ const clients = router(
           read: () => client.getOptional(userPath(ref, address)),
           write: async (before) => {
             const userId = idOf(before, `Client ${address}`);
-            return client.request("PUT", restPath(ref, "user", userId), { ...fields, _id: userId });
+            return client.request("PUT", restPath(ref, "user", userId), withIdentity(fields, userId, before));
           },
         });
       },
@@ -421,7 +424,7 @@ const networksRouter = router(
               next.dhcpd_leasetime = input.leaseTimeSeconds;
             }
             if (Object.keys(next).length === 0) throw new Error("Nothing to change.");
-            return client.request("PUT", restPath(ref, "networkconf", networkId), { ...current, ...next });
+            return client.request("PUT", restPath(ref, "networkconf", networkId), withIdentity({ ...current, ...next }, networkId, before));
           },
         });
       },
@@ -459,7 +462,7 @@ async function deviceMutation(ctx: Ctx, input: { site: string; mac: string }, ac
     read: () => client.getOptional(devicePath(ref, address)),
     write: async (before) => {
       const deviceId = idOf(before, `Device ${address}`);
-      return client.request("PUT", restPath(ref, "device", deviceId), body(before as Obj));
+      return client.request("PUT", restPath(ref, "device", deviceId), withIdentity(body(before as Obj), deviceId, before));
     },
   });
 }
@@ -482,7 +485,8 @@ const devices = router(
       {
         description:
           "Set a device's management IP (config_network): DHCP, or static with ip, netmask, gateway and DNS. " +
-          "A wrong static IP makes the device unreachable. Returns before/after.",
+          "A wrong static IP makes the device unreachable. Refuses gateways (UDM, USG, UXG, Cloud Gateway: their " +
+          "IP is the WAN/LAN config, not config_network) unless force is true. Returns before/after.",
         input: object({
           site,
           mac,
@@ -492,6 +496,7 @@ const devices = router(
           gateway: string().optional(),
           dns1: string().optional(),
           dns2: string().optional(),
+          force: boolean({ description: "Also change a gateway device. Only when the user explicitly asks." }).default(false),
         }),
         approval: always(),
       },
@@ -510,9 +515,10 @@ const devices = router(
           if (input.dns1) config.dns1 = ipv4(input.dns1, "dns1");
           if (input.dns2) config.dns2 = ipv4(input.dns2, "dns2");
         }
-        return deviceMutation(ctx, input, "set IP config of", (before) => ({
-          config_network: { ...((before.config_network as Obj | undefined) ?? {}), ...config },
-        }));
+        return deviceMutation(ctx, input, "set IP config of", (before) => {
+          checkIpConfigTarget(before, input.force);
+          return { config_network: { ...((before.config_network as Obj | undefined) ?? {}), ...config } };
+        });
       },
     ),
     update: mutation(
@@ -521,7 +527,10 @@ const devices = router(
         input: object({ site, mac, changes }),
         approval: always(),
       },
-      async (ctx: Ctx, input) => deviceMutation(ctx, input, "update device", () => input.changes),
+      async (ctx: Ctx, input) => {
+        const fields = sanitize(input.changes);
+        return deviceMutation(ctx, input, "update device", () => fields);
+      },
     ),
   },
   { title: "Devices", description: "UniFi devices and their management IP (classic API)." },
@@ -571,6 +580,7 @@ const firewall = router(
           const client = clientFor(ctx);
           const ref = resolveSite(input.site);
           const policyId = checkId(input.id);
+          const changes = sanitize(input.changes);
           const read = async () =>
             ((await client.list(v2Path(ref, "firewall-policies"))) as Obj[]).find((p) => p._id === policyId);
           return mutate(client, {
@@ -579,7 +589,7 @@ const firewall = router(
             read,
             write: async (before) => {
               if (before === null) throw new Error(`Firewall policy ${policyId} not found in site ${ref}.`);
-              return client.request("PUT", v2Path(ref, `firewall-policies/${policyId}`), { ...(before as Obj), ...input.changes });
+              return client.request("PUT", v2Path(ref, `firewall-policies/${policyId}`), withIdentity({ ...(before as Obj), ...changes }, policyId, before));
             },
           });
         },

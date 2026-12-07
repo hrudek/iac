@@ -1,7 +1,7 @@
 // Accounts of the app. Changing a provider's name, labels, fields or `request`
 // changes its identity, and linked accounts must be connected again.
 import { ProviderError, decodeJson, defineProvider, header, object, plain, secrets, string } from "apps";
-import { HOST, LOGIN_URL, NETWORK, UnifiApiError, login } from "./classic.js";
+import { HOST, LOGIN_URL, LOGOUT_URL, NETWORK, UnifiApiError, login } from "./classic.js";
 
 export const INTEGRATION_BASE = `https://${HOST}/proxy/network/integration`;
 
@@ -67,12 +67,24 @@ export const controller = defineProvider({
         throw new ProviderError({ reason: "rate_limited", status: 429 });
       throw error;
     }
-    // One authenticated read of the Network application itself.
-    const response = await fetch(`${NETWORK}/api/self`, {
-      signal,
-      headers: { cookie: session.cookie, accept: "application/json" },
-    });
-    await decodeJson(response, object({}));
+    try {
+      // One authenticated read of the Network application itself.
+      const response = await fetch(`${NETWORK}/api/self`, {
+        signal,
+        headers: { cookie: session.cookie, accept: "application/json" },
+      });
+      await decodeJson(response, object({}));
+    } finally {
+      // End the check's session instead of leaving it open on the controller.
+      await fetch(LOGOUT_URL, {
+        method: "POST",
+        signal,
+        headers: { cookie: session.cookie, "x-csrf-token": session.csrf, accept: "application/json" },
+      }).then(
+        (response) => response.body?.cancel(),
+        () => undefined,
+      );
+    }
     return { accountInfo: { username: account.fields.username, displayName: `${account.fields.username} @ ${HOST}` } };
   },
 });

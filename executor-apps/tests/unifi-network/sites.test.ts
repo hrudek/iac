@@ -4,8 +4,12 @@ import {
   HOME,
   SiteGuardError,
   WRITABLE_SITES,
+  ID_PATTERN,
   assertWritableSite,
+  constrainIdPathParameters,
   guardRequest,
+  guardedFetch,
+  isIdLike,
   isWritableSite,
   resolveSite,
   siteOfPath,
@@ -67,42 +71,172 @@ describe("siteOfPath", () => {
   });
 });
 
+const N = "https://unifi-api.rudek.dev/proxy/network";
+const WRITES = ["POST", "PUT", "DELETE", "PATCH"];
+
 describe("guardRequest", () => {
-  it("lets reads through on every site", () => {
-    guardRequest("GET", "/api/s/4z1flmdf/rest/user");
-    guardRequest("get", `https://unifi-api.rudek.dev/proxy/network/integration/v1/sites/${DACHSBERG.id}/devices`);
+  it("lets reads through on every site and returns the normalized URL", () => {
+    assert.equal(guardRequest("GET", "/api/s/4z1flmdf/rest/user"), `${N}/api/s/4z1flmdf/rest/user`);
+    guardRequest("get", `${N}/integration/v1/sites/${DACHSBERG.id}/devices`);
     guardRequest("GET", "/api/self/sites");
+    assert.equal(guardRequest("GET", "/api/s/s9humrm0/../x"), `${N}/api/s/x`);
   });
   it("lets writes through on the home site", () => {
-    for (const method of ["POST", "PUT", "DELETE", "PATCH"]) {
-      guardRequest(method, "/api/s/s9humrm0/rest/user/abc");
+    for (const method of WRITES) {
+      assert.equal(guardRequest(method, "/api/s/s9humrm0/rest/user/abc"), `${N}/api/s/s9humrm0/rest/user/abc`);
       guardRequest(method, "/v2/api/site/s9humrm0/firewall-policies/abc");
-      guardRequest(method, `https://unifi-api.rudek.dev/proxy/network/integration/v1/sites/${HOME.id}/clients/x`);
-      guardRequest(method, `/proxy/network/integration/v1/sites/${HOME.id.toUpperCase()}/clients/x`);
+      guardRequest(method, `${N}/integration/v1/sites/${HOME.id}/clients/0123456789abcdef01234567`);
+      guardRequest(method, `${N}/integration/v1/sites/${HOME.id.toUpperCase()}/devices/aa:bb:cc:dd:ee:ff/actions`);
     }
   });
   it("refuses writes on other sites", () => {
     const refused = [
       "/api/s/4z1flmdf/rest/user/abc",
-      "/proxy/network/api/s/default/cmd/stamgr",
+      "/api/s/default/cmd/stamgr",
       "/v2/api/site/4z1flmdf/firewall-policies/abc",
-      `/proxy/network/integration/v1/sites/${DACHSBERG.id}/devices/x/actions`,
-      `https://unifi-api.rudek.dev/proxy/network/integration/v1/sites/${DEFAULT.id}/networks`,
+      `${N}/integration/v1/sites/${DACHSBERG.id}/devices/${HOME.id}/actions`,
+      `${N}/integration/v1/sites/${DEFAULT.id}/networks`,
     ];
     for (const path of refused)
-      for (const method of ["POST", "PUT", "DELETE", "PATCH"])
-        assert.throws(() => guardRequest(method, path), SiteGuardError, `${method} ${path}`);
+      for (const method of WRITES) assert.throws(() => guardRequest(method, path), SiteGuardError, `${method} ${path}`);
   });
   it("refuses writes outside any site and path tricks", () => {
     for (const path of [
       "/api/self",
       "/api/cmd/sitemgr",
-      "/proxy/network/integration/v1/pending-devices",
+      `${N}/integration/v1/pending-devices`,
       "/api/s/s9humrm0/../4z1flmdf/rest/user",
       "/api/s/s9humrm0%2F..%2F4z1flmdf/rest/user",
       "/api/s/S9HUMRM0/rest/user",
     ])
       assert.throws(() => guardRequest("POST", path), SiteGuardError, path);
-    assert.throws(() => guardRequest("GET", "/api/s/s9humrm0/../x"), SiteGuardError);
+  });
+  it("refuses encoded dot segments in writes (also normalized by fetch)", () => {
+    for (const path of [
+      "/api/s/s9humrm0/%2e%2e/4z1flmdf/rest/user",
+      "/api/s/s9humrm0/.%2e/4z1flmdf/rest/user",
+      "/api/s/s9humrm0/%2e./4z1flmdf/rest/user",
+      "/api/s/s9humrm0/%2E%2E/4z1flmdf/rest/user",
+      "/api/s/s9humrm0/%2E%2e/4z1flmdf/rest/user",
+      "/api/s/s9humrm0/x/%2e%2e/rest/user", // stays in the site, still refused
+      "/api/s/s9humrm0/rest/user/%2e",
+      "/api/s/s9humrm0/rest/a%2Eb",
+      "/api/s/s9humrm0/%252e%252e/4z1flmdf/rest/user", // double encoding
+    ])
+      for (const method of WRITES) assert.throws(() => guardRequest(method, path), SiteGuardError, `${method} ${path}`);
+  });
+  it("refuses %2F and %5C and backslashes in write segments", () => {
+    for (const path of [
+      "/api/s/s9humrm0/rest/user/..%2F..%2F4z1flmdf%2Frest%2Fuser",
+      "/api/s/s9humrm0/rest/user/a%2fb",
+      "/api/s/s9humrm0/rest/user/a%5Cb",
+      "/api/s/s9humrm0/rest/user/a%5cb",
+      "/api/s/s9humrm0\\..\\4z1flmdf/rest/user",
+      "/api/s/s9humrm0/rest\\user",
+    ])
+      assert.throws(() => guardRequest("PUT", path), SiteGuardError, path);
+  });
+  it("refuses double slashes and empty segments in writes", () => {
+    for (const path of [
+      "/api/s/s9humrm0//rest/user",
+      "//api/s/s9humrm0/rest/user",
+      "/api/s/s9humrm0/rest/user/",
+      `${N}//api/s/s9humrm0/rest/user`,
+      "https://unifi-api.rudek.dev//proxy/network/api/s/s9humrm0/rest/user",
+    ])
+      assert.throws(() => guardRequest("POST", path), SiteGuardError, path);
+  });
+  it("refuses other hosts, ports, schemes and userinfo for reads and writes", () => {
+    for (const url of [
+      "https://evil.example/proxy/network/api/s/s9humrm0/rest/user",
+      "http://unifi-api.rudek.dev/proxy/network/api/s/s9humrm0/rest/user",
+      "https://unifi-api.rudek.dev:8443/proxy/network/api/s/s9humrm0/rest/user",
+      "https://unifi-api.rudek.dev@evil.example/proxy/network/api/s/s9humrm0/rest/user",
+      "https://user:pw@unifi-api.rudek.dev/proxy/network/api/s/s9humrm0/rest/user",
+      "//evil.example/proxy/network/api/s/s9humrm0/rest/user",
+      "https://unifi-api.rudek.dev.evil.example/proxy/network/api/s/s9humrm0/rest/user",
+    ])
+      for (const method of ["GET", "POST"]) assert.throws(() => guardRequest(method, url), SiteGuardError, `${method} ${url}`);
+  });
+  it("refuses paths outside the Network application", () => {
+    for (const method of ["GET", "POST"]) {
+      assert.throws(() => guardRequest(method, "https://unifi-api.rudek.dev/api/users"), SiteGuardError);
+      assert.throws(() => guardRequest(method, "/../../api/users"), SiteGuardError);
+      assert.throws(() => guardRequest(method, "/%2e%2e/%2e%2e/api/users"), SiteGuardError);
+    }
+  });
+  it("refuses Integration API id injection for reads and writes", () => {
+    for (const id of [
+      `..%2F..%2F${DACHSBERG.id}%2Fdevices`,
+      `..%2f${DACHSBERG.id}`,
+      "%2e%2e",
+      "a%5Cb",
+      "x%20y",
+      "%",
+    ])
+      for (const method of ["GET", "POST"])
+        assert.throws(
+          () => guardRequest(method, `${N}/integration/v1/sites/${HOME.id}/devices/${id}/actions`),
+          SiteGuardError,
+          `${method} ${id}`,
+        );
+    // MAC addresses arrive with encoded colons from the OpenAPI client.
+    guardRequest("POST", `${N}/integration/v1/sites/${HOME.id}/devices/aa%3Abb%3Acc%3Add%3Aee%3Aff/actions`);
+  });
+});
+
+describe("guardedFetch", () => {
+  it("rejects before calling fetch and sends the normalized URL", async () => {
+    const sent: string[] = [];
+    const guarded = guardedFetch(async (input) => {
+      sent.push(String(input instanceof Request ? input.url : input));
+      return new Response("{}");
+    });
+    for (const [url, method] of [
+      [`${N}/integration/v1/sites/${HOME.id}/devices/..%2F..%2F${DACHSBERG.id}%2Fdevices`, "POST"],
+      [`${N}/integration/v1/sites/${HOME.id}/%2e%2e/${DACHSBERG.id}/networks`, "POST"],
+      [`${N}/integration/v1/sites/${DACHSBERG.id}/networks`, "POST"],
+      ["https://evil.example/proxy/network/integration/v1/sites", "GET"],
+    ] as const)
+      await assert.rejects(guarded(url, { method }), SiteGuardError, url);
+    await assert.rejects(guarded(new Request(`${N}/integration/v1/sites/${DACHSBERG.id}/networks`, { method: "POST" })), SiteGuardError);
+    assert.deepEqual(sent, []);
+    await guarded(`${N}/integration/v1/sites/${HOME.id}/x/../networks`, { method: "GET" });
+    assert.deepEqual(sent, [`${N}/integration/v1/sites/${HOME.id}/networks`]);
+  });
+});
+
+describe("constrainIdPathParameters", () => {
+  it("adds an id pattern to string id path parameters only", () => {
+    const document = {
+      paths: {
+        "/v1/sites/{siteId}/devices/{deviceId}": {
+          parameters: [{ in: "path", name: "siteId", schema: { type: "string", format: "uuid" } }],
+          post: {
+            parameters: [
+              { in: "path", name: "deviceId", schema: { type: "string" } },
+              { in: "path", name: "portIdx", schema: { type: "integer" } },
+              { in: "query", name: "filterId", schema: { type: "string" } },
+              { $ref: "#/components/parameters/Mac" },
+            ],
+          },
+        },
+      },
+      components: { parameters: { Mac: { in: "path", name: "mac", schema: { type: "string" } } } },
+    };
+    const patched = constrainIdPathParameters(document);
+    const item = patched.paths["/v1/sites/{siteId}/devices/{deviceId}"];
+    assert.equal(item.parameters[0]!.schema.pattern, ID_PATTERN);
+    assert.equal((item.post.parameters[0] as { schema: { pattern?: string } }).schema.pattern, ID_PATTERN);
+    assert.equal((item.post.parameters[1] as { schema: { pattern?: string } }).schema.pattern, undefined);
+    assert.equal((item.post.parameters[2] as { schema: { pattern?: string } }).schema.pattern, undefined);
+    assert.equal((patched.components.parameters.Mac.schema as { pattern?: string }).pattern, ID_PATTERN);
+    assert.equal((document.paths["/v1/sites/{siteId}/devices/{deviceId}"].post.parameters[0] as { schema: { pattern?: string } }).schema.pattern, undefined);
+  });
+  it("accepts UUIDs, 24-hex ids and MACs and nothing else", () => {
+    for (const ok of [HOME.id, "0123456789abcdef01234567", "aa:bb:cc:dd:ee:ff", "AA-BB-CC-DD-EE-FF", "aabbccddeeff"])
+      assert.equal(isIdLike(ok), true, ok);
+    for (const bad of [`../../${DACHSBERG.id}/devices`, `..%2F..%2F${DACHSBERG.id}%2Fdevices`, "", "abc", `${HOME.id}/x`, `${HOME.id}\n`])
+      assert.equal(isIdLike(bad), false, bad);
   });
 });

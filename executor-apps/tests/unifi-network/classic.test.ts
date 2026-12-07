@@ -127,6 +127,46 @@ describe("ClassicClient", () => {
     assert.equal(calls.length, 0);
     assert.equal(counters.sessions, 0);
   });
+  it("refuses path tricks before signing in or sending anything", async () => {
+    const { fetch, calls } = fakeFetch({});
+    const counters = { sessions: 0, renewals: 0 };
+    const c = client(fetch, counters);
+    for (const path of [
+      "/api/s/s9humrm0/%2e%2e/4z1flmdf/rest/user",
+      "/api/s/s9humrm0/.%2e/4z1flmdf/rest/user",
+      "/api/s/s9humrm0/%2E%2E/4z1flmdf/rest/user",
+      "/api/s/s9humrm0/rest/user/..%2F..%2F4z1flmdf%2Frest%2Fuser",
+      "/api/s/s9humrm0/rest/user/a%5Cb",
+      "/api/s/s9humrm0//rest/user",
+      "/api/s/s9humrm0/../../../api/users",
+      "/api/s/s9humrm0\\..\\4z1flmdf/rest/user",
+    ])
+      await assert.rejects(c.request("POST", path, {}), SiteGuardError, path);
+    await assert.rejects(c.request("POST", "https://evil.example/api/s/s9humrm0/rest/user", {}), Error);
+    await assert.rejects(c.request("POST", "@evil.example/api/s/s9humrm0/rest/user", {}), Error);
+    assert.equal(calls.length, 0);
+    assert.equal(counters.sessions, 0);
+  });
+  it("guards the retry after signing in again and sends the normalized URL", async () => {
+    let status = 401;
+    const { fetch, calls } = fakeFetch({
+      "PUT /api/s/s9humrm0/rest/user/u1": () => {
+        const response = status === 401 ? new Response("{}", { status: 401 }) : ok([{ _id: "u1" }]);
+        status = 200;
+        return response;
+      },
+    });
+    const counters = { sessions: 0, renewals: 0 };
+    await client(fetch, counters).request("PUT", "/api/s/s9humrm0/x/../rest/user/u1", {});
+    assert.equal(counters.renewals, 1);
+    assert.deepEqual(
+      calls.map((call) => call.url),
+      [
+        "https://unifi-api.rudek.dev/proxy/network/api/s/s9humrm0/rest/user/u1",
+        "https://unifi-api.rudek.dev/proxy/network/api/s/s9humrm0/rest/user/u1",
+      ],
+    );
+  });
   it("signs in again once after 401", async () => {
     let first = true;
     const { fetch, calls } = fakeFetch({
@@ -239,7 +279,29 @@ describe("paths", () => {
   it("accepts only read paths under /api and /v2/api", () => {
     assert.equal(checkReadPath("/api/s/s9humrm0/stat/health"), "/api/s/s9humrm0/stat/health");
     assert.equal(checkReadPath("/v2/api/site/s9humrm0/trafficroutes"), "/v2/api/site/s9humrm0/trafficroutes");
+    assert.equal(checkReadPath("/api/s/s9humrm0/stat/user/aa:bb:cc:dd:ee:ff"), "/api/s/s9humrm0/stat/user/aa:bb:cc:dd:ee:ff");
+    assert.equal(checkReadPath("/api/s/s9humrm0/stat/event?within=24&q=a%20b"), "/api/s/s9humrm0/stat/event?within=24&q=a%20b");
     for (const bad of ["/proxy/network/api/x", "https://evil/api/x", "/api/s/x/../y", "/api/logout", "/api/s/x/cmd/stamgr", "api/x"])
+      assert.throws(() => checkReadPath(bad), Error, bad);
+  });
+  it("refuses escapes and other passthrough escapes", () => {
+    for (const bad of [
+      "/api/%2e%2e/%2e%2e/api/users",
+      "/api/s/s9humrm0/%2E%2E/%2E%2E/%2E%2E/api/auth/logout",
+      "/api/s/x/%63md/stamgr",
+      "/api/s/x/%43MD/stamgr",
+      "/api/%6cogout",
+      "/api/s/x/cmd%2fstamgr",
+      "/api/s/x/a%5cb",
+      "/api/..",
+      "/api/./self",
+      "/api/s/x/CMD/stamgr",
+      "/api/LOGOUT",
+      "/api\\..\\..\\api/users",
+      "//evil.example/api/x",
+      "/api//evil.example",
+      "/api/s/x?y#frag",
+    ])
       assert.throws(() => checkReadPath(bad), Error, bad);
   });
 });

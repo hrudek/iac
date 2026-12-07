@@ -8,6 +8,14 @@
     "**/dus-prod/**",
     "terraform/live/**"
   ],
+  "customManagers": [
+    {
+      "description": "Tool versions pinned in scripts/ after a '# renovate:' comment",
+      "customType": "regex",
+      "managerFilePatterns": ["/^scripts/.+\\.sh$/"],
+      "matchStrings": ["# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n[A-Za-z_]+=(?<currentValue>\\S+)"]
+    }
+  ],
   "argocd": {
     "managerFilePatterns": ["/kubernetes/.+/application\\.yaml$/"]
   },

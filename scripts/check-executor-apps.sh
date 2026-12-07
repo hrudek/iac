@@ -3,6 +3,7 @@
 # then run the apps' unit tests (executor-apps/tests/, Node's test runner).
 set -euo pipefail
 cd "$(dirname "$0")/../executor-apps"
+# renovate: datasource=npm depName=typescript
 typescript=7.0.2
 for dir in */; do
   app=${dir%/}

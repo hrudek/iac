@@ -18,7 +18,7 @@ import { liveOpenapiRouter } from "apps/openapi";
 import { ORIGIN } from "./classic.js";
 import { controllerTools } from "./controller.js";
 import { INTEGRATION_BASE, requirements } from "./provider.js";
-import { KNOWN_SITES, WRITABLE_SITES, guardRequest } from "./sites.js";
+import { KNOWN_SITES, WRITABLE_SITES, constrainIdPathParameters, guardedFetch } from "./sites.js";
 
 const SPEC_URL = `${ORIGIN}/proxy/network/api-docs/integration.json`;
 const SCHEME = { type: "apiKey", in: "header", name: "X-API-KEY" };
@@ -39,18 +39,6 @@ IPs / DHCP reservations, DHCP settings, device IP config, firewall and port forw
 { before, after }, keep \`before\` as the backup.
 `;
 
-type FetchInput = string | URL | Request;
-
-/** Wrap fetch so Integration API writes outside the writable sites never leave the app. */
-function guardedFetch(fetch: (input: FetchInput, init?: RequestInit) => Promise<Response>) {
-  return async (input: FetchInput, init?: RequestInit): Promise<Response> => {
-    const url = input instanceof Request ? input.url : String(input);
-    const method = init?.method ?? (input instanceof Request ? input.method : "GET");
-    guardRequest(method, url);
-    return fetch(input, init);
-  };
-}
-
 // The Integration API account is app-scoped: tools take the API's own input, no accountId.
 export default defineApp(requirements, async ({ app, cache, fetch, signal }) => {
   const account = app.accounts.unifi;
@@ -63,7 +51,8 @@ export default defineApp(requirements, async ({ app, cache, fetch, signal }) => 
   });
   const integration = withApprovals(
     liveOpenapiRouter({
-      source: { document },
+      // Id path parameters must look like ids before any URL is built (see sites.ts).
+      source: { document: constrainIdPathParameters(document) },
       baseUrl: INTEGRATION_BASE,
       allowedOrigin: ORIGIN,
       securitySchemes: { unifiApiKey: SCHEME },
