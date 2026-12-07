@@ -2,7 +2,7 @@
 
 Infrastructure for the home network (UniFi site **Drosselstr. 17a**): k3s `prod` on `homebase`, VMs on `pve`, NAS, Cloudflare DNS, UniFi on OCI. Public repo `hrudek/iac`: never commit secrets.
 
-**Status:** the December 2026 rebuild is done ([docs/runbooks/rebuild-2026-12.md](docs/runbooks/rebuild-2026-12.md)); the old `dus-prod` cluster (VMs 200–202) was destroyed on 2026-12-07. Open items are listed at the end of that runbook. **NAS (`hp-prodesk-600`):** pool `tank` (USB WD 1 TB) is the backup target and SMB archive. Pool `nas-01` is degraded (since 2026-12-07): do not read from or write to `nas-01`, and do not touch its datasets or shares, until it is removed.
+**Status:** the December 2026 rebuild is done ([docs/runbooks/rebuild-2026-12.md](docs/runbooks/rebuild-2026-12.md)); the old `dus-prod` cluster (VMs 200–202) was destroyed on 2026-12-07. Open items are listed at the end of that runbook. **NAS (`hp-prodesk-600`):** pool `tank` (USB WD 1 TB) is the backup target and SMB archive. The failed Crucial MX100 (`nas-01`) was physically removed and its TrueNAS pool configuration deleted on 2026-12-07; no old shares or tasks remain.
 
 Start with [docs/architecture.md](docs/architecture.md), [docs/conventions.md](docs/conventions.md) and [inventory/](inventory/).
 
@@ -29,7 +29,6 @@ Start with [docs/architecture.md](docs/architecture.md), [docs/conventions.md](d
 | Path | What |
 |---|---|
 | `terraform/live/fra-prod/oci-networking`, `oci-unifi` | live UniFi on OCI; move to `terraform/stacks/oci-*` later (needs a state move) |
-| `terraform/live/fra-prod/oci-k3s` | on hold, to be dropped |
 
 ## Commands
 

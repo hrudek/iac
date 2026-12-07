@@ -4,7 +4,7 @@ Identities and account-wide controls for AWS account `872096535821`. State: `s3:
 
 | File | What |
 |---|---|
-| `main.tf` | IAM user `terraform-state` and its inline policy (import blocks, adopted on the first apply) |
+| `main.tf` | IAM user `terraform-state` and its inline policy (imported 2026-12-07) |
 | `agent.tf` | IAM user `agent`, role `agent-admin` (AdministratorAccess, 1 h), its inline `guardrails` and the permissions boundary `agent-boundary` (same denies) required on every role/user agents create (path `/agent/`) |
 | `cloudtrail.tf` | multi-region management-events trail `account`, log bucket with 365-day expiry |
 | `budget.tf` | 10 USD/month budget, mail to `TF_VAR_budget_email` |

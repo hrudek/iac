@@ -1,6 +1,5 @@
 ---
-# Phase 4 only: enable after the old cluster released .90-.93
-# (see docs/runbooks/k3s-prod.md). Never let two clusters announce the same IP.
+# Fixed service IPs .90-.93. Never let a second MetalLB announce them.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

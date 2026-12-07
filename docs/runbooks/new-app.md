@@ -60,8 +60,8 @@ Use `local-path` (the default StorageClass) for state; it lives on homebase's SS
 ## 4. DNS and TLS
 
 - The Ingress uses Traefik (`10.8.10.90`) and cert-manager `letsencrypt-prod` (Cloudflare DNS-01).
-- The template sets the host to `<subdomain>.rudek.dev`, but cert-manager's Cloudflare token currently covers only `beary.cloud`, so a `rudek.dev` certificate cannot be issued yet (pending, see the rebuild runbook). Until a `rudek.dev` token exists, edit both host lines in `values.yaml`, `ingress.app.hosts[0].host` and `ingress.app.tls[0].hosts[0]`, to `myapp.prod.beary.cloud`; LAN DNS already points `*.prod.beary.cloud` at `.90`. Use the same host in the `curl` check in step 6.
-- For a LAN name other than `*.prod.beary.cloud`, add the record to **both** `kubernetes/platform/coredns/values.yaml` and `kubernetes/platform/coredns/Corefile.lan` (devbox secondary), then re-run the devbox playbook (`ansible/README.md`) so the devbox CoreDNS picks up the new Corefile.
+- The template sets the host to `<subdomain>.rudek.dev`; cert-manager's Cloudflare token covers `rudek.dev` and `beary.cloud`.
+- LAN DNS has no wildcard for `rudek.dev`: add `10.8.10.90  <subdomain>.rudek.dev` to **both** `kubernetes/platform/coredns/values.yaml` and `kubernetes/platform/coredns/Corefile.lan` (devbox secondary), then re-run the devbox playbook (`ansible/README.md`) so the devbox CoreDNS picks up the new Corefile. `*.prod.beary.cloud` already points at `.90`.
 
 ## 5. Enable it
 
@@ -87,7 +87,7 @@ After merge, Argo CD syncs `main` within a few minutes. Verify:
 export KUBECONFIG=~/.kube/config-prod
 kubectl -n argocd get application myapp
 kubectl -n myapp get pods,ingress
-curl -sI https://myapp.prod.beary.cloud | head -1   # or myapp.rudek.dev once its certificate works
+curl -sI https://myapp.rudek.dev | head -1
 ```
 
 ## Remove an app

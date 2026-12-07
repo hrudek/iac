@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # terraform fmt, init (no backend), validate and tflint for every stack and
-# module. Legacy roots under terraform/live/ are only validated: they go away
-# or move in phase 5 of the rebuild.
+# module. Legacy roots under terraform/live/ are only validated until they
+# move to terraform/stacks/.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p "${TF_PLUGIN_CACHE_DIR:-.cache/terraform/plugins}"

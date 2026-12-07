@@ -118,7 +118,7 @@ aws iam list-saml-providers --output text
 
 ## Bootstrap apply (owner, once)
 
-Needs the temporary IAM user `bootstrap-admin` (`AdministratorAccess`, created by the owner) with an access key as profile `aws-bootstrap-admin`. It is deleted in step 4, **before** the `agent` key exists. The same run adopts the pending imports of `terraform-state` and its inline policy.
+Needs the temporary IAM user `bootstrap-admin` (`AdministratorAccess`, created by the owner) with an access key as profile `aws-bootstrap-admin`. It is deleted in step 4, **before** the `agent` key exists. Done on 2026-12-07 (PR #12); that run also imported `terraform-state` and its inline policy (the import blocks are removed since). Kept as a record.
 
 ```sh
 cd terraform/stacks/aws-bootstrap
@@ -139,7 +139,7 @@ aws budgets describe-budgets --account-id 872096535821 --query 'Budgets[].Budget
 export TF_VAR_budget_email='<owner address>'    # not in the repo
 terraform init
 terraform plan -out=tfplan
-#    expect: 2 to import (aws_iam_user.terraform_state, aws_iam_user_policy.s3_bucket_config),
+#    the 2026-12-07 run showed: 2 to import (aws_iam_user.terraform_state, aws_iam_user_policy.s3_bucket_config),
 #            14 to add, 0 to change, 0 to destroy (7 to add with TF_VAR_create_cloudtrail=false)
 terraform apply tfplan && rm tfplan
 ```
@@ -171,7 +171,6 @@ terraform apply tfplan && rm tfplan
    ```
 
 6. Set up the profiles above on the devbox and the EliteBook and run the checks. End the root session (`aws logout`).
-7. Tick off item 2 in `docs/runbooks/rebuild-2026-12.md` ("Open items") and drop "(apply pending)" for `aws-bootstrap` in `docs/architecture.md`.
 
 ## Rotating the `agent` key
 

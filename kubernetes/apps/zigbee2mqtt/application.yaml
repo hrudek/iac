@@ -1,5 +1,4 @@
 ---
-# Phase 4 only (kubernetes/clusters/prod/phase4). See docs/runbooks/k3s-prod.md.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

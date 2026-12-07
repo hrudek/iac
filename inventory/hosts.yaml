@@ -13,8 +13,13 @@ hosts:
     status: active
     managed_by: [ansible/playbooks/k3s.yml, kubernetes/clusters/prod]
     notes: >-
-      Single-node k3s v1.35.4. Runs only the prod cluster (services.yaml).
-      Static IP in netplan (NetworkManager renderer), node DNS 1.1.1.1/9.9.9.9.
+      Single-node k3s v1.35.4 with the prod cluster (services.yaml). Outside
+      k3s it runs the systemd user unit rex.socket of hrudek (socket-activated
+      Rex personal server, `rex server run`); the user unit firetv-auto-update
+      is installed but not scheduled (no timer). Docker is installed (dotctl
+      installs it on Debian hosts) but docker/containerd are stopped and
+      disabled since 2026-12-07; k3s uses its own containerd. Static IP in netplan
+      (NetworkManager renderer), node DNS 1.1.1.1/9.9.9.9.
 
   pve:
     kind: hardware
@@ -25,8 +30,10 @@ hosts:
     roles: [vm-host]
     status: active
     notes: >-
-      VM storage local-lvm (thin). NAS backup storage "tank-backup" (nightly vzdump of VM 210;
-      old "nas-backup" on nas-01 unused). Old cluster VMs 200-202 and template 9000 destroyed
+      Terraform API token root@pam!terraform (privilege separation, role
+      TerraformProv; terraform/stacks/proxmox-vms/README.md). VM storage
+      local-lvm (thin). NAS backup storage "tank-backup" (nightly vzdump of VM 210;
+      old "nas-backup" removed). Old cluster VMs 200-202 and template 9000 destroyed
       in phase 5 (2026-12-07).
 
   devbox:
@@ -36,15 +43,15 @@ hosts:
     os: Ubuntu 26.04 LTS
     ip: 10.8.10.20
     network: vlan1-infra
-    cpu: 4
-    memory_gb: 8
+    cpu: 6
+    memory_gb: 13
     disk_gb: 120
     roles: [devbox, lan-dns-secondary]
     status: active
     managed_by: [terraform/stacks/proxmox-vms, ansible/playbooks/devbox.yml]
     notes: >-
       Rakazo prod+test, t3code, coding agents, CoreDNS on :53. sudo needs a
-      password (docs/decisions/0010). Planned: grow to ~13 GB / 6 vCPU.
+      password (docs/decisions/0010).
 
   hp-prodesk-600:
     kind: hardware
@@ -53,24 +60,26 @@ hosts:
     ip: 10.8.10.40
     network: vlan1-infra
     roles: [nas, backup-target]
-    status: degraded
+    status: active
     notes: >-
       Pool tank (since 2026-12-07) on one USB disk (WD Elements 1 TB, WDC WD10SMZW,
       SMART via -d sat): lz4, atime off, daily recursive snapshots (keep 14), weekly
       scrub. Datasets: tank/archive/wd-elements (owner's former USB disk contents,
-      recordsize 1M) and tank/backup/{k3s-prod,home-assistant,proxmox}; NFS export
+      recordsize 1M), tank/backup/{k3s-prod,home-assistant,proxmox} and tank/files
+      (created 2026-12-07, empty); NFS export
       tank/backup/proxmox to pve only (Proxmox storage tank-backup, nightly vzdump);
       NFS exports tank/backup/k3s-prod and tank/backup/home-assistant to homebase
       (10.8.10.71) only, maproot root (CronJob local-path-backup-nas). SMB (local
       user hrudek, no guest, shadow copies from the tank snapshots): share
       "archive" -> /mnt/tank/archive (read/write, owned by hrudek), share "backup"
       -> /mnt/tank/backup (read-only; k3s-prod and home-assistant are setgid
-      root:hrudek 2750, files 0640). Tailscale: TrueNAS app "tailscale"
+      root:hrudek 2750, files 0640), share "files" -> /mnt/tank/files. Tailscale: TrueNAS app "tailscale"
       (community train, kernel networking, host network), tailnet name
       hp-prodesk-600, tag:server, no routes, no exit node. Apps (Docker) on pool
-      tank (tank/ix-apps). Default backup target. Old pool nas-01 (Crucial MX100)
-      DEGRADED since 2026-12-07 (read/checksum errors, reads hang ~100 s): do not
-      read or write it; to be removed. Service names nas.beary.cloud and
+      tank (tank/ix-apps). Default backup target. Failed Crucial MX100 (nas-01)
+      physically removed and offline pool configuration deleted on 2026-12-07;
+      no old shares or tasks remain. No API keys. DNS servers 10.8.10.92 and
+      10.8.10.20. Service names nas.beary.cloud and
       nas.rudek.dev (LAN only). Hostname hp-prodesk-600 since 2026-12-07 (was
       dc1-nas-01).
 

@@ -28,5 +28,5 @@ variable "ssh_public_keys" {
 variable "devbox_memory_mb" {
   description = "Memory of the devbox VM in MB."
   type        = number
-  default     = 8192
+  default     = 13312
 }

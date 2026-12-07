@@ -7,11 +7,6 @@ locals {
   state_bucket_arn = "arn:aws:s3:::bearylabs-platform-tfstate-euc1"
 }
 
-import {
-  to = aws_iam_user.terraform_state
-  id = "terraform-state"
-}
-
 resource "aws_iam_user" "terraform_state" {
   name = "terraform-state"
   path = "/"
@@ -22,11 +17,6 @@ resource "aws_iam_user" "terraform_state" {
     # force_destroy only exists in state and shows as a diff after import.
     ignore_changes = [tags, force_destroy]
   }
-}
-
-import {
-  to = aws_iam_user_policy.s3_bucket_config
-  id = "terraform-state:s3-bucket-config"
 }
 
 resource "aws_iam_user_policy" "s3_bucket_config" {

@@ -1,0 +1,10 @@
+---
+# Services without a fixed IP get one from here (autoAssign defaults to true).
+apiVersion: metallb.io/v1beta1
+kind: IPAddressPool
+metadata:
+  name: auto
+  namespace: metallb-system
+spec:
+  addresses:
+    - 10.8.10.94-10.8.10.99
