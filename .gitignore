@@ -1,11 +1,8 @@
 # Terraform
 **/.terraform/
-**/backend.hcl
 *.tfstate
 *.tfstate.*
 *.tfvars
-!*.tfvars.example
-!**/config.auto.tfvars
 override.tf
 override.tf.json
 
@@ -17,7 +14,6 @@ override.tf.json
 *.key
 **/.vault_pass
 kubeconfig*
-!kubeconfig.example
 
 tmp/
 node_modules/

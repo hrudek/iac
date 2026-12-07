@@ -1,6 +1,4 @@
 ---
-# Created before the workload (app-volumes Application) so data can be copied
-# in first (restore: docs/runbooks/k3s-prod.md).
 apiVersion: v1
 kind: Namespace
 metadata:

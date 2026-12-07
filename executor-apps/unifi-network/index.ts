@@ -1,17 +1,5 @@
-// UniFi Network of the self-hosted UniFi OS Server, reached through
-// unifi-api.rudek.dev (Cloudflare edge TLS, see terraform/stacks/cloudflare-rudek-dev).
 // The stock Executor "UniFi" catalog app only covers the cloud Site Manager API
-// (api.ui.com), not a local controller.
-//
-// Two parts:
-// - `integration.*`: the official Integration API, generated from the OpenAPI
-//   document the controller serves (API key account `unifi`).
-// - `controller.*`: the classic controller API for what the Integration API
-//   lacks (local admin account `controller`), see controller.ts.
-//
-// Writes need approval and are limited to the home site by a guard in code
-// (sites.ts): the classic client checks every request, and the Integration API
-// router gets a fetch that refuses writes to other sites.
+// (api.ui.com), not a local controller. Overview and site guard: ../README.md.
 import { decodeJson, defineApp, json, record, router, withApprovals } from "apps";
 import { always } from "apps/operations/approval";
 import { liveOpenapiRouter } from "apps/openapi";

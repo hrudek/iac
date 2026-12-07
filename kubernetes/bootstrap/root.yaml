@@ -1,6 +1,5 @@
 ---
-# Root app-of-apps. Apply once after Argo CD is installed:
-#   kubectl apply -f kubernetes/bootstrap/root.yaml
+# Applied once by hand (docs/runbooks/k3s-prod.md).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
