@@ -6,3 +6,13 @@ rules:
     max: 160
   truthy:
     check-keys: false
+  comments:
+    # Renovate writes "uses: action@<sha> # vX" with one space.
+    min-spaces-from-content: 1
+ignore: |
+  .cache/
+  # Legacy cluster, removed in phase 5 of the rebuild.
+  kubernetes/**/dus-prod/
+  ansible/inventories/dus-prod/
+  # Jinja/cookiecutter sources, not YAML until rendered.
+  templates/

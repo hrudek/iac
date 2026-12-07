@@ -9,4 +9,4 @@
     - tailscale
     - coredns_lan
     - dotctl
-    - admin_password # last: removes passwordless sudo
+    - admin_password  # last: removes passwordless sudo

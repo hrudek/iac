@@ -1,0 +1,8 @@
+[extend]
+useDefault = true
+
+# SealedSecret ciphertext of the legacy dus-prod cluster (encrypted with the
+# controller key, which lives only in 1Password). Not plaintext secrets.
+[[allowlists]]
+description = "SealedSecret ciphertext"
+paths = ['''(^|/)[^/]*sealed[^/]*\.yaml$''']
