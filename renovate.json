@@ -16,6 +16,11 @@
       "description": "Home Assistant stack: never automerge, review each update",
       "matchFileNames": ["kubernetes/apps/**"],
       "automerge": false
+    },
+    {
+      "description": "Executor apps pin the apps framework of the Executor host (executor apps framework): upgrade by hand",
+      "matchFileNames": ["executor-apps/**"],
+      "enabled": false
     }
   ]
 }
