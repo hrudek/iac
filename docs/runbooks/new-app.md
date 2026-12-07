@@ -92,12 +92,15 @@ curl -sI https://myapp.prod.beary.cloud | head -1   # or myapp.rudek.dev once it
 
 ## Remove an app
 
-Back up PVCs with data first. Then delete the child Application with cascade, so Argo CD deletes its resources too (the template's Application has no `resources-finalizer.argocd.argoproj.io` finalizer, so pruning it alone would leave the workload running):
+The `root` Application self-heals, so deleting the child Application by hand does not work: root recreates it from Git. The template's Application has no `resources-finalizer.argocd.argoproj.io` finalizer, so a plain prune would also leave the workload running.
 
-```sh
-argocd app delete myapp --cascade   # or: kubectl -n argocd patch application myapp --type merge \
-                                    #   -p '{"metadata":{"finalizers":["resources-finalizer.argocd.argoproj.io"]}}'
-                                    # then kubectl -n argocd delete application myapp
-```
+1. Back up PVCs with data.
+2. Add the finalizer to the child Application, so that pruning it deletes its resources too:
 
-Then remove the line from `kubernetes/clusters/prod/kustomization.yaml`, delete `kubernetes/apps/myapp/` and its entry in `inventory/services.yaml`.
+   ```sh
+   kubectl -n argocd patch application myapp --type merge \
+     -p '{"metadata":{"finalizers":["resources-finalizer.argocd.argoproj.io"]}}'
+   ```
+
+3. In one commit, remove the line from `kubernetes/clusters/prod/kustomization.yaml`, delete `kubernetes/apps/myapp/` and its entry in `inventory/services.yaml`. Merge it; root prunes the child Application, and the finalizer cascades to its resources.
+4. Check: `kubectl -n argocd get application myapp` and `kubectl get ns myapp` find nothing (PVCs with `Prune=false` stay and must be deleted by hand if wanted).
