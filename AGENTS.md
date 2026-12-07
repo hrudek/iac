@@ -1,6 +1,58 @@
 # Agent notes for this repo
 
-**Active work:** infrastructure rebuild, see [docs/runbooks/rebuild-2026-12.md](docs/runbooks/rebuild-2026-12.md). Read it before changing anything.
+Infrastructure for the home network (UniFi site **Drosselstr. 17a**): k3s `prod` on `homebase`, VMs on `pve`, NAS, Cloudflare DNS, UniFi on OCI. Public repo `hrudek/iac`: never commit secrets.
+
+**Status:** the December 2026 rebuild is done except phase 5 (cleanup), which starts **on or after 2026-12-14**: see [docs/runbooks/rebuild-2026-12.md](docs/runbooks/rebuild-2026-12.md). Until then the old cluster (VMs 200–202, stopped) is the rollback: do not start, change or delete it.
+
+Start with [docs/architecture.md](docs/architecture.md), [docs/conventions.md](docs/conventions.md) and [inventory/](inventory/).
+
+## Map
+
+| Path | What |
+|---|---|
+| `inventory/` | hosts, network (VLANs, IPs, reservations), services; JSON Schemas in `inventory/schema/` |
+| `docs/architecture.md`, `docs/conventions.md` | how it fits together; names, IP plan, secrets, code rules |
+| `docs/decisions/` | ADRs |
+| `docs/runbooks/` | procedures: `k3s-prod.md` (build/restore prod), `new-app.md`, `rebuild-2026-12.md` |
+| `terraform/stacks/<stack>/` | one directory = one state: `aws-bootstrap`, `cloudflare-rudek-dev`, `proxmox-vms` |
+| `terraform/modules/` | shared modules (OCI) |
+| `ansible/` | `playbooks/k3s.yml` (homebase), `playbooks/devbox.yml`; inventories in `ansible/inventory/` |
+| `kubernetes/bootstrap/` | Argo CD install and the root Application |
+| `kubernetes/clusters/prod/` | app-of-apps for `prod` |
+| `kubernetes/platform/` | MetalLB, Traefik, cert-manager, ESO, CoreDNS, local-path backup |
+| `kubernetes/apps/<app>/` | Home Assistant, Mosquitto, Zigbee2MQTT, cloudflared |
+| `templates/app/` | cookiecutter template for a new app |
+| `executor-apps/` | Executor apps (UniFi Network API) |
+
+### Legacy (do not touch until phase 5)
+
+| Path | What |
+|---|---|
+| `kubernetes/apps/dus-prod/`, `kubernetes/clusters/dus-prod/`, `kubernetes/infrastructure/dus-prod/` | old 3-VM cluster, ArgoCD paused |
+| `terraform/live/dus-prod/proxmox-k3s` | VMs 200–202 (stopped) |
+| `terraform/live/fra-prod/oci-networking`, `oci-unifi` | live UniFi on OCI; move to `terraform/stacks/oci-*` later (needs a state move) |
+| `terraform/live/fra-prod/oci-k3s` | on hold, to be dropped |
+| `ansible/inventories/dus-prod/`, `ansible/playbooks/site.yml` | old cluster bootstrap |
+| `docs/argocd-bootstrap.md`, `docs/sealed-secrets.md`, `docs/storage.md`, `docs/cert-manager.md`, `docs/runbook-onprem-shutdown.md` | describe the old cluster |
+
+## Commands
+
+```sh
+mise install            # pinned tools from mise.toml
+mise run check          # everything CI runs: yamllint, inventory schemas, terraform fmt/validate/tflint,
+                        # kustomize/helm + kubeconform, app template, ansible syntax + lint, actionlint, gitleaks
+mise run check:<name>   # one part, e.g. check:kubernetes
+mise run tf:plan <stack>   # terraform init + plan in terraform/stacks/<stack>
+```
+
+Terraform state: S3 `bearylabs-platform-tfstate-euc1`, AWS profile `terraform-state` (only S3 rights; `aws-bootstrap` needs an admin profile). Kubernetes: `KUBECONFIG=~/.kube/config-prod`.
+
+## Rules
+
+- Always `terraform plan` before `apply`; never `destroy` stateful stacks; adopt hand-made resources with `import` blocks.
+- Secrets live in 1Password only ([ADR 0005](docs/decisions/0005-secrets-in-1password-eso.md)).
+- Never run two Zigbee2MQTT instances against the dongle (`tcp://10.8.10.230:6638`); never let two MetalLB instances announce `.90`–`.93`.
+- Update `inventory/` in the same PR as the change it describes. `mise run check` must pass.
 
 ## UniFi sites
 

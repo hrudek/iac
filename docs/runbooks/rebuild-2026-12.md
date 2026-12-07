@@ -1,6 +1,6 @@
 # Infrastructure rebuild, December 2026
 
-Status: **in execution 2026-12-06/07.** Written 2026-12-06, reviewed the same day (see section 8); the review decisions are folded into the phases below. Everything under "Verified facts" was checked live on 2026-12-06; re-verify before acting on it.
+Status: **phases 0–4 done 2026-12-07; phase 5 pending** (cleanup now, destructive steps on or after 2026-12-14). What actually happened: [Execution log](#9-execution-log-2026-12-0607). Written 2026-12-06, reviewed the same day (see section 8); the review decisions are folded into the phases below. "Verified facts" describe the state **before** the rebuild.
 
 The owner has approved every step in this plan, including deleting the stale Terraform lock, IAM changes and UniFi changes. The only steps that need the owner present are marked **[owner]**.
 
@@ -244,7 +244,7 @@ Deferred (≥7 days, each step re-confirmed, after a final backup):
 ## 7. Repository target structure
 
 ```
-operations/
+iac/
 ├── AGENTS.md              # agent entry point: rules, map, commands (CLAUDE.md symlink)
 ├── README.md              # humans: overview, diagram, quickstart
 ├── mise.toml              # pinned tool versions + tasks (check, tf:plan, k3s:install, …)
@@ -280,7 +280,7 @@ operations/
 ```
 
 - Nested `AGENTS.md` only where a directory has its own rules (Terraform, Kubernetes).
-- `templates/app` stays. Remove `hooks/post_gen_project.py`: the new layout keeps `application.yaml` inside the app directory, which cookiecutter produces without the hook. Update the values path to `kubernetes/apps/{{app}}/values.yaml`, the repo URL to `hrudek/operations` and the domain to `rudek.dev`.
+- `templates/app` stays. Remove `hooks/post_gen_project.py`: the new layout keeps `application.yaml` inside the app directory, which cookiecutter produces without the hook. Update the values path to `kubernetes/apps/{{app}}/values.yaml`, the repo URL to `hrudek/iac` and the domain to `rudek.dev`.
 - Drop: `terraform/live/fra-prod/oci-k3s`, `nginx-test`, `dus-`/`fra-` prefixes in new paths.
 - Replace `docs/runbook-new-service.md` with `docs/runbooks/new-app.md`.
 
@@ -290,3 +290,38 @@ operations/
 2. **LAN DNS: CoreDNS stays in `prod`**, plus a second identical CoreDNS on the devbox (`10.8.10.20:53`) generated from the same Corefile; DHCP DNS becomes `.92, .20`. The USG 3P has no local DNS records through the controller UI, and `config.gateway.json` lives on OCI, which is out of scope.
 3. **HA data on `local-path`: yes**, better than NFS for HA (SQLite over NFS is risky). Conditions: SMART ok, nightly backup CronJob of all `local-path` volumes to the NAS, HA backups to the NAS via HA network storage, tested restore.
 4. **Devbox first is right and required.** homebase has ~3.5 GB available and already throttles at the soft temperature limit (`0xe0000`, no undervoltage); `pve` only has RAM for the devbox after phase 1. Phase 3 code can be built in parallel with phase 2.
+
+## 9. Execution log (2026-12-06/07)
+
+Run by agents from the EliteBook, owner approvals as in section 2. Private evidence (UniFi object backups, Service YAML, state versions) stays on the control host under `~/.cache/rebuild-2026-12/`, not in this public repo.
+
+| Phase | Done | Result |
+|---|---|---|
+| 0a | 2026-12-06 ~23:25 | HA backup, ZFS snapshot `nas-01/nfs/k8s/dus-prod@pre-rebuild-2026-12`, file copies in `nas-01/backup/rebuild-2026-12`, homebase bundle and Z2M coordinator backup on the EliteBook. homebase SSD SMART passed, low wear. Daily ZFS snapshot task. UniFi: dongle reserved at `.230`, stale `dc1-swm-*` reservations deleted, U7 Lite static `.6`, every active IoT client below `.100` reserved, IoT pool `.100–.254`. |
+| 0b | 2026-12-06 | IAM user `terraform-state` already existed (since 2026-05-12) with inline policy `s3-bucket-config`, which already covered the needed rights; a new access key went to 1Password "Dev Keys" and the `terraform-state` profiles. Stale lock on `fra-prod/oci-networking` and the orphaned `proxmox-macos`/`proxmox-netboot` states deleted (versioning keeps them). Repo renamed `hrudek/operations` → `hrudek/iac`. Repository skeleton (mise, CI, inventory, ADRs) landed after phase 4. |
+| 1 | 2026-12-06 | `dus-worker-02` and `dus-worker-01` drained and stopped (`onboot 0`), VM 200 at 6 GB. |
+| 2 | 2026-12-06/07 | `devbox` (VM 210, `10.8.10.20`) from `terraform/stacks/proxmox-vms` + `ansible/playbooks/devbox.yml`; sudo needs a password. CoreDNS secondary on `.20`; DHCP DNS for vlan1/vlan2 is `.92, .20`. Rakazo prod+test and t3code run on the devbox (migrated with `hrudek/rakazo-ops`); `openbot`/`openmausbot` deleted after backup. |
+| 3 | 2026-12-07 ~01:15 | homebase on `10.8.10.71` (netplan static, UniFi reservation). k3s v1.35.4, Argo CD v3.4.1 on `main`, MetalLB temp pool `.94–.99`, ESO store valid, cert-manager issuing for `beary.cloud`. local-path PVCs pre-created, first backup on the NAS. |
+| 4 | 2026-12-07 ~01:41 | Fresh HA backup, ZFS snapshot `@pre-phase4`, local-path archive. Old cluster: Argo CD paused, HA/Z2M/Mosquitto/cloudflared at 0, its four LoadBalancer Services deleted. Data copied into the local-path volumes. New cluster serves `.90` Traefik, `.91` Mosquitto, `.92` CoreDNS, `.93` HA CoIoT; HA, Z2M, Mosquitto, cloudflared and CoreDNS run on homebase. One commit per switch-on step on `main`. VM 200 stopped afterwards; VMs 200–202 stopped, not destroyed. |
+
+### Deviations from the plan
+
+- **NAS disk.** The NAS SSD (Crucial MX100) collapses to ~1 MB/s under bulk writes. It stalled NFS and hung Zigbee2MQTT from 23:03 to 23:20 on 2026-12-06. From then on: no bulk NAS writes while HA ran on NFS, and the nightly vzdump job (phase 0a step 8) exists but stays **disabled**. The HA dashboard "Configuration error" seen that night had the same cause and cleared without a fix.
+- **UniFi.** Executor's `unifi-network` app only has the Integration API (no reservations, no device IP). The UniFi steps ran through the classic controller API instead, with each object backed up first.
+- **Rakazo and t3code.** The owner briefly decided to keep them on homebase (~23:00), then reverted to the original plan (~23:10). They moved to the devbox; `hrudek/rakazo-ops` stays a separate private repo ([ADR 0011](../decisions/0011-rakazo-ops-separate.md)).
+- **No `rudek.dev` Cloudflare token.** cert-manager's token covers `beary.cloud` only, so `home.rudek.dev` has no certificate, and the two `rudek.dev` resources (phase 0b step 4) are not imported yet: `terraform/stacks/cloudflare-rudek-dev` has the import blocks.
+- **aws-bootstrap.** `terraform/stacks/aws-bootstrap` has import blocks for the user and its inline policy; a read-only plan with the root profile showed `2 to import, 0 to change`. The `terraform-state` user has no IAM read rights, so the import apply needs an admin profile.
+- **Repository skeleton** (phase 0b step 3) was built after phase 4 instead of before it.
+
+### Open items
+
+Now (phase 5 "now"):
+
+1. Grow the devbox to ~13 GB / 6 vCPU.
+2. Apply the `aws-bootstrap` imports with an admin profile; rotate out the old `terraform-state` access key once nothing uses it.
+3. Get a Cloudflare token for `rudek.dev` (cert-manager and Terraform), then apply the `cloudflare-rudek-dev` imports.
+4. Remove the stopped Rakazo/t3code units and data from homebase once the migration proof in phase 2 step 8 is complete.
+5. Replace the NAS SSD, then enable the vzdump job.
+
+On or after **2026-12-14**: the deferred steps of phase 5 (destroy VMs 200–202, remove `kubernetes/*/dus-prod/` and `terraform/live/dus-prod/`, revoke the rebuild service accounts).
+

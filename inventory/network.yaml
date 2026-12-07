@@ -1,0 +1,85 @@
+---
+# UniFi site, VLANs, IP plan, DNS and fixed addresses. Read from the
+# controller on 2026-12-07. MAC addresses live in UniFi only.
+# Schema: schema/network.schema.json
+site:
+  name: Drosselstr. 17a
+  id: 0ed0e32b-8b12-3617-b01c-0eefc26a3af2
+  internal_reference: s9humrm0
+  controller: unifi.beary.cloud
+  api: unifi-api.rudek.dev
+
+# Same layout in every VLAN (docs/decisions/0007-ip-plan.md).
+ip_plan:
+  - {from: 1, to: 1, use: gateway}
+  - {from: 2, to: 19, use: network gear (static on the device)}
+  - {from: 20, to: 39, use: servers and VMs}
+  - {from: 40, to: 49, use: storage}
+  - {from: 50, to: 69, use: virtual IPs}
+  - {from: 70, to: 89, use: k3s nodes}
+  - {from: 90, to: 99, use: MetalLB}
+  - {from: 100, to: 199, use: fixed-IP appliances}
+  - {from: 200, to: 254, use: DHCP}
+
+vlans:
+  - name: vlan1-infra
+    vlan_id: 1
+    subnet: 10.8.10.0/24
+    gateway: 10.8.10.1
+    dhcp: {start: 10.8.10.200, stop: 10.8.10.240, dns: [10.8.10.92, 10.8.10.20]}
+  - name: vlan2-trusted
+    vlan_id: 2
+    subnet: 10.8.20.0/24
+    gateway: 10.8.20.1
+    dhcp: {start: 10.8.20.10, stop: 10.8.20.99, dns: [10.8.10.92, 10.8.10.20]}
+    notes: Pool predates the IP plan; left as is.
+  - name: vlan3-iot
+    vlan_id: 3
+    subnet: 10.8.30.0/24
+    gateway: 10.8.30.1
+    dhcp: {start: 10.8.30.100, stop: 10.8.30.254, dns: [1.1.1.1]}
+    notes: Pool shrunk from .6-.254 on 2026-12-06; existing devices keep their reservations below .100.
+
+devices:
+  - {name: USG 3P, ip: 10.8.10.1, role: gateway}
+  - {name: USW Lite 16 PoE, ip: 10.8.10.2, role: switch}
+  - {name: USW Flex, ip: 10.8.10.3, role: switch}
+  - {name: AC LR, ip: 10.8.10.4, role: access-point}
+  - {name: AC Mesh, ip: 10.8.10.5, role: access-point}
+  - {name: U7 Lite, ip: 10.8.10.6, role: access-point}
+
+metallb:
+  cluster: prod
+  pools:
+    - {name: prod-final, range: 10.8.10.90-10.8.10.93, auto_assign: false}
+    - {name: temp, range: 10.8.10.94-10.8.10.99, auto_assign: true}
+  addresses:
+    - {ip: 10.8.10.90, service: traefik}
+    - {ip: 10.8.10.91, service: mosquitto}
+    - {ip: 10.8.10.92, service: coredns-lan}
+    - {ip: 10.8.10.93, service: homeassistant}
+
+dns:
+  lan_resolvers:
+    - {ip: 10.8.10.92, runs_on: prod, source: kubernetes/platform/coredns}
+    - {ip: 10.8.10.20, runs_on: devbox, source: kubernetes/platform/coredns/Corefile.lan}
+  zones:
+    - {name: rudek.dev, provider: cloudflare, status: primary, terraform: terraform/stacks/cloudflare-rudek-dev}
+    - {name: beary.cloud, provider: cloudflare, status: legacy}
+
+# UniFi fixed-IP reservations (summary).
+reservations:
+  - {network: vlan1-infra, ip: 10.8.10.19, name: pve}
+  - {network: vlan1-infra, ip: 10.8.10.20, name: devbox}
+  - {network: vlan1-infra, ip: 10.8.10.40, name: hp-prodesk-600}
+  - {network: vlan1-infra, ip: 10.8.10.71, name: homebase}
+  - {network: vlan1-infra, ip: 10.8.10.100, name: fluiddpi}
+  - {network: vlan1-infra, ip: 10.8.10.230, name: zigbee-dongle, notes: "SONOFF Dongle Max; Zigbee2MQTT uses tcp://10.8.10.230:6638"}
+  - {network: vlan2-trusted, ip: 10.8.20.48, name: firetv-schlafzimmer}
+  - {network: vlan2-trusted, ip: 10.8.20.49, name: firetv-wohnzimmer}
+  - {network: vlan2-trusted, ip: 10.8.20.225, name: bananapim5}
+  - network: vlan3-iot
+    range: 10.8.30.6-10.8.30.35
+    count: 28
+    name: iot-devices
+    notes: Shelly, Tasmota, tado, gas meter, Roborock, washer; referenced by IP in Home Assistant, do not renumber.

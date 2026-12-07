@@ -1,9 +1,10 @@
 {
   "app_name": "myapp",
-  "docker_image": "dockeruser/myapp",
+  "docker_image": "ghcr.io/example/myapp",
   "container_port": "8080",
-  "subdomain": "myapp",
+  "subdomain": "{{ cookiecutter.app_name }}",
   "initial_tag": "1.0.0",
   "cpu_limit": "500m",
-  "memory_limit": "256Mi"
+  "memory_limit": "256Mi",
+  "sync_wave": "9"
 }

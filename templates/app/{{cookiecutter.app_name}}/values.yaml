@@ -1,3 +1,5 @@
+---
+# bjw-s app-template 3.7.3 values. Image must be multi-arch (homebase is arm64).
 controllers:
   "{{ cookiecutter.app_name }}":
     containers:
@@ -6,6 +8,9 @@ controllers:
           repository: "{{ cookiecutter.docker_image }}"
           tag: "{{ cookiecutter.initial_tag }}"
         resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
           limits:
             cpu: "{{ cookiecutter.cpu_limit }}"
             memory: "{{ cookiecutter.memory_limit }}"
@@ -25,7 +30,7 @@ ingress:
       traefik.ingress.kubernetes.io/router.tls: "true"
       cert-manager.io/cluster-issuer: letsencrypt-prod
     hosts:
-      - host: "{{ cookiecutter.subdomain }}.prod.beary.cloud"
+      - host: "{{ cookiecutter.subdomain }}.rudek.dev"
         paths:
           - path: /
             pathType: Prefix
@@ -34,5 +39,5 @@ ingress:
               port: http
     tls:
       - hosts:
-          - "{{ cookiecutter.subdomain }}.prod.beary.cloud"
+          - "{{ cookiecutter.subdomain }}.rudek.dev"
         secretName: "{{ cookiecutter.app_name }}-tls"

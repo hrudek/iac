@@ -23,3 +23,7 @@ kubeconfig*
 
 tmp/
 .envrc
+.cache/
+
+# Terraform modules: lock files belong to the root stacks
+terraform/modules/**/.terraform.lock.hcl

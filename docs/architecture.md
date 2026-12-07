@@ -1,0 +1,106 @@
+# Architecture
+
+State after the rebuild of 2026-12-06/07 ([runbook](runbooks/rebuild-2026-12.md)). Machine-readable version: [`inventory/`](../inventory/).
+
+```mermaid
+flowchart LR
+  internet((Internet))
+  cf[Cloudflare<br/>rudek.dev, beary.cloud]
+  oci[OCI fra-prod-unifi-2<br/>UniFi OS Server]
+  gw[USG 3P 10.8.10.1]
+
+  subgraph vlan1[vlan1-infra 10.8.10.0/24]
+    subgraph homebase[homebase .71 · Pi 5 · k3s prod]
+      traefik[Traefik .90]
+      mqtt[Mosquitto .91]
+      dns1[CoreDNS .92]
+      ha[Home Assistant<br/>CoIoT .93]
+      z2m[Zigbee2MQTT]
+      cfd[cloudflared]
+    end
+    subgraph pve[pve .19 · Mac Mini · Proxmox]
+      devbox[devbox .20<br/>Rakazo, t3code, agents<br/>CoreDNS :53]
+      old[VMs 200-202 dus-prod<br/>stopped]
+    end
+    nas[hp-prodesk-600 .40<br/>TrueNAS]
+    dongle[Zigbee dongle .230]
+  end
+
+  iot[vlan3-iot 10.8.30.0/24<br/>Shelly, Tasmota, ...]
+
+  internet --- cf
+  cf -- tunnel --> cfd --> ha
+  internet --- gw
+  oci -. manages .-> gw
+  traefik --> ha
+  traefik --> z2m
+  ha --> mqtt
+  z2m --> mqtt
+  z2m -- tcp 6638 --> dongle
+  iot -- MQTT, CoIoT --> mqtt
+  iot --> ha
+  homebase -- nightly local-path backup --> nas
+  pve -- vzdump (disabled) --> nas
+```
+
+## Hosts
+
+| Host | Hardware / OS | IP | Role |
+|---|---|---|---|
+| `homebase` | Raspberry Pi 5 8 GB, Debian 13 | `10.8.10.71` | `prod` k3s (single node) |
+| `pve` | Mac Mini 2018 16 GB, Proxmox VE 9.1 | `10.8.10.19` | VM host |
+| `devbox` | VM 210 on `pve`, Ubuntu 26.04, 4 vCPU / 8 GB | `10.8.10.20` | development, Rakazo, t3code, LAN DNS secondary |
+| `hp-prodesk-600` | HP ProDesk 600 G3, TrueNAS SCALE 25.10 | `10.8.10.40` | storage and backup target |
+| `fra-prod-unifi-2` | OCI A1 | public | UniFi controller (`unifi.beary.cloud`) |
+| `dus-cp-01`, `dus-worker-01/02` | VMs 200–202 on `pve` | `.70–.72` | old cluster, **stopped**, destroyed on/after 2026-12-14 |
+
+## prod cluster
+
+k3s v1.35.4 on homebase, `--disable traefik,servicelb`, storage `local-path` on the SSD.
+
+- **GitOps:** Argo CD v3.4.1 from `kubernetes/bootstrap/`; the root Application syncs `kubernetes/clusters/prod` (app-of-apps, sync waves).
+- **Platform** (`kubernetes/platform/`): MetalLB (L2, `.90–.93` fixed, `.94–.99` auto), Traefik, cert-manager (Let's Encrypt, Cloudflare DNS-01), External Secrets Operator (1Password, vault "Infra"), CoreDNS for the LAN, nightly `local-path` backup to the NAS.
+- **Apps** (`kubernetes/apps/`): Home Assistant, Mosquitto, Zigbee2MQTT, cloudflared.
+
+| IP | Service |
+|---|---|
+| `10.8.10.90` | Traefik (HTTP/HTTPS) |
+| `10.8.10.91` | Mosquitto (1883, WebSocket 9001) |
+| `10.8.10.92` | CoreDNS LAN DNS (53 UDP/TCP) |
+| `10.8.10.93` | Home Assistant Shelly CoIoT (5683/udp) |
+
+## DNS
+
+- LAN clients on vlan1 and vlan2 get `10.8.10.92, 10.8.10.20` from DHCP. Both CoreDNS instances serve the same records ([ADR 0008](decisions/0008-lan-dns-coredns.md)); see [dns.md](dns.md) for the record list.
+- vlan3 (IoT) uses `1.1.1.1`.
+- k3s and the pods do not depend on LAN DNS: netplan and k3s use `1.1.1.1, 9.9.9.9`; homebase's `/etc/resolv.conf` is Tailscale MagicDNS.
+- Public zones on Cloudflare: `rudek.dev` (new names, `terraform/stacks/cloudflare-rudek-dev`), `beary.cloud` (legacy).
+
+## Secrets
+
+1Password only ([ADR 0005](decisions/0005-secrets-in-1password-eso.md)). In the cluster, ESO reads vault "Infra" with the read-only service account "k8s: prod"; its token is the only hand-made Secret. The devbox reads vault "Dev Keys" (read-only) for dotctl.
+
+## Backups
+
+| What | Where | How often |
+|---|---|---|
+| `local-path` volumes (HA, Mosquitto, Z2M) | NAS `nas-01/backup/k3s-prod`, 14 archives | nightly 03:30 (CronJob) |
+| Home Assistant backups | NAS | HA schedule |
+| NAS datasets | ZFS snapshots | daily, keep 14 |
+| VMs on `pve` | NAS `nas-backup` (vzdump) | job exists, **disabled** while the NAS disk is slow |
+| Terraform state | S3 `bearylabs-platform-tfstate-euc1` (versioned) | on every apply |
+
+No off-site copy yet; the NAS has a single disk.
+
+## Terraform state
+
+Bucket `bearylabs-platform-tfstate-euc1` (eu-central-1), IAM user `terraform-state` (`terraform/stacks/aws-bootstrap`). Keys:
+
+| Key | Stack |
+|---|---|
+| `aws-bootstrap/terraform.tfstate` | `terraform/stacks/aws-bootstrap` (import pending) |
+| `cloudflare-rudek-dev/terraform.tfstate` | `terraform/stacks/cloudflare-rudek-dev` (import pending) |
+| `proxmox-vms/terraform.tfstate` | `terraform/stacks/proxmox-vms` |
+| `dus-prod/proxmox-k3s/terraform.tfstate` | `terraform/live/dus-prod/proxmox-k3s` (legacy) |
+| `fra-prod/oci-networking/terraform.tfstate`, `fra-prod/oci-unifi/terraform.tfstate` | `terraform/live/fra-prod/*` (UniFi on OCI) |
+| `fra-prod/oci-k3s/terraform.tfstate` | `terraform/live/fra-prod/oci-k3s` (on hold, to be dropped) |

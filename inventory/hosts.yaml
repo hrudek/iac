@@ -1,0 +1,137 @@
+---
+# Machines: hardware, VMs and cloud instances. State after the rebuild of
+# 2026-12-06/07 (docs/runbooks/rebuild-2026-12.md). Schema: schema/hosts.schema.json
+hosts:
+  homebase:
+    kind: hardware
+    model: Raspberry Pi 5 8 GB, USB SSD 224 GB
+    os: Debian 13 (trixie) aarch64
+    ip: 10.8.10.71
+    network: vlan1-infra
+    roles: [k3s-server]
+    cluster: prod
+    status: active
+    managed_by: [ansible/playbooks/k3s.yml, kubernetes/clusters/prod]
+    notes: >-
+      Single-node k3s v1.35.4. Runs only the prod cluster (services.yaml).
+      Static IP in netplan (NetworkManager renderer), node DNS 1.1.1.1/9.9.9.9.
+
+  pve:
+    kind: hardware
+    model: Mac Mini 2018 (Macmini8,1), i5-8500B, 16 GB
+    os: Proxmox VE 9.1
+    ip: 10.8.10.19
+    network: vlan1-infra
+    roles: [vm-host]
+    status: active
+    notes: VM storage local-lvm (thin, overcommitted until VMs 200-202 are destroyed). NAS backup storage "nas-backup".
+
+  devbox:
+    kind: vm
+    parent: pve
+    vmid: 210
+    os: Ubuntu 26.04 LTS
+    ip: 10.8.10.20
+    network: vlan1-infra
+    cpu: 4
+    memory_gb: 8
+    disk_gb: 120
+    roles: [devbox, lan-dns-secondary]
+    status: active
+    managed_by: [terraform/stacks/proxmox-vms, ansible/playbooks/devbox.yml]
+    notes: >-
+      Rakazo prod+test, t3code, coding agents, CoreDNS on :53. sudo needs a
+      password (docs/decisions/0010). Grows to ~13 GB / 6 vCPU in phase 5.
+
+  hp-prodesk-600:
+    kind: hardware
+    model: HP ProDesk 600 G3 DM, Pentium G4400, 8 GB, single SSD
+    os: TrueNAS SCALE 25.10
+    ip: 10.8.10.40
+    network: vlan1-infra
+    roles: [nas, backup-target]
+    status: active
+    notes: >-
+      Pool nas-01 on one disk (Crucial MX100, slow under bulk writes). Hosts
+      HA backups, nightly local-path archives (nas-01/backup/k3s-prod) and the
+      Proxmox backup storage. Service name nas.beary.cloud. Legacy hostname dc1-nas-01.
+
+  hp-elitebook:
+    kind: hardware
+    model: HP EliteBook
+    os: Omarchy (Arch)
+    ip: 10.8.20.77
+    network: vlan2-trusted
+    roles: [workstation, control-host]
+    status: active
+    notes: Owner's laptop; control host for Terraform, Ansible and kubectl.
+
+  fra-prod-unifi-2:
+    kind: cloud
+    provider: oci
+    model: OCI A1, 2 OCPU / 4 GB
+    os: UniFi OS Server 5.1
+    roles: [unifi-controller]
+    status: active
+    managed_by: [terraform/live/fra-prod/oci-networking, terraform/live/fra-prod/oci-unifi]
+    notes: Planned name "unifi". Public IP behind unifi.beary.cloud (unproxied).
+
+  dus-cp-01:
+    kind: vm
+    parent: pve
+    vmid: 200
+    os: Ubuntu 22.04
+    ip: 10.8.10.70
+    network: vlan1-infra
+    cpu: 2
+    memory_gb: 6
+    disk_gb: 32
+    roles: [k3s-server]
+    cluster: dus-prod
+    status: stopped
+    delete_after: 2026-12-14
+    managed_by: [terraform/live/dus-prod/proxmox-k3s]
+    notes: Old cluster, rollback for the rebuild. onboot off, ArgoCD paused.
+
+  dus-worker-01:
+    kind: vm
+    parent: pve
+    vmid: 201
+    os: Ubuntu 22.04
+    ip: 10.8.10.71
+    network: vlan1-infra
+    cpu: 2
+    memory_gb: 4
+    disk_gb: 32
+    roles: [k3s-agent]
+    cluster: dus-prod
+    status: stopped
+    delete_after: 2026-12-14
+    managed_by: [terraform/live/dus-prod/proxmox-k3s]
+    notes: Its old IP .71 now belongs to homebase; never start it again, destroy in phase 5.
+
+  dus-worker-02:
+    kind: vm
+    parent: pve
+    vmid: 202
+    os: Ubuntu 22.04
+    ip: 10.8.10.72
+    network: vlan1-infra
+    cpu: 2
+    memory_gb: 4
+    disk_gb: 32
+    roles: [k3s-agent]
+    cluster: dus-prod
+    status: stopped
+    delete_after: 2026-12-14
+    managed_by: [terraform/live/dus-prod/proxmox-k3s]
+
+  ubuntu-2204-template:
+    kind: vm
+    parent: pve
+    vmid: 9000
+    os: Ubuntu 22.04
+    roles: [template]
+    status: stopped
+    delete_after: 2026-12-14
+    notes: Cloud-init template of the old cluster; delete if unused.
