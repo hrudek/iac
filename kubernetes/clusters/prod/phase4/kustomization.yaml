@@ -7,7 +7,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ../../../platform/metallb-final-ips  # 1. .90-.93 pool (then flip Traefik to .90)
-  # - ../../../platform/coredns          # 2. LAN DNS on .92
+  - ../../../platform/coredns            # 2. LAN DNS on .92
   # - ../../../apps/mosquitto            # 3. MQTT on .91
   # - ../../../apps/homeassistant        # 4. HA, CoIoT on .93
   # - ../../../apps/cloudflared          # 5. second tunnel connector: old one must be at 0
