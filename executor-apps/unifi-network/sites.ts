@@ -175,6 +175,9 @@ export function guardRequest(method: string, url: string): string {
     const decoded = decodeSegment(segment);
     if (decoded === "" || decoded === "." || decoded === ".." || decoded.includes("/") || decoded.includes("\\"))
       throw new SiteGuardError(`Refusing ${verb} ${pathname}: empty, dot or separator segment in a write path. Nothing was sent.`);
+    // Only plain segments: no ";" path parameters (a Java backend strips ";..." and could resolve "..;" upwards).
+    if (!/^[A-Za-z0-9_.:-]+$/.test(decoded))
+      throw new SiteGuardError(`Refusing ${verb} ${pathname}: unexpected character in a write path segment. Nothing was sent.`);
   }
   const target = siteOfPath(pathname);
   if (!target)

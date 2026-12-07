@@ -260,6 +260,35 @@ export function checkCollection(collection: string): string {
   return collection;
 }
 
+/**
+ * Collections the generic rest.create/update/delete tools may write. Site-scoped only: `setting`
+ * also holds controller-wide `super_*` objects, and admin/account collections stay out.
+ */
+export const WRITABLE_COLLECTIONS: readonly string[] = [
+  "user",
+  "usergroup",
+  "networkconf",
+  "portforward",
+  "firewallrule",
+  "firewallgroup",
+  "wlanconf",
+  "routing",
+  "dynamicdns",
+  "device",
+  "tag",
+  "portconf",
+  "dhcpoption",
+];
+
+export function checkWritableCollection(collection: string): string {
+  checkCollection(collection);
+  if (!WRITABLE_COLLECTIONS.includes(collection))
+    throw new Error(
+      `Collection "${collection}" is not writable through the generic rest tools. Allowed: ${WRITABLE_COLLECTIONS.join(", ")}.`,
+    );
+  return collection;
+}
+
 export function checkId(id: string): string {
   if (!OBJECT_ID.test(id)) throw new Error(`Invalid object id: ${id}`);
   return id;
@@ -284,6 +313,7 @@ export function checkReadPath(path: string): string {
   if (!normalized.startsWith("/proxy/network/api/") && !normalized.startsWith("/proxy/network/v2/api/"))
     throw new Error("Path must stay under /proxy/network/api/ or /proxy/network/v2/api/.");
   const decoded = decodeURIComponent(normalized);
-  if (/(?:^|\/)(?:logout|cmd)(?:\/|$)/i.test(decoded)) throw new Error("Path must not call logout or cmd endpoints.");
+  if (/(?:^|\/)(?:logout|cmd|upd|set|group)(?:\/|$)/i.test(decoded))
+    throw new Error("Path must not call logout, cmd, upd, set or group endpoints.");
   return path;
 }

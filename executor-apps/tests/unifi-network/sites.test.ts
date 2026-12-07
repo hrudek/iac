@@ -240,3 +240,20 @@ describe("constrainIdPathParameters", () => {
       assert.equal(isIdLike(bad), false, bad);
   });
 });
+
+describe("guardRequest path parameters", () => {
+  it("refuses ';' segments in writes, which a Java backend could resolve to another site", () => {
+    for (const path of [
+      "/api/s/s9humrm0/..;/4z1flmdf/rest/user",
+      "/api/s/s9humrm0;x/rest/user",
+      "/api/s/s9humrm0/rest/user;jsessionid=1",
+      "/api/s/s9humrm0/rest/user/%3b",
+    ])
+      assert.throws(() => guardRequest("PUT", path), SiteGuardError, path);
+  });
+  it("still allows plain home-site writes with ids and MACs", () => {
+    guardRequest("PUT", "/api/s/s9humrm0/rest/user/0123456789abcdef01234567");
+    guardRequest("POST", "/api/s/s9humrm0/cmd/stamgr");
+    guardRequest("PUT", "/api/s/s9humrm0/rest/device/aa:bb:cc:dd:ee:ff");
+  });
+});

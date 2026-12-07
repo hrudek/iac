@@ -22,6 +22,7 @@ import {
   ClassicClient,
   HOST,
   checkCollection,
+  checkWritableCollection,
   checkId,
   checkReadPath,
   login,
@@ -640,7 +641,8 @@ const rest = router(
     ),
     create: mutation(
       { description: "Create an object in rest/<collection>. Returns after.", input: object({ site, collection, data: changes }), approval: always() },
-      async (ctx: Ctx, input) => restCreate(clientFor(ctx), { site: input.site, collection: input.collection, data: input.data }),
+      async (ctx: Ctx, input) =>
+        restCreate(clientFor(ctx), { site: input.site, collection: checkWritableCollection(input.collection), data: input.data }),
     ),
     update: mutation(
       {
@@ -648,11 +650,13 @@ const rest = router(
         input: object({ site, collection, id, changes }),
         approval: always(),
       },
-      async (ctx: Ctx, input) => restUpdate(clientFor(ctx), { ...input, id: checkId(input.id) }),
+      async (ctx: Ctx, input) =>
+        restUpdate(clientFor(ctx), { ...input, collection: checkWritableCollection(input.collection), id: checkId(input.id) }),
     ),
     delete: mutation(
       { description: "Delete an object in rest/<collection>. Returns before (the backup).", input: object({ site, collection, id }), approval: always() },
-      async (ctx: Ctx, input) => restDelete(clientFor(ctx), { ...input, id: checkId(input.id) }),
+      async (ctx: Ctx, input) =>
+        restDelete(clientFor(ctx), { ...input, collection: checkWritableCollection(input.collection), id: checkId(input.id) }),
     ),
   },
   { title: "REST", description: "Generic access to the classic API's rest/<collection> objects." },

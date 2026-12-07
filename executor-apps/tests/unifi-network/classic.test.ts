@@ -4,6 +4,7 @@ import {
   ClassicClient,
   UnifiApiError,
   checkReadPath,
+  checkWritableCollection,
   csrfFromToken,
   login,
   mutate,
@@ -302,6 +303,21 @@ describe("paths", () => {
       "/api//evil.example",
       "/api/s/x?y#frag",
     ])
+      assert.throws(() => checkReadPath(bad), Error, bad);
+  });
+});
+
+describe("checkWritableCollection", () => {
+  it("allows site-scoped collections and refuses settings and admin collections", () => {
+    for (const ok of ["user", "networkconf", "portforward", "firewallrule"]) assert.equal(checkWritableCollection(ok), ok);
+    for (const bad of ["setting", "super_mgmt", "admin", "account", "Setting"])
+      assert.throws(() => checkWritableCollection(bad), Error, bad);
+  });
+});
+
+describe("checkReadPath blocklist", () => {
+  it("refuses upd, set and group endpoints", () => {
+    for (const bad of ["/api/s/s9humrm0/upd/user/1", "/api/s/s9humrm0/set/setting/mgmt", "/api/s/s9humrm0/group/user", "/api/s/s9humrm0/SET/x"])
       assert.throws(() => checkReadPath(bad), Error, bad);
   });
 });
