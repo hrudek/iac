@@ -51,6 +51,8 @@ flowchart LR
 | `hp-prodesk-600` | HP ProDesk 600 G3, TrueNAS SCALE 25.10 | `10.8.10.40` | storage and backup target; **pool `nas-01` degraded since 2026-12-07** |
 | `fra-prod-unifi-2` | OCI A1 | public | UniFi controller (`unifi.beary.cloud`) |
 
+Not part of this home network: the external device `rpi5` (Tristan, site Schneckull, tailnet tags `tag:tristan` + `tag:site-schneckull`) and other devices managed for friends live in the private repo [`hrudek/iac-managed`](https://github.com/hrudek/iac-managed).
+
 ## prod cluster
 
 k3s v1.35.4 on homebase, `--disable traefik,servicelb`, storage `local-path` on the SSD.
