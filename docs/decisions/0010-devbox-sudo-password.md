@@ -4,7 +4,7 @@ Status: accepted, 2026-12-06 (infrastructure rebuild, `docs/runbooks/rebuild-202
 
 ## Context
 
-Coding agents run on the devbox as the admin user `hrudek`. With passwordless sudo, every agent is effectively root. The devbox also reads all of 1Password "Dev Keys" (dotctl), and the vault contains infrastructure SSH keys; homebase had the same exposure before.
+Coding agents run on the devbox as the admin user `hrudek`. With passwordless sudo, every agent is effectively root. The devbox also has read/write on 1Password "Dev Keys" and "Infra" (owner decision 2026-12-07, see [architecture](../architecture.md#secrets)), and those vaults contain infrastructure SSH keys and tokens; homebase had a similar exposure before.
 
 ## Decision
 
@@ -14,4 +14,3 @@ Coding agents run on the devbox as the admin user `hrudek`. With passwordless su
 
 - Agents need a human for anything that needs root.
 - Later Ansible runs need `--become-password-file`.
-- Follow-up: make dotctl's vault configurable and give the devbox its own "devbox" vault.
