@@ -13,7 +13,7 @@ Start with [docs/architecture.md](docs/architecture.md), [docs/conventions.md](d
 | `inventory/` | hosts, network (VLANs, IPs, reservations), services; JSON Schemas in `inventory/schema/` |
 | `docs/architecture.md`, `docs/conventions.md` | how it fits together; names, IP plan, secrets, code rules |
 | `docs/decisions/` | ADRs |
-| `docs/runbooks/` | procedures: `k3s-prod.md` (build/restore prod), `new-app.md`, `rebuild-2026-12.md` |
+| `docs/runbooks/` | procedures: `k3s-prod.md` (build/restore prod), `new-app.md`, `aws.md` (AWS access), `rebuild-2026-12.md` |
 | `terraform/stacks/<stack>/` | one directory = one state: `aws-bootstrap`, `cloudflare-rudek-dev`, `proxmox-vms` |
 | `terraform/modules/` | shared modules (OCI) |
 | `ansible/` | `playbooks/k3s.yml` (homebase), `playbooks/devbox.yml`; inventories in `ansible/inventory/` |
@@ -46,6 +46,8 @@ mise run tf:plan <stack>   # terraform init + plan in terraform/stacks/<stack>
 ```
 
 Terraform state: S3 `bearylabs-platform-tfstate-euc1`, AWS profile `terraform-state` (only S3 rights; `aws-bootstrap` needs an admin profile). Kubernetes: `KUBECONFIG=~/.kube/config-prod`.
+
+AWS (account `872096535821`, [ADR 0012](docs/decisions/0012-aws-agent-admin-role.md), [runbook](docs/runbooks/aws.md)): build only through Terraform stacks under `terraform/stacks/`, run as `AWS_PROFILE=agent-admin` (admin role, 1 h sessions, logged in CloudTrail). The backend in `versions.tf` keeps `profile = "terraform-state"`. Do not touch `aws-bootstrap`, the CloudTrail trail or the IAM users `agent`/`terraform-state`; those are owner-only and denied to `agent-admin`. Every IAM role or user you create **must** set `path = "/agent/"` and `permissions_boundary = "arn:aws:iam::872096535821:policy/agent-boundary"` (creation fails otherwise; example in the runbook); roles and users outside `/agent/` without the boundary are off limits; IAM groups are not available.
 
 ## Rules
 
