@@ -52,7 +52,7 @@ hosts:
 
   hp-prodesk-600:
     kind: hardware
-    model: HP ProDesk 600 G3 DM, Pentium G4400, 8 GB, internal SSD + USB HDD
+    model: HP ProDesk 600 G3 DM, Pentium G4400, 8 GB, 256 GB NVMe boot SSD (WD SN530) + 1 TB USB HDD (pool `tank`)
     os: TrueNAS SCALE 25.10
     ip: 10.8.10.40
     network: vlan1-infra
