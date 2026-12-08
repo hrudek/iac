@@ -1,6 +1,6 @@
 # 0011. Rakazo deployment stays in hrudek/rakazo-ops
 
-Status: accepted, 2026-12-06 (infrastructure rebuild, `docs/runbooks/rebuild-2026-12.md`)
+Status: accepted, 2026-12-06 (infrastructure rebuild 2026-12)
 
 ## Context
 

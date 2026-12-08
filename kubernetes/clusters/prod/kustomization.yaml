@@ -1,6 +1,5 @@
 ---
-# App-of-apps for the prod cluster (homebase), synced by the root Application
-# (kubernetes/bootstrap/root.yaml). Order comes from the sync-wave annotations.
+# Order comes from the sync-wave annotations.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:

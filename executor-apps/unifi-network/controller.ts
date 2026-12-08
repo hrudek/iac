@@ -68,8 +68,6 @@ function clientFor(ctx: Ctx): ClassicClient {
   });
 }
 
-// ---- inputs ---------------------------------------------------------------------------------
-
 const site = string({
   description:
     `Site: internalReference ("${HOME.internalReference}"), Integration API id or name. ` +
@@ -158,8 +156,6 @@ async function restDelete(client: ClassicClient, input: { site: string; collecti
 async function restList(client: ClassicClient, siteInput: string, collection: string) {
   return client.list(restPath(resolveSite(siteInput), collection));
 }
-
-// ---- clients and reservations -----------------------------------------------------------------
 
 const CLIENT_SUMMARY = [
   "_id", "mac", "name", "hostname", "note", "ip", "fixed_ip", "use_fixedip", "network", "network_id",
@@ -352,8 +348,6 @@ const clients = router(
   { title: "Clients", description: "Known clients, fixed IPs and DHCP reservations (classic API)." },
 );
 
-// ---- networks ---------------------------------------------------------------------------------
-
 const NETWORK_SUMMARY = [
   "_id", "name", "purpose", "vlan", "vlan_enabled", "ip_subnet", "networkgroup", "enabled",
   "dhcpd_enabled", "dhcpd_start", "dhcpd_stop", "dhcpd_leasetime", "dhcpd_dns_enabled",
@@ -442,8 +436,6 @@ const networksRouter = router(
   },
   { title: "Networks", description: "Networks / VLANs and their DHCP settings (classic API)." },
 );
-
-// ---- devices ----------------------------------------------------------------------------------
 
 const DEVICE_SUMMARY = [
   "_id", "mac", "name", "model", "type", "ip", "state", "adopted", "version", "config_network", "uplink", "last_seen",
@@ -537,8 +529,6 @@ const devices = router(
   { title: "Devices", description: "UniFi devices and their management IP (classic API)." },
 );
 
-// ---- firewall and port forwards ---------------------------------------------------------------
-
 function v2Path(ref: string, rest: string) {
   return `/v2/api/site/${encodeURIComponent(ref)}/${rest}`;
 }
@@ -628,8 +618,6 @@ const portForwards = router(
   },
   { title: "Port forwards", description: "Port forwarding on the gateway (classic API)." },
 );
-
-// ---- generic ----------------------------------------------------------------------------------
 
 const collection = string({ description: "rest collection, such as user, networkconf, portforward, wlanconf, routing, dynamicdns." });
 

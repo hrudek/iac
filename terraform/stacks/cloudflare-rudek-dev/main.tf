@@ -1,6 +1,3 @@
-# Zone-level resources for rudek.dev, the primary domain for new names.
-# beary.cloud records stay where they are (legacy, see docs/conventions.md "Domains").
-
 data "cloudflare_zone" "this" {
   filter = {
     name = var.zone_name
@@ -17,7 +14,6 @@ data "terraform_remote_state" "unifi" {
   }
 }
 
-# --- UniFi API ---------------------------------------------------------------
 # UniFi OS Server only has a self-signed cert (CN=unifi.local), which API
 # clients such as Executor Cloud reject. This hostname is proxied through
 # Cloudflare: clients see Cloudflare's valid edge certificate, and the config
@@ -35,7 +31,6 @@ resource "cloudflare_dns_record" "unifi_api" {
   comment = "terraform managed (global/rudek-dev-zone); UniFi API via Cloudflare edge TLS"
 }
 
-# --- Zone configuration rules ------------------------------------------------
 # Owns the zone's http_config_settings phase entrypoint (one per zone).
 # Add every further rudek.dev config rule here.
 

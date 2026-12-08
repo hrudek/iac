@@ -47,18 +47,12 @@ Kept on purpose; renaming is not worth the effort:
 
 ### Migration map
 
-Legacy names stay until the corresponding system is rebuilt as part of the infrastructure rework. Do not rename running systems in place.
+Legacy names stay until the system is rebuilt; do not rename running systems in place. Still open:
 
 | Old | New | Kind | Status |
 |---------|---------|------|-------|
-| `dus-prod` (3 VMs on `pve`) | `prod` | cluster | done 2026-12-07: single-node k3s on `homebase`; old VMs destroyed |
 | — | `lab` | cluster | not built; single-node k3s on the `lab` VM |
-| `fra-prod` | — | cluster | dropped; its `oci-k3s` code removed 2026-12-07; its UniFi stacks replaced by `terraform/stacks/oci-*` and destroyed 2026-12-07 |
-| `dus-cp-01`, `dus-worker-01/02` | — | VMs | destroyed 2026-12-07 |
-| — | `devbox` | VM on `pve` | done 2026-12-06 (VM 210, `10.8.10.20`) |
 | — | `lab` | VM on `pve` | not built; hosts the `lab` cluster |
-| `fra-prod-unifi-2` | `unifi` | OCI instance | done 2026-12-07: new instance restored from the old one ([runbook](runbooks/unifi.md)); old instance destroyed |
-| `dc1-nas-01` | `hp-prodesk-600` | TrueNAS (bare metal, HP ProDesk 600 G3 DM) | done 2026-12-07 (hardware rule); service name stays `nas.beary.cloud` |
 | USW Lite 16 PoE (`10.8.10.2`) | `sw-<place>` | switch | open; name after its location |
 | USW Flex (`10.8.10.3`) | `sw-<place>` | switch | open |
 | AC LR (`10.8.10.4`) | `ap-<place>` | access point | open |
@@ -68,7 +62,7 @@ Legacy names stay until the corresponding system is rebuilt as part of the infra
 
 ## IP plan
 
-Same layout in every VLAN ([ADR 0007](decisions/0007-ip-plan.md)). Current VLANs, pools and reservations: [`inventory/network.yaml`](../inventory/network.yaml).
+Target layout per VLAN ([ADR 0007](decisions/0007-ip-plan.md)); older DHCP pools in vlan2 and vlan3 differ. Current VLANs, pools and reservations: [`inventory/network.yaml`](../inventory/network.yaml).
 
 | Range | Use |
 |---|---|
@@ -84,19 +78,18 @@ Same layout in every VLAN ([ADR 0007](decisions/0007-ip-plan.md)). Current VLANs
 
 - Every fixed address gets a UniFi reservation, even when the host is configured statically.
 - Existing reservations outside the plan stay (IoT devices `10.8.30.6–.35`, Zigbee dongle `10.8.10.230`). Do not renumber devices that Home Assistant references by IP.
-- Only the UniFi site **Drosselstr. 17a** is this network; see [AGENTS.md](../AGENTS.md).
+- Only the UniFi site **Drosselstr. 17a** is this network; see [AGENTS.md](../AGENTS.md#unifi-sites).
 
 ## Secrets
 
 - 1Password is the only secret store ([ADR 0005](decisions/0005-secrets-in-1password-eso.md)). Nothing secret goes into Git, not even encrypted. The repo is public.
 - Kubernetes: an `ExternalSecret` against `ClusterSecretStore/onepassword` (vault "Infra"), `refreshInterval: 1h`. Example: `kubernetes/apps/cloudflared/manifests/externalsecret.yaml`.
 - Terraform and Ansible: environment variables filled by `op run` or `op inject`.
-- Never copy plaintext secrets to the NAS. `mise run check` runs gitleaks over the whole history.
+- No plaintext secrets on the NAS, except the root-only (`0600`) app backup archives. `mise run check` runs gitleaks over the whole history.
 
 ## Code
 
-- One Terraform directory under `terraform/stacks/` is one state. The S3 backend is written into `versions.tf` (bucket `bearylabs-platform-tfstate-euc1`, key `<stack>/terraform.tfstate`, profile `terraform-state`). Resources created outside Terraform are adopted with `import` blocks. Always `plan` before `apply`; never `destroy` stateful stacks.
+- One Terraform directory under `terraform/stacks/` is one state. The S3 backend is written into `versions.tf` (bucket `bearylabs-platform-tfstate-euc1`, key `<stack>/terraform.tfstate`, profile `terraform-state`).
 - Kubernetes: one directory per app under `kubernetes/apps/<app>/` with `application.yaml`, `values.yaml` and a `kustomization.yaml`; platform components under `kubernetes/platform/`. The cluster entry point is `kubernetes/clusters/prod/kustomization.yaml`. Images must be multi-arch (homebase is arm64).
-- Inventory data (`inventory/`) is the single source of truth for hosts, addresses and services. Change it in the same PR as the code it describes.
+- Inventory data (`inventory/`) is the single source of truth for hosts, addresses and services.
 - Commits: Conventional Commits (`feat(prod): ...`, `fix(ansible): ...`).
-- `mise run check` must pass before merge; CI runs the same task.

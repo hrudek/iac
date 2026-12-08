@@ -1,11 +1,6 @@
-# Admin access for coding agents (ADR 0012). The IAM user `agent` can do
-# nothing but assume the role `agent-admin`; the role has AdministratorAccess
-# for one hour. Every agent session shows up in CloudTrail as
-# assumed-role/agent-admin/<role_session_name>.
-#
-# The access key of `agent` is created with the AWS CLI, not with
-# aws_iam_access_key, so the secret never lands in the Terraform state (see
-# docs/runbooks/aws.md).
+# Admin access for coding agents: docs/decisions/0012-aws-agent-admin-role.md.
+# The `agent` access key is created with the AWS CLI, not aws_iam_access_key,
+# so the secret never lands in the Terraform state.
 
 locals {
   agent_admin_role_arn = "arn:aws:iam::${local.account_id}:role/agent-admin"
@@ -73,28 +68,11 @@ resource "aws_iam_role_policy_attachment" "agent_admin" {
   policy_arn = "arn:aws:iam::aws:policy/AdministratorAccess"
 }
 
-# Guardrails (ADR 0012). The same deny statements sit in two places:
-#
-# - inline policy `guardrails` on agent-admin, and
-# - managed policy `agent-boundary`, the permissions boundary every IAM role
-#   or user created by an agent must carry (enforced by RequireBoundary).
-#
-# So an agent cannot escape the guardrails by creating a new admin role or
-# user: that identity is capped by the boundary, which contains the same
-# denies, including RequireBoundary itself. Roles that trust an OIDC or SAML
-# provider an agent creates (iam:CreateOpenIDConnectProvider/CreateSAMLProvider)
-# are still created with iam:CreateRole, so they carry the boundary as well.
-# Service-linked roles (iam:CreateServiceLinkedRole) cannot have a boundary;
-# their permissions are fixed by AWS and cannot be changed.
-#
-# Identities that agents did not create (no boundary, path other than /agent/)
-# cannot be taken over: their policies cannot be changed (OnlyBoundedPolicies),
-# and they get no new credentials, trust policy, path or PassRole (AgentPaths).
-# Roles and users agents create live under path /agent/.
-#
-# Changes here need the owner's bootstrap admin session (docs/runbooks/aws.md).
-# Size limits: inline role policies 10,240 chars, managed policies 6,144
-# chars (whitespace not counted); see docs/decisions/0012 for current sizes.
+# Guardrails (ADR 0012): the same deny statements are the inline policy
+# `guardrails` on agent-admin and the boundary `agent-boundary` every role or
+# user an agent creates must carry (RequireBoundary), so a new identity cannot
+# escape them. Size limits: inline role policies 10,240 chars, managed
+# policies 6,144 chars (whitespace not counted); current sizes in ADR 0012.
 locals {
   # Pre-existing roles, users and their customer-managed policies that stay
   # without the boundary and must not be changed by agents (runbook step 1).

@@ -30,8 +30,6 @@ spec:
       - CreateNamespace=true
       - ServerSideApply=true
 ---
-# ClusterSecretStore "onepassword". Needs the bootstrap Secret
-# external-secrets/onepassword-sa-token (key "token"), created by hand.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

@@ -16,5 +16,4 @@ k3s_upstream_nameservers:
   - 9.9.9.9
 # Raspberry Pi OS / Debian on the Pi 5 keeps the kernel command line here.
 k3s_cmdline_file: /boot/firmware/cmdline.txt
-# Where the kubeconfig lands on the control host (--tags kubeconfig).
 k3s_kubeconfig_local_path: "{{ lookup('ansible.builtin.env', 'HOME') }}/.kube/config-prod"

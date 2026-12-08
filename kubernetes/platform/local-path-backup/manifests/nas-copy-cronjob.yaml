@@ -9,7 +9,7 @@
 # 2. Home Assistant's own backups (/config/backups, HA "local" agent, automatic
 #    backup ~05:35) -> tank/backup/home-assistant, mirrored (deleted on the NAS
 #    when HA's retention deletes them locally; tank snapshots keep 14 days).
-# Files are root:hrudek 0640 (the NAS directories are setgid root:hrudek 2750).
+# The NAS directories are setgid root:hrudek 2750; HA backups are written 0640.
 apiVersion: batch/v1
 kind: CronJob
 metadata:

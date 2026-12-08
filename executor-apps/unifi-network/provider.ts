@@ -5,7 +5,7 @@ import { HOST, LOGIN_URL, LOGOUT_URL, NETWORK, UnifiApiError, login } from "./cl
 
 export const INTEGRATION_BASE = `https://${HOST}/proxy/network/integration`;
 
-/** Integration API key (official, limited API). Unchanged since the first version. */
+/** Integration API key (official, limited API). */
 export const unifi = defineProvider({
   name: "UniFi Network (self-hosted)",
   hosts: [HOST],

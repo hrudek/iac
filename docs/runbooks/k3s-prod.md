@@ -183,9 +183,3 @@ kubectl -n local-path-backup delete job nas-copy-test
 
 See [new-app.md](new-app.md#remove-an-app): removing the line alone leaves the
 workload running.
-
-## Images
-
-All images are multi-arch with `linux/arm64`: Argo CD, MetalLB, ESO,
-cert-manager, Traefik, CoreDNS, Home Assistant, Mosquitto, Zigbee2MQTT,
-cloudflared, busybox, alpine.
