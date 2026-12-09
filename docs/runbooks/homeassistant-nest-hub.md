@@ -1,6 +1,6 @@
 # Nest Hub dashboard
 
-The Google Nest Hub "Wohnzimmer" (`10.8.20.94`, vlan2-trusted, entity `media_player.wohnzimmer`) shows the Home Assistant dashboard "Home Control" (`modern-home`, view `home`) through the Cast integration. The automation [`nest-hub-dashboard.yaml`](../../kubernetes/apps/homeassistant/config/automations/nest-hub-dashboard.yaml) casts it again after an HA start, after a hub reboot and after the cast session ends (Nest Hubs drop it after about 10 minutes).
+The Google Nest Hub "Wohnzimmer" (`10.8.20.94`, UniFi reservation on vlan2-trusted, entity `media_player.wohnzimmer`) shows the Home Assistant dashboard "Home Control" (`modern-home`, view `home`) through the Cast integration. The automation [`nest-hub-dashboard.yaml`](../../kubernetes/apps/homeassistant/config/automations/nest-hub-dashboard.yaml) casts it again after an HA start, after a hub reboot and after the cast session ends (Nest Hubs drop it after about 10 minutes).
 
 ## Setup in Home Assistant
 
@@ -43,7 +43,7 @@ Expected: `A078F6B0` and the HA app name, or `E8C28D3C` (home screen) within 10 
 
 ## Hub not reachable on 8009
 
-On 2026-12-09 the hub answered on 8008, 8443 and mDNS but not on Cast port 8009, from vlan1 and from vlan2 alike, so `media_player.wohnzimmer` stayed `unavailable`. That is the hub, not the firewall. The local reboot endpoint needs a Google cloud token; restart the hub from the Google Home app or by unplugging it. Once it accepts 8009, the entity turns `off` and the automation casts within a minute.
+On 2026-12-09 the hub answered on 8008, 8443 and mDNS but not on Cast port 8009, from vlan1 and from vlan2 alike, so `media_player.wohnzimmer` stayed `unavailable`. That is the hub, not the firewall. The local reboot endpoint needs a Google cloud token; restart the hub from the Google Home app or by unplugging it. Once it accepts 8009, the entity turns `off` and the automation casts within a minute; after the restart that day the hub showed `A078F6B0` without further action.
 
 ## API access used for the setup
 
