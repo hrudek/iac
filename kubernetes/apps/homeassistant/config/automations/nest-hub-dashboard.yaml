@@ -4,7 +4,7 @@
 - id: nest_hub_wohnzimmer_dashboard
   alias: 'Nest Hub Wohnzimmer: show dashboard'
   description: >-
-    Casts the Nest Hub dashboard to the Nest Hub after an HA start, after
+    Casts the Nest Hub V2 dashboard to the Nest Hub after an HA start, after
     the hub has been on its home screen for a minute (reboot, idle, dropped
     cast session) and every 10 minutes as a fallback. If the HA cast app
     runs without a view for 30 seconds, it quits the app so the next run
@@ -57,5 +57,5 @@
             - action: cast.show_lovelace_view
               data:
                 entity_id: media_player.wohnzimmer
-                dashboard_path: nest-hub
+                dashboard_path: nest-hub-v2
                 view_path: home
