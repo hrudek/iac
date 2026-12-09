@@ -17,6 +17,7 @@ Source of custom [Executor](https://executor.sh) apps (organization `hrudek`).
 | `provider.ts` | accounts: `unifi` (Integration API key), `controller` (local UniFi admin) |
 | `writes.ts` | write bodies: `sanitize`, `withIdentity`, gateway check for `devices.setIpConfig` |
 | `net.ts` | IPv4/MAC validation |
+| `icon.ts` | dashboard icon (`icons` in `defineApp`): Ubiquiti "U" in white on a UniFi-blue rounded square; SVG source, base64 data URI built with `btoa` |
 
 **Site guard.** `guardRequest` (sites.ts) is the single choke point for every request to the controller:
 `ClassicClient.request` calls it on the final URL on every attempt (also the retry after signing in again), and

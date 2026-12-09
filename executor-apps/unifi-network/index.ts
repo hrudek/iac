@@ -5,6 +5,7 @@ import { always } from "apps/operations/approval";
 import { liveOpenapiRouter } from "apps/openapi";
 import { ORIGIN } from "./classic.js";
 import { controllerTools } from "./controller.js";
+import { icons } from "./icon.js";
 import { INTEGRATION_BASE, requirements } from "./provider.js";
 import { KNOWN_SITES, WRITABLE_SITES, constrainIdPathParameters, guardedFetch } from "./sites.js";
 
@@ -28,7 +29,7 @@ IPs / DHCP reservations, DHCP settings, device IP config, firewall and port forw
 `;
 
 // The Integration API account is app-scoped: tools take the API's own input, no accountId.
-export default defineApp(requirements, async ({ app, cache, fetch, signal }) => {
+export default defineApp({ ...requirements, icons }, async ({ app, cache, fetch, signal }) => {
   const account = app.accounts.unifi;
   const document = await cache.forAccount(account).get({
     key: ["openapi-definition", SPEC_URL],
