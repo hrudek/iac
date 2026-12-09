@@ -76,7 +76,7 @@ Do not reload the Google Cast config entry. The integration cannot be unloaded; 
 ## Restarts on 2026-12-09
 
 - 20:49 UTC, planned: after the failed Cast reload above.
-- 21:01:24 UTC, unplanned: the pod was OOM-killed (2 GiB limit) by another agent's `grep` over `/config` inside the pod. On start, Versatile Thermostat restored `climate.living_area_heating`, `sleeping_area_heating`, `office_heating` and `bathroom_heating` as `off` and switched the room thermostats and tado radiators off at 21:02:00 and 21:02:35 UTC. Restored over the API at 21:08:14 UTC to the state of 21:00:45 UTC (living area heat, target 23.0; sleeping area comfort 20.0; office eco 19.0; bathroom comfort 22.0) and read back at 21:08:36 UTC.
+- 21:01:24 UTC, unplanned: the pod was OOM-killed (2 GiB limit) by another agent's `grep` over `/config` inside the pod. On start, Versatile Thermostat restored `climate.living_area_heating`, `sleeping_area_heating`, `office_heating` and `bathroom_heating` as `off` and switched the room thermostats and tado radiators off at 21:02:00 and 21:02:35 UTC. Restored over the API at 21:08:34 UTC to the state of 21:00:45 UTC (living area heat, target 23.0; sleeping area comfort 20.0; office eco 19.0; bathroom comfort 22.0) and read back at 21:08:36 UTC.
 
 After any HA restart, check that these four climate entities are `heat` with their usual preset.
 
