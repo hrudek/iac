@@ -31,5 +31,5 @@ mise run tf:plan proxmox-vms    # needs AWS profile terraform-state and PROXMOX_
 ## Docs
 
 - [Architecture](docs/architecture.md), [Conventions](docs/conventions.md), [Decisions](docs/decisions/README.md)
-- Runbooks: [prod cluster](docs/runbooks/k3s-prod.md), [add an app](docs/runbooks/new-app.md), [UniFi controller](docs/runbooks/unifi.md), [AWS](docs/runbooks/aws.md), [Nest Hub dashboard](docs/runbooks/homeassistant-nest-hub.md)
+- Runbooks: [prod cluster](docs/runbooks/k3s-prod.md), [add an app](docs/runbooks/new-app.md), [UniFi controller](docs/runbooks/unifi.md), [AWS](docs/runbooks/aws.md), [Nest Hub dashboard](docs/runbooks/homeassistant-nest-hub.md), [Google Calendar in HA](docs/runbooks/homeassistant-google-calendar.md)
 - [DNS](docs/dns.md)
