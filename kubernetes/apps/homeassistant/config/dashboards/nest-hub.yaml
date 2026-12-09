@@ -1,0 +1,128 @@
+---
+# Home Assistant storage dashboard "Nest Hub" (url_path nest-hub), not a
+# Kubernetes manifest. One screen for the Nest Hub Wohnzimmer (1024x600, touch):
+# core cards only; nothing opens a dialog or navigates.
+# Install and verify: docs/runbooks/homeassistant-nest-hub.md
+kiosk_mode:
+  hide_header: true
+  hide_sidebar: true
+views:
+  - title: Nest Hub
+    path: home
+    type: sections
+    max_columns: 2
+    theme: Catppuccin Latte
+    sections:
+      - type: grid
+        cards:
+          - type: clock
+            clock_style: digital
+            clock_size: large
+            show_seconds: false
+            time_format: '24'
+            date_format: [weekday-long, day-numeric, month-long]
+            grid_options: {columns: 12, rows: 2}
+          # A tile without an explicit action opens the more-info dialog.
+          - type: tile
+            entity: weather.forecast_home
+            name: Wetter
+            state_content: [state, temperature]
+            <<: &static
+              tap_action: {action: none}
+              hold_action: {action: none}
+              double_tap_action: {action: none}
+              icon_tap_action: {action: none}
+              grid_options: {columns: 6, rows: 1}
+          - {type: tile, entity: sensor.living_area_temperature, name: Innen, icon: mdi:home-thermometer-outline, <<: *static}
+          - {type: tile, entity: sensor.home_outdoor_temperature, name: Außen, icon: mdi:thermometer, <<: *static}
+          - {type: tile, entity: sensor.grid_power, name: Netz, icon: mdi:transmission-tower, <<: *static}
+          - {type: tile, entity: sensor.shelly_solar_switch_0_power, name: Solar, icon: mdi:solar-power-variant, <<: *static}
+          - {type: tile, entity: person.henry, name: Henry, <<: *static}
+          - {type: tile, entity: person.angelina, name: Angelina, <<: *static}
+          - {type: tile, entity: sensor.waschraum_waschmaschine_maschinenzustand, name: Waschmaschine, icon: mdi:washing-machine, <<: *static}
+          - type: tile
+            entity: sensor.waschraum_waschmaschine_fortschritt
+            name: Fortschritt
+            icon: mdi:progress-clock
+            visibility: [{condition: state, entity: sensor.waschraum_waschmaschine_maschinenzustand, state: run}]
+            <<: *static
+          - type: tile
+            entity: binary_sensor.living_area_openings
+            name: Wohnbereich offen
+            icon: mdi:window-open-variant
+            color: orange
+            visibility: [{condition: state, entity: binary_sensor.living_area_openings, state: 'on'}]
+            <<: *static
+          - type: tile
+            entity: binary_sensor.sleeping_area_openings
+            name: Schlafbereich offen
+            icon: mdi:window-open-variant
+            color: orange
+            visibility: [{condition: state, entity: binary_sensor.sleeping_area_openings, state: 'on'}]
+            <<: *static
+      - type: grid
+        cards:
+          - type: tile
+            entity: climate.living_area_heating
+            name: Heizung
+            features: [{type: target-temperature}]
+            features_position: bottom
+            <<: &inline
+              tap_action: {action: none}
+              hold_action: {action: none}
+              double_tap_action: {action: none}
+              icon_tap_action: {action: none}
+            grid_options: {columns: 6, rows: 2}
+          - type: tile
+            entity: cover.living_room
+            name: Rollladen
+            features: [{type: cover-position}]
+            features_position: bottom
+            <<: *inline
+            grid_options: {columns: 6, rows: 2}
+          - type: tile
+            entity: cover.garden_door
+            name: Gartentür
+            features: [{type: cover-position}]
+            features_position: bottom
+            <<: *inline
+            grid_options: {columns: 6, rows: 2}
+          - type: tile
+            entity: light.all_lights
+            name: Alles aus
+            icon: mdi:lightbulb-group-off-outline
+            hide_state: true
+            tap_action: &all_off {action: perform-action, perform_action: light.turn_off, target: {entity_id: light.all_lights}}
+            icon_tap_action: *all_off
+            hold_action: {action: none}
+            double_tap_action: {action: none}
+            grid_options: {columns: 6, rows: 1}
+          - type: tile
+            entity: light.living_room_ceiling
+            name: Wohnzimmer
+            <<: &light
+              tap_action: {action: toggle}
+              icon_tap_action: {action: toggle}
+              hold_action: {action: none}
+              double_tap_action: {action: none}
+              grid_options: {columns: 6, rows: 1}
+          - {type: tile, entity: light.string_lights, name: Lichterkette, <<: *light}
+          - {type: tile, entity: light.dining_room_ceiling, name: Esszimmer, <<: *light}
+          - {type: tile, entity: light.dining_room_table, name: Esstisch, <<: *light}
+          - {type: tile, entity: light.dining_room_wall, name: Wandleuchte, <<: *light}
+          - {type: tile, entity: light.kitchen_ceiling, name: Küche, <<: *light}
+          - {type: tile, entity: light.gallery_ceiling, name: Galerie, <<: *light}
+          - type: tile
+            entity: binary_sensor.bathroom_openings
+            name: Bad offen
+            icon: mdi:window-open-variant
+            color: orange
+            visibility: [{condition: state, entity: binary_sensor.bathroom_openings, state: 'on'}]
+            <<: *static
+          - type: tile
+            entity: cover.garagentor
+            name: Garage
+            icon: mdi:garage-open-variant
+            color: orange
+            visibility: [{condition: state, entity: cover.garagentor, state_not: closed}]
+            <<: *static
