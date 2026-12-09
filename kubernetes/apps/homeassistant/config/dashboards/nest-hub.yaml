@@ -12,6 +12,12 @@ views:
     type: sections
     max_columns: 2
     theme: Catppuccin Latte
+    footer:
+      max_width: 960
+      card:
+        type: markdown
+        text_only: true
+        content: "<center>{{ states('sensor.love_note') }}</center>"
     sections:
       - type: grid
         cards:

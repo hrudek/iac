@@ -44,6 +44,22 @@ Rollladen and Gartentür have open, stop and close buttons, no position slider (
 
 Backup before the layout change: `/config/.storage/lovelace.nest_hub.bak-20261209-u3-agent`; to go back, paste the older `nest-hub.yaml` from Git into the raw configuration editor as above (or save it with `lovelace/config/save`); no restart.
 
+## Love note
+
+The line under both columns is the view `footer` of `nest-hub.yaml`: a borderless markdown card showing `sensor.love_note`. That sensor is the UI template helper "Love note" (Settings → Devices & services → Helpers), stored in `.storage/core.config_entries`. Its template holds the lines and picks one per day; the lines are personal and are kept out of this public repo, so the helper itself is the only copy (HA backups include it). The sensor changes at midnight; HA renders it, the hub only receives the text.
+
+To recreate it: Helpers → Create helper → Template → Template a sensor, name `Love note` (entity `sensor.love_note`), no unit or class, state template:
+
+```jinja
+{%- set lines = [
+"<line 1>",
+"<line 2>",
+] -%}
+{{ lines[now().date().toordinal() % (lines | count)] }}
+```
+
+Each line must fit on one line of the footer at 1024x600; the longest line in use (81 characters) takes about half the width. To change the lines, edit the helper's template. To remove the note, delete the `footer` block from `nest-hub.yaml`, paste it as above and delete the helper. Backups before adding the helper: `/config/.storage/core.config_entries.bak-20261209-u3-agent`, `/config/.storage/core.entity_registry.bak-20261209-u3-agent`.
+
 ## Update the pop-up swipe-close module
 
 The module closes Bubble Card pop-ups with a swipe on phones. Settings → Dashboards → ⋮ → Resources → the `data:text/javascript;base64,…` entry, replace the URL with the output of:
