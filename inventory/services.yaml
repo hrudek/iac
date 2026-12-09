@@ -16,7 +16,8 @@ services:
       answer .90, no public record); its certificate needs the cert-manager
       token to cover rudek.dev. Cast integration with known host 10.8.20.94
       (Nest Hub Wohnzimmer, shows dashboard nest-hub; docs/runbooks/homeassistant-nest-hub.md);
-      internal and external URL https://home.beary.cloud.
+      internal and external URL https://home.beary.cloud. Google Calendar
+      integration, read/write (docs/runbooks/homeassistant-google-calendar.md).
 
   mosquitto:
     description: MQTT broker
