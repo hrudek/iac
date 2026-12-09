@@ -40,6 +40,10 @@ Then Developer tools → YAML → Automations (reload). Editing the automation i
 
 Settings → Dashboards → Nest Hub → ✏️ → ⋮ → Raw configuration editor, paste `nest-hub.yaml`, save. HA stores it expanded (YAML anchors resolved); copy UI edits back to Git. Keep it to one screen at 1024x600 and give every tile `tap_action`, `hold_action`, `double_tap_action` and `icon_tap_action` `none` (or `toggle`, or an explicit action), otherwise a tap opens a more-info dialog. The worst case is every alert tile visible (washer running, living and sleeping area, bathroom, garage open); it must still fit without scrolling.
 
+Rollladen and Gartentür have open, stop and close buttons, no position slider (the slider lagged on the hub). The garage tile only appears while `cover.garagentor` is `open`, `opening` or `closing` (not when `unavailable` or `unknown`); it has no control.
+
+Backup before the layout change: `/config/.storage/lovelace.nest_hub.bak-20261209-u3-agent`; to go back, paste the older `nest-hub.yaml` from Git into the raw configuration editor as above (or save it with `lovelace/config/save`); no restart.
+
 ## Update the pop-up swipe-close module
 
 The module closes Bubble Card pop-ups with a swipe on phones. Settings → Dashboards → ⋮ → Resources → the `data:text/javascript;base64,…` entry, replace the URL with the output of:
