@@ -29,7 +29,7 @@ views:
             hold_action: {action: none}
             double_tap_action: {action: none}
             grid_options: {columns: 12, rows: 2}
-          # Display-only tiles: no action, so no more-info dialog.
+          # A tile without an explicit action opens the more-info dialog.
           - type: tile
             entity: sensor.living_area_temperature
             name: Inside
@@ -46,7 +46,6 @@ views:
           - {type: tile, entity: person.henry, name: Henry, <<: *static}
           - {type: tile, entity: person.angelina, name: Angelina, <<: *static}
           - {type: tile, entity: sensor.waschraum_waschmaschine_maschinenzustand, name: Washer, icon: mdi:washing-machine, <<: *static}
-          # Shown only while running or open.
           - type: tile
             entity: sensor.waschraum_waschmaschine_fortschritt
             name: Washer progress
@@ -69,7 +68,6 @@ views:
             <<: *static
       - type: grid
         cards:
-          # Controls act inline: buttons, sliders and toggles, no dialogs.
           - type: tile
             entity: climate.living_area_heating
             name: Heating
@@ -119,7 +117,6 @@ views:
           - {type: tile, entity: light.dining_room_wall, name: Dining wall, <<: *light}
           - {type: tile, entity: light.kitchen_ceiling, name: Kitchen, <<: *light}
           - {type: tile, entity: light.gallery_ceiling, name: Gallery, <<: *light}
-          # Alerts, shown only while open.
           - type: tile
             entity: binary_sensor.bathroom_openings
             name: Bathroom open

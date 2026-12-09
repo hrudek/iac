@@ -1,6 +1,5 @@
-// Swipe down to close a Bubble Card pop-up on touch devices, and lock page
-// scrolling while one is open. Loaded as an inline data: resource; install:
-// docs/runbooks/homeassistant-nest-hub.md
+// Home Assistant inline data: resource, not served from /config/www.
+// Install: docs/runbooks/homeassistant-nest-hub.md
 (() => {
   if (window.__bubblePopupSwipeCloseV12) return;
   window.__bubblePopupSwipeCloseV12 = true;
@@ -31,6 +30,7 @@
 
   const isTouchDevice = () => window.matchMedia('(pointer: coarse)').matches;
   const hasPopupHash = () => window.location.hash.length > 1;
+  const lockMatchesHash = () => hasPopupHash() === state.locked;
 
   function allNodes(root = document) {
     const out = [];
@@ -219,10 +219,8 @@
   window.addEventListener('location-changed', scheduleSync);
   document.addEventListener('visibilitychange', scheduleSync);
 
-  // Catch a pop-up that renders late or a hash that vanished without an event.
-  // Nothing to do while the lock already matches the hash: no DOM walk when idle.
   setInterval(() => {
-    if (hasPopupHash() !== state.locked) syncUi();
+    if (!lockMatchesHash()) syncUi();
   }, 500);
   scheduleSync();
 })();
