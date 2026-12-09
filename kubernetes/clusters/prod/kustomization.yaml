@@ -15,4 +15,5 @@ resources:
   - ../../apps/homeassistant
   - ../../apps/cloudflared
   - ../../apps/zigbee2mqtt  # one client per dongle: never run a second Zigbee2MQTT
+  - ../../apps/nest-display
   - app-volumes.yaml

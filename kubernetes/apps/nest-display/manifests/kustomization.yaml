@@ -1,0 +1,16 @@
+---
+# The page is served straight from this ConfigMap; a change reaches the pod
+# without a restart (kubelet updates the volume within about a minute).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: nest-display
+resources:
+  - externalsecret.yaml
+configMapGenerator:
+  - name: nest-display-site
+    files:
+      - site/index.html
+      - site/app.css
+      - site/app.js
+generatorOptions:
+  disableNameSuffixHash: true

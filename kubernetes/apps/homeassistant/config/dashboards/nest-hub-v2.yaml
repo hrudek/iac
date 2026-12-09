@@ -1,0 +1,17 @@
+---
+# Home Assistant storage dashboard "Nest Hub V2" (url_path nest-hub-v2), not a
+# Kubernetes manifest. One full-screen webpage card with the page of the app
+# nest-display (kubernetes/apps/nest-display).
+# Install and verify: docs/runbooks/homeassistant-nest-hub.md ("Nest Hub V2")
+kiosk_mode:
+  hide_header: true
+  hide_sidebar: true
+views:
+  - title: Nest Hub V2
+    path: home
+    type: panel
+    theme: Catppuccin Latte
+    cards:
+      - type: iframe
+        url: https://nest.prod.beary.cloud/
+        hide_background: true

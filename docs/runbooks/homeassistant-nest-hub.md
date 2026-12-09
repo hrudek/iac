@@ -60,6 +60,18 @@ To recreate it: Helpers → Create helper → Template → Template a sensor, na
 
 Each line must fit on one line of the footer at 1024x600; the longest line in use (81 characters) takes about half the width. To change the lines, edit the helper's template. To remove the note, delete the `footer` block from `nest-hub.yaml`, paste it as above and delete the helper. Backups before adding the helper: `/config/.storage/core.config_entries.bak-20261209-u3-agent`, `/config/.storage/core.entity_registry.bak-20261209-u3-agent`.
 
+## Nest Hub V2
+
+A second dashboard, "Nest Hub V2" (`nest-hub-v2`, view `home`, not in the sidebar; source [`nest-hub-v2.yaml`](../../kubernetes/apps/homeassistant/config/dashboards/nest-hub-v2.yaml)), is one full-screen webpage card showing `https://nest.prod.beary.cloud/`: clock, weather, the next two appointments, Angelina's next shifts from `calendar.familie_partner`, alert pills (windows, garage, washer) and the love note. V1 stays as it is; the automation still casts V1.
+
+- **App** [`kubernetes/apps/nest-display`](../../kubernetes/apps/nest-display): unprivileged nginx serves the page (vanilla HTML/CSS/JS in `manifests/site/`, ConfigMap `nest-display-site`) and forwards only `GET /api/states/<entity>` for the entities the page shows and `GET /api/calendars/calendar.familie_partner` to Home Assistant in the cluster. Every other path returns 404, other methods 403. nginx adds the token itself; the browser never sees it.
+- **Why a proxy:** the HA cast receiver runs on `cast.home-assistant.io`, so the iframe is cross-origin and cannot use the HA session.
+- **Name:** `*.prod.beary.cloud` resolves to Traefik (`10.8.10.90`) in public DNS too, so it works when the hub ignores the LAN resolvers. No cloudflared route. The CSP `frame-ancestors` allows `cast.home-assistant.io` and the HA hosts.
+- **Token:** HA user "Nest Display" (group `system-read-only`, local only, no password login) with one long-lived access token "Nest Display", valid 10 years. It is in 1Password vault "Infra", item `nest-display-ha-token`, field `password`; the ExternalSecret `nest-display` maps it to `HA_TOKEN`. After a token change restart the pod (`kubectl -n nest-display rollout restart deploy/nest-display`): nginx reads it at start. To revoke, delete the user under Settings → People.
+- **Page changes:** edit `manifests/site/`; after the Argo CD sync the volume updates within about a minute, and the hub loads the new page on its next cast. Test locally with `?now=2026-12-11T15:10` to shift the clock. The calendar's own event times are wrong; the page takes the date from the event start and the times from the title (`Spät 13:00 - 20:30 Uhr`).
+
+Switch the hub to V2: in [`nest-hub-dashboard.yaml`](../../kubernetes/apps/homeassistant/config/automations/nest-hub-dashboard.yaml) set `dashboard_path: nest-hub-v2` in the `cast.show_lovelace_view` step and update the automation as in "Install or update the automation". Back to V1: set it to `nest-hub` again. Either way the next cast (within 10 minutes, or quit the app as in "Hub stuck on the HA splash") shows the other dashboard. Nothing else changes: both dashboards use view `home`, and the stuck-splash check only looks for an empty `media_title` (V2 shows `Nest Hub V2: Nest Hub V2`).
+
 ## Update the pop-up swipe-close module
 
 The module closes Bubble Card pop-ups with a swipe on phones. Settings → Dashboards → ⋮ → Resources → the `data:text/javascript;base64,…` entry, replace the URL with the output of:
