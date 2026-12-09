@@ -19,49 +19,43 @@ views:
             clock_style: digital
             clock_size: large
             show_seconds: false
+            time_format: '24'
             date_format: [weekday-long, day-numeric, month-long]
-            grid_options: {columns: 12, rows: 2}
-          - type: weather-forecast
-            entity: weather.forecast_home
-            show_current: true
-            show_forecast: false
-            tap_action: {action: none}
-            hold_action: {action: none}
-            double_tap_action: {action: none}
             grid_options: {columns: 12, rows: 2}
           # A tile without an explicit action opens the more-info dialog.
           - type: tile
-            entity: sensor.living_area_temperature
-            name: Inside
-            icon: mdi:home-thermometer-outline
+            entity: weather.forecast_home
+            name: Wetter
+            state_content: [state, temperature]
             <<: &static
               tap_action: {action: none}
               hold_action: {action: none}
               double_tap_action: {action: none}
               icon_tap_action: {action: none}
               grid_options: {columns: 6, rows: 1}
-          - {type: tile, entity: sensor.home_outdoor_temperature, name: Outside, icon: mdi:thermometer, <<: *static}
-          - {type: tile, entity: sensor.tasmota_sml_power_curr, name: Grid, icon: mdi:transmission-tower, <<: *static}
+          - {type: tile, entity: sensor.living_area_temperature, name: Innen, icon: mdi:home-thermometer-outline, <<: *static}
+          - {type: tile, entity: sensor.home_outdoor_temperature, name: Außen, icon: mdi:thermometer, <<: *static}
+          - {type: tile, entity: sensor.grid_power, name: Netz, icon: mdi:transmission-tower, <<: *static}
           - {type: tile, entity: sensor.shelly_solar_switch_0_power, name: Solar, icon: mdi:solar-power-variant, <<: *static}
           - {type: tile, entity: person.henry, name: Henry, <<: *static}
           - {type: tile, entity: person.angelina, name: Angelina, <<: *static}
-          - {type: tile, entity: sensor.waschraum_waschmaschine_maschinenzustand, name: Washer, icon: mdi:washing-machine, <<: *static}
+          - {type: tile, entity: sensor.waschraum_waschmaschine_maschinenzustand, name: Waschmaschine, icon: mdi:washing-machine, <<: *static}
           - type: tile
             entity: sensor.waschraum_waschmaschine_fortschritt
-            name: Washer progress
+            name: Fortschritt
             icon: mdi:progress-clock
             visibility: [{condition: state, entity: sensor.waschraum_waschmaschine_maschinenzustand, state: run}]
             <<: *static
           - type: tile
             entity: binary_sensor.living_area_openings
-            name: Living area open
+            name: Wohnbereich offen
             icon: mdi:window-open-variant
             color: orange
             visibility: [{condition: state, entity: binary_sensor.living_area_openings, state: 'on'}]
             <<: *static
           - type: tile
             entity: binary_sensor.sleeping_area_openings
-            name: Sleeping area open
+            name: Schlafbereich offen
             icon: mdi:window-open-variant
             color: orange
             visibility: [{condition: state, entity: binary_sensor.sleeping_area_openings, state: 'on'}]
@@ -70,7 +64,7 @@ views:
         cards:
           - type: tile
             entity: climate.living_area_heating
-            name: Heating
+            name: Heizung
             features: [{type: target-temperature}]
             features_position: bottom
             <<: &inline
@@ -78,25 +72,26 @@ views:
               hold_action: {action: none}
               double_tap_action: {action: none}
               icon_tap_action: {action: none}
-            grid_options: {columns: 12, rows: 2}
+            grid_options: {columns: 6, rows: 2}
           - type: tile
             entity: cover.living_room
-            name: Shutter
+            name: Rollladen
             features: [{type: cover-position}]
             features_position: bottom
             <<: *inline
             grid_options: {columns: 6, rows: 2}
           - type: tile
             entity: cover.garden_door
-            name: Garden door
+            name: Gartentür
             features: [{type: cover-position}]
             features_position: bottom
             <<: *inline
             grid_options: {columns: 6, rows: 2}
           - type: tile
             entity: light.all_lights
-            name: All off
+            name: Alles aus
             icon: mdi:lightbulb-group-off-outline
+            hide_state: true
             tap_action: &all_off {action: perform-action, perform_action: light.turn_off, target: {entity_id: light.all_lights}}
             icon_tap_action: *all_off
             hold_action: {action: none}
@@ -104,22 +99,22 @@ views:
             grid_options: {columns: 6, rows: 1}
           - type: tile
             entity: light.living_room_ceiling
-            name: Living room
+            name: Wohnzimmer
             <<: &light
               tap_action: {action: toggle}
               icon_tap_action: {action: toggle}
               hold_action: {action: none}
               double_tap_action: {action: none}
               grid_options: {columns: 6, rows: 1}
-          - {type: tile, entity: light.string_lights, name: String lights, <<: *light}
-          - {type: tile, entity: light.dining_room_ceiling, name: Dining room, <<: *light}
-          - {type: tile, entity: light.dining_room_table, name: Dining table, <<: *light}
-          - {type: tile, entity: light.dining_room_wall, name: Dining wall, <<: *light}
-          - {type: tile, entity: light.kitchen_ceiling, name: Kitchen, <<: *light}
-          - {type: tile, entity: light.gallery_ceiling, name: Gallery, <<: *light}
+          - {type: tile, entity: light.string_lights, name: Lichterkette, <<: *light}
+          - {type: tile, entity: light.dining_room_ceiling, name: Esszimmer, <<: *light}
+          - {type: tile, entity: light.dining_room_table, name: Esstisch, <<: *light}
+          - {type: tile, entity: light.dining_room_wall, name: Wandleuchte, <<: *light}
+          - {type: tile, entity: light.kitchen_ceiling, name: Küche, <<: *light}
+          - {type: tile, entity: light.gallery_ceiling, name: Galerie, <<: *light}
           - type: tile
             entity: binary_sensor.bathroom_openings
-            name: Bathroom open
+            name: Bad offen
             icon: mdi:window-open-variant
             color: orange
             visibility: [{condition: state, entity: binary_sensor.bathroom_openings, state: 'on'}]
