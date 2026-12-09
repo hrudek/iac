@@ -1,0 +1,135 @@
+---
+# bjw-s app-template 3.7.3 values. nginx serves the page (ConfigMap
+# nest-display-site from manifests/) and forwards an allowlist of read-only
+# Home Assistant API paths with the token of the HA user "Nest Display".
+# Runbook: docs/runbooks/homeassistant-nest-hub.md ("Nest Hub V2").
+controllers:
+  nest-display:
+    containers:
+      app:
+        image:
+          repository: nginxinc/nginx-unprivileged
+          tag: "1.31.7-alpine"
+        env:
+          HA_UPSTREAM: http://homeassistant.homeassistant.svc.cluster.local:8123
+          HA_TOKEN:
+            valueFrom:
+              secretKeyRef:
+                name: nest-display
+                key: HA_TOKEN
+        probes:
+          liveness: &probe
+            enabled: true
+            custom: true
+            spec:
+              httpGet: {path: /healthz, port: 8080}
+          readiness: *probe
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities: {drop: [ALL]}
+        resources:
+          requests:
+            cpu: 10m
+            memory: 16Mi
+          limits:
+            cpu: 200m
+            memory: 64Mi
+    pod:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile: {type: RuntimeDefault}
+
+# envsubst fills ${HA_UPSTREAM} and ${HA_TOKEN} at container start
+# (docker-entrypoint.d/20-envsubst-on-templates.sh); nginx's own $variables stay.
+# yamllint disable rule:line-length
+configMaps:
+  nginx:
+    data:
+      default.conf.template: |
+        server {
+          listen 8080;
+          server_tokens off;
+          root /usr/share/nginx/html;
+
+          add_header Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors https://cast.home-assistant.io https://home.beary.cloud https://home.prod.beary.cloud https://home.rudek.dev" always;
+          add_header X-Content-Type-Options nosniff always;
+          add_header Referrer-Policy no-referrer always;
+          add_header Cache-Control no-cache always;
+
+          location = /healthz { access_log off; return 200; }
+          location = / { try_files /index.html =404; }
+          location ~ ^/(app\.css|app\.js)$ { }
+
+          # The only Home Assistant paths reachable through this server.
+          location ~ ^/api/states/(weather\.forecast_home|sensor\.living_area_temperature|binary_sensor\.(living_area|sleeping_area|bathroom)_openings|cover\.garagentor|sensor\.waschraum_waschmaschine_(maschinenzustand|vorgangsstatus|fertigstellungszeit)|sensor\.love_note)$ {
+            limit_except GET { deny all; }
+            include /etc/nginx/conf.d/ha-proxy.inc;
+          }
+          location = /api/calendars/calendar.familie_partner {
+            limit_except GET { deny all; }
+            include /etc/nginx/conf.d/ha-proxy.inc;
+          }
+
+          location / { return 404; }
+        }
+      ha-proxy.inc.template: |
+        # No client headers (cookies, X-Forwarded-*) reach Home Assistant.
+        proxy_pass_request_headers off;
+        proxy_pass_request_body off;
+        proxy_set_header Accept application/json;
+        proxy_set_header Authorization "Bearer ${HA_TOKEN}";
+        proxy_hide_header Set-Cookie;
+        proxy_pass ${HA_UPSTREAM};
+# yamllint enable rule:line-length
+
+persistence:
+  templates:
+    type: configMap
+    identifier: nginx
+    globalMounts:
+      - path: /etc/nginx/templates
+  site:
+    type: configMap
+    name: nest-display-site
+    globalMounts:
+      - path: /usr/share/nginx/html
+  conf:
+    type: emptyDir
+    globalMounts:
+      - path: /etc/nginx/conf.d
+  tmp:
+    type: emptyDir
+    globalMounts:
+      - path: /tmp
+
+service:
+  app:
+    controller: nest-display
+    ports:
+      http:
+        port: 8080
+
+# *.prod.beary.cloud resolves to Traefik (.90) in public DNS too; the hub
+# may ignore the LAN resolvers. No cloudflared route: LAN only.
+ingress:
+  app:
+    className: traefik
+    annotations:
+      traefik.ingress.kubernetes.io/router.entrypoints: websecure
+      traefik.ingress.kubernetes.io/router.tls: "true"
+      cert-manager.io/cluster-issuer: letsencrypt-prod
+    hosts:
+      - host: nest.prod.beary.cloud
+        paths:
+          - path: /
+            pathType: Prefix
+            service:
+              identifier: app
+              port: http
+    tls:
+      - hosts:
+          - nest.prod.beary.cloud
+        secretName: nest-display-tls

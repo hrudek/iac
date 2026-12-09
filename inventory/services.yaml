@@ -37,6 +37,17 @@ services:
     storage: local-path
     notes: Never run a second instance against the dongle.
 
+  nest-display:
+    description: Nest Hub V2 page; nginx with a read-only allowlist proxy to Home Assistant
+    runs_on: prod
+    namespace: nest-display
+    source: kubernetes/apps/nest-display
+    urls: [https://nest.prod.beary.cloud]
+    notes: >-
+      LAN only (no cloudflared route). Shown by HA dashboard nest-hub-v2;
+      token of the HA user "Nest Display" from 1Password item
+      nest-display-ha-token. docs/runbooks/homeassistant-nest-hub.md
+
   cloudflared:
     description: Cloudflare Tunnel connector for home.beary.cloud
     runs_on: prod

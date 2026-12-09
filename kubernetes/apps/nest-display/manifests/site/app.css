@@ -1,0 +1,58 @@
+/* Catppuccin Latte palette; the screen is fixed at 1024x600 and scaled to the viewport. */
+:root {
+  --base: #eff1f5; --mantle: #e6e9ef; --crust: #dce0e8; --text: #4c4f69; --sub: #6c6f85;
+  --pink: #ea76cb;
+}
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--base); }
+.screen {
+  position: absolute; top: 0; left: 0; width: 1024px; height: 600px; transform-origin: 0 0;
+  background: var(--base); color: var(--text); font-family: "Inter", "Roboto", system-ui, sans-serif;
+  display: grid; grid-template-columns: 400px 1fr; grid-template-rows: 1fr 84px; gap: 16px;
+  padding: 22px 24px 18px; box-sizing: border-box;
+}
+.left { display: flex; flex-direction: column; gap: 16px; min-height: 0; }
+.clock { font-size: 128px; font-weight: 300; letter-spacing: -5px; line-height: .95; margin-top: 4px; }
+.date { font-size: 26px; color: var(--sub); margin-top: 6px; }
+.wx { display: flex; align-items: center; gap: 16px; background: var(--mantle); border-radius: 22px; padding: 14px 18px; }
+.wx:empty { display: none; }
+.wx .ico { font-size: 46px; line-height: 1; }
+.wx .t { font-size: 40px; font-weight: 600; }
+.wx .d { font-size: 17px; color: var(--sub); line-height: 1.35; }
+.card { background: var(--mantle); border-radius: 22px; padding: 16px 18px; }
+.events { flex: 1; overflow: hidden; }
+.h { font-size: 15px; text-transform: uppercase; letter-spacing: 1.4px; color: var(--sub); font-weight: 600; margin-bottom: 10px; }
+.ev { display: grid; grid-template-columns: 66px 1fr; gap: 12px; align-items: center; padding: 7px 0; }
+.ev + .ev { border-top: 1px solid var(--crust); }
+.ev .day { text-align: center; line-height: 1.05; }
+.ev .day b { display: block; font-size: 24px; }
+.ev .day span { font-size: 14px; color: var(--sub); text-transform: uppercase; }
+.ev .ttl { font-size: 21px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev .sub, .empty { font-size: 15px; color: var(--sub); }
+.right { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.hero { position: relative; border-radius: 26px; padding: 20px 24px; color: #fff; overflow: hidden; min-height: 150px;
+  background: linear-gradient(135deg, var(--g1) 0%, var(--g2) 100%); }
+.hero .who { font-size: 16px; opacity: .9; letter-spacing: 1.3px; text-transform: uppercase; font-weight: 600; }
+.hero .row { display: flex; align-items: baseline; gap: 16px; margin-top: 6px; }
+.hero .kind { font-size: 64px; font-weight: 700; letter-spacing: -1.5px; line-height: 1; }
+.hero .when { font-size: 26px; font-weight: 500; opacity: .95; }
+.hero .time { font-size: 44px; font-weight: 300; margin-top: 10px; letter-spacing: -.5px; }
+.hero .rel { position: absolute; top: 20px; right: 22px; background: rgba(255,255,255,.22); border-radius: 999px; padding: 6px 16px; font-size: 20px; font-weight: 600; }
+.hero .sym { position: absolute; right: 18px; bottom: -22px; font-size: 130px; opacity: .18; }
+.hero .bar { margin-top: 22px; height: 12px; border-radius: 6px; background: rgba(255,255,255,.3); }
+.hero .bar div { height: 100%; border-radius: 6px; background: #fff; }
+.next { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.mini { border-radius: 22px; padding: 14px 18px; background: var(--mantle); border-left: 10px solid var(--c); }
+.mini .w { font-size: 16px; color: var(--sub); }
+.mini .k { font-size: 30px; font-weight: 700; color: var(--c); margin-top: 2px; }
+.mini .tm { font-size: 20px; margin-top: 2px; }
+.alerts { display: flex; flex-wrap: wrap; gap: 10px; }
+.pill { display: inline-flex; align-items: center; gap: 8px; background: #fde7d3; color: #b04a05; border-radius: 999px; padding: 8px 16px; font-size: 18px; font-weight: 600; }
+.pill.ok { background: #dcefe0; color: #2e7a1f; }
+.pill.info { background: #dfe5fb; color: #3c4fb8; }
+.pill.off { background: var(--crust); color: var(--sub); }
+.love { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 14px; border-radius: 22px;
+  background: linear-gradient(90deg, #fbe3f2, #f9e2dd); color: #8a3a6c; font-size: 24px; font-style: italic;
+  font-family: Georgia, "Times New Roman", serif; padding: 0 24px; text-align: center; }
+.love.long { font-size: 20px; }
+.love:empty { visibility: hidden; }
+.love .heart { font-style: normal; font-size: 26px; color: var(--pink); }

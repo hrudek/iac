@@ -1,0 +1,32 @@
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nest-display
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "9"
+spec:
+  project: default
+  sources:
+    - repoURL: https://bjw-s-labs.github.io/helm-charts
+      chart: app-template
+      targetRevision: 3.7.3
+      helm:
+        valueFiles:
+          - $values/kubernetes/apps/nest-display/values.yaml
+    - repoURL: https://github.com/hrudek/iac.git
+      targetRevision: main
+      ref: values
+    - repoURL: https://github.com/hrudek/iac.git
+      targetRevision: main
+      path: kubernetes/apps/nest-display/manifests
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: nest-display
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
