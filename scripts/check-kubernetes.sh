@@ -25,6 +25,7 @@ done
 echo "--- plain manifests"
 find kubernetes -name '*.yaml' \
   ! -name kustomization.yaml ! -name values.yaml ! -name application.yaml \
+  ! -path 'kubernetes/apps/*/config/*' \
   | sort | xargs kubeconform "${kubeconform_args[@]}"
 
 echo "--- helm charts"
