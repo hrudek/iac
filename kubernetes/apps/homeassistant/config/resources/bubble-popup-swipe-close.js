@@ -1,5 +1,9 @@
+// Swipe down to close a Bubble Card pop-up on touch devices, and lock page
+// scrolling while one is open. Loaded as an inline data: resource; install:
+// docs/runbooks/homeassistant-nest-hub.md
 (() => {
-  if (window.__bubblePopupSwipeCloseV11) return;
+  if (window.__bubblePopupSwipeCloseV12) return;
+  window.__bubblePopupSwipeCloseV12 = true;
   window.__bubblePopupSwipeCloseV11 = true;
   window.__bubblePopupSwipeCloseV10 = true;
   window.__bubblePopupSwipeCloseV9 = true;
@@ -40,24 +44,6 @@
     };
     walk(root.documentElement || root);
     return out;
-  }
-
-  function cleanupOldEffects() {
-    document.getElementById('mobile-home-room-popup-overlay')?.remove();
-    for (const el of allNodes()) {
-      if (el.dataset?.mobileHomeDimmed === '1') {
-        el.style.filter = el.dataset.mobileHomeFilterBefore || '';
-        el.style.transition = el.dataset.mobileHomeTransitionBefore || '';
-        delete el.dataset.mobileHomeDimmed;
-        delete el.dataset.mobileHomeFilterBefore;
-        delete el.dataset.mobileHomeTransitionBefore;
-      }
-      if (el.dataset?.mobileHomePopupPromoted === '1') {
-        el.style.zIndex = el.dataset.mobileHomePopupZIndexBefore || '';
-        delete el.dataset.mobileHomePopupPromoted;
-        delete el.dataset.mobileHomePopupZIndexBefore;
-      }
-    }
   }
 
   function popupScore(el) {
@@ -102,7 +88,6 @@
   }
 
   function lockPageScroll() {
-    cleanupOldEffects();
     if (state.locked) return;
     state.savedScrollY = window.scrollY;
     document.documentElement.style.overflow = 'hidden';
@@ -116,7 +101,6 @@
   }
 
   function unlockPageScroll() {
-    cleanupOldEffects();
     if (!state.locked) return;
     document.documentElement.style.overflow = '';
     document.body.style.overflow = '';
@@ -235,6 +219,10 @@
   window.addEventListener('location-changed', scheduleSync);
   document.addEventListener('visibilitychange', scheduleSync);
 
-  setInterval(syncUi, 500);
+  // Catch a pop-up that renders late or a hash that vanished without an event.
+  // Nothing to do while the lock already matches the hash: no DOM walk when idle.
+  setInterval(() => {
+    if (hasPopupHash() !== state.locked) syncUi();
+  }, 500);
   scheduleSync();
 })();
