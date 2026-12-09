@@ -12,6 +12,12 @@ views:
     type: sections
     max_columns: 2
     theme: Catppuccin Latte
+    footer:
+      max_width: 960
+      card:
+        type: markdown
+        text_only: true
+        content: "<center>{{ states('sensor.love_note') }}</center>"
     sections:
       - type: grid
         cards:
@@ -24,21 +30,21 @@ views:
             grid_options: {columns: 12, rows: 2}
           # A tile without an explicit action opens the more-info dialog.
           - type: tile
-            entity: weather.forecast_home
-            name: Wetter
-            state_content: [state, temperature]
+            entity: sensor.grid_power
+            name: Netz
+            icon: mdi:transmission-tower
             <<: &static
               tap_action: {action: none}
               hold_action: {action: none}
               double_tap_action: {action: none}
               icon_tap_action: {action: none}
               grid_options: {columns: 6, rows: 1}
+          - {type: tile, entity: sensor.shelly_solar_switch_0_power, name: Solar, icon: mdi:solar-power-variant, <<: *static}
           - {type: tile, entity: sensor.living_area_temperature, name: Innen, icon: mdi:home-thermometer-outline, <<: *static}
           - {type: tile, entity: sensor.home_outdoor_temperature, name: Außen, icon: mdi:thermometer, <<: *static}
-          - {type: tile, entity: sensor.grid_power, name: Netz, icon: mdi:transmission-tower, <<: *static}
-          - {type: tile, entity: sensor.shelly_solar_switch_0_power, name: Solar, icon: mdi:solar-power-variant, <<: *static}
           - {type: tile, entity: person.henry, name: Henry, <<: *static}
           - {type: tile, entity: person.angelina, name: Angelina, <<: *static}
+          - {type: tile, entity: weather.forecast_home, name: Wetter, state_content: [state, temperature], <<: *static}
           - {type: tile, entity: sensor.waschraum_waschmaschine_maschinenzustand, name: Waschmaschine, icon: mdi:washing-machine, <<: *static}
           - type: tile
             entity: sensor.waschraum_waschmaschine_fortschritt
@@ -76,14 +82,14 @@ views:
           - type: tile
             entity: cover.living_room
             name: Rollladen
-            features: [{type: cover-position}]
+            features: [{type: cover-open-close}]
             features_position: bottom
             <<: *inline
             grid_options: {columns: 6, rows: 2}
           - type: tile
             entity: cover.garden_door
             name: Gartentür
-            features: [{type: cover-position}]
+            features: [{type: cover-open-close}]
             features_position: bottom
             <<: *inline
             grid_options: {columns: 6, rows: 2}
@@ -124,5 +130,5 @@ views:
             name: Garage
             icon: mdi:garage-open-variant
             color: orange
-            visibility: [{condition: state, entity: cover.garagentor, state_not: closed}]
+            visibility: [{condition: state, entity: cover.garagentor, state: [open, opening, closing]}]
             <<: *static
