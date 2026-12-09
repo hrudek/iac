@@ -1,0 +1,34 @@
+---
+# Home Assistant automation for /config/automations.yaml, not a Kubernetes
+# manifest. Install and verify: docs/runbooks/homeassistant-nest-hub.md
+- id: nest_hub_wohnzimmer_dashboard
+  alias: 'Nest Hub Wohnzimmer: show dashboard'
+  description: >-
+    Casts the Home Control dashboard to the Nest Hub after an HA start, after
+    the hub has been on its home screen for a minute (reboot, idle, dropped
+    cast session) and every 10 minutes as a fallback.
+  mode: single
+  max_exceeded: silent
+  triggers:
+    - trigger: homeassistant
+      event: start
+      id: start
+    - trigger: state
+      entity_id: media_player.wohnzimmer
+      to: 'off'
+      for:
+        minutes: 1
+    - trigger: time_pattern
+      minutes: /10
+  conditions: []
+  actions:
+    - delay:
+        seconds: "{{ 60 if trigger.id == 'start' else 0 }}"
+    - condition: state
+      entity_id: media_player.wohnzimmer
+      state: 'off'
+    - action: cast.show_lovelace_view
+      data:
+        entity_id: media_player.wohnzimmer
+        dashboard_path: modern-home
+        view_path: home
