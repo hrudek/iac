@@ -49,6 +49,8 @@ The footer shows `sensor.love_note`, a UI template helper. Its lines are private
 - Page: edit `manifests/site/`; test with `?now=2026-12-11T15:10`. Calendar event times are wrong; the page parses them from the title (`Spät 13:00 - 20:30 Uhr`).
 - Waste pickups: nginx proxies the public ENNI feed (`abfallkalender.enni.de/ics-kalender/drosselstrasse`, no login) as `/abfall.ics`; the page loads it hourly, keeps only Gelber Sack, Papier ("Blaue Tonne") and Restabfall (`WASTE` in `app.js`) and lists the next pickup day under "Demnächst" until noon on that day.
 
+- Alexa timers: the page polls the Alexa Devices sensors `sensor.*_nachster_timer` (`TIMERS` in `app.js`, allowlisted in `values.yaml`) every 10 s and counts down each running timer to the second. Only the next timer per device exists; a new Echo needs an entry in both places.
+
 ### Swipe-close module
 
 Settings → Dashboards → Resources → the `data:text/javascript;base64,…` entry, replace with:
@@ -71,6 +73,10 @@ cc.wait(timeout=10); print(cc.status.app_id, cc.status.display_name)'
 - **Stuck on the HA splash** (`playing`, `app_id` `A078F6B0`, no `media_title`): the receiver ignores HA, so `media_player.turn_off` fails. The automation quits the app via the pyscript helper and recasts. By hand: `cc.quit_app()`.
 - **Never reload the Google Cast config entry**: it ends in `failed_unload`; only an HA restart fixes it.
 - **`NotConnected … :8009`**: the hub itself refuses Cast; restart it from the Google Home app or unplug it.
+
+## Alexa Devices
+
+Core integration, logged in with the Amazon account; Amazon's 2FA must use an authenticator app (SMS codes are refused). Each Echo/Fire TV gets `Nächster Timer`, `Nächster Wecker` and `Nächste Erinnerung` timestamp sensors, `unavailable` when nothing is scheduled. On "Reauthentication required", log in again in the UI with a fresh OTP code.
 
 ## Google Calendar
 

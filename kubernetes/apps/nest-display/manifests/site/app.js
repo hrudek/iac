@@ -15,6 +15,16 @@ const ENTITIES = {
   washerDone: "input_boolean.wasche_wartet",
   love: "sensor.love_note",
 };
+// Alexa Devices "next timer" sensors (timestamp, unavailable without a timer) and the name shown for each Echo.
+const TIMERS = {
+  "sensor.echo_plus_nachster_timer": "Echo Plus",
+  "sensor.echo_dot_schlafzimmer_nachster_timer": "Schlafzimmer",
+  "sensor.firetv_wohnzimmer_nachster_timer": "Wohnzimmer",
+  "sensor.firetv_schlafzimmer_nachster_timer": "Schlafzimmer TV",
+  "sensor.firetv_garage_nachster_timer": "Garage",
+  "sensor.fire_tv_stick_ina_nachster_timer": "Ina",
+};
+const TIMER_POLL_MS = 10000;
 const CALENDAR = "calendar.familie_partner";
 const DAYS_AHEAD = 21;
 const POLL_MS = 60000;
@@ -53,6 +63,7 @@ let events = [];
 let waste = [];
 let wasteAt = 0;
 let lastOk = 0;
+let timers = [];
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
@@ -145,6 +156,30 @@ async function loadWaste() {
   wasteAt = Date.now();
 }
 
+// Remaining time as m:ss or h:mm:ss; the page ticks these every second.
+function countdown(ms) {
+  const sec = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(sec / 3600);
+  const mm = Math.floor((sec % 3600) / 60);
+  const ss = String(sec % 60).padStart(2, "0");
+  return h ? h + ":" + String(mm).padStart(2, "0") + ":" + ss : mm + ":" + ss;
+}
+
+async function loadTimers() {
+  const ids = Object.keys(TIMERS);
+  const results = await Promise.allSettled(ids.map((id) => getJson("/api/states/" + id)));
+  const next = [];
+  results.forEach((r, i) => {
+    if (r.status !== "fulfilled") return;
+    const end = new Date(r.value.state);
+    if (isNaN(end)) return; // unavailable: no timer on this Echo
+    const a = r.value.attributes || {};
+    next.push({ room: TIMERS[ids[i]], label: a.label || a.timer_label || "", end });
+  });
+  timers = next.sort((a, b) => a.end - b.end);
+  render();
+}
+
 async function load() {
   loadWaste().then(render, () => {});
   const keys = Object.keys(ENTITIES);
@@ -224,6 +259,25 @@ function renderHero(s, t) {
     '<div class="when" style="margin-top:8px">' + longDate(s.start) + '</div><div class="time">' + esc(shiftTime(s)) + "</div>" + sym;
 }
 
+function renderTimers(t) {
+  const rooms = new Set(timers.map((x) => x.room)).size;
+  return timers.map((x) => {
+    const name = [x.label, rooms > 1 ? x.room : ""].filter(Boolean).join(" · ") || "Timer";
+    if (x.end <= t) return '<div class="pill timer done">⏰ ' + esc(name) + " abgelaufen</div>";
+    return '<div class="pill timer">⏱ ' + esc(name) + ' <b class="cd" data-end="' + x.end.getTime() + '">' +
+      countdown(x.end - t) + "</b></div>";
+  }).join("");
+}
+
+function tickTimers() {
+  const t = now();
+  for (const el of document.querySelectorAll(".cd")) {
+    const left = +el.dataset.end - t;
+    if (left <= 0) return render();
+    el.textContent = countdown(left);
+  }
+}
+
 function renderAlerts(t) {
   const pills = [];
   if (st("living") === "on") pills.push(["", "🪟 Wohnbereich offen"]);
@@ -238,7 +292,7 @@ function renderAlerts(t) {
   } else if (st("washer") === "pause") pills.push(["info", "🧺 Waschmaschine pausiert"]);
   else if (st("washerDone") === "on" || st("washerStep") === "finish") pills.push(["ok", "🧺 Wäsche fertig"]);
   if (Date.now() - lastOk > 5 * POLL_MS) pills.push(["off", "Keine Verbindung zu Home Assistant"]);
-  return pills.map(([c, txt]) => '<div class="pill ' + c + '">' + esc(txt) + "</div>").join("");
+  return renderTimers(t) + pills.map(([c, txt]) => '<div class="pill ' + c + '">' + esc(txt) + "</div>").join("");
 }
 
 function render() {
@@ -275,3 +329,6 @@ addEventListener("resize", fit);
 tick();
 load();
 setInterval(load, POLL_MS);
+loadTimers();
+setInterval(() => loadTimers().catch(() => {}), TIMER_POLL_MS);
+setInterval(tickTimers, 1000);
