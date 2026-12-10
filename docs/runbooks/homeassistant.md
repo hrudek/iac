@@ -33,7 +33,7 @@ Then Developer tools → YAML → reload automations. Switch V1/V2 with `dashboa
 
 Raw configuration editor, paste [`nest-hub.yaml`](../../kubernetes/apps/homeassistant/config/dashboards/nest-hub.yaml). One screen at 1024x600 without scrolling, even with every alert tile visible. Give every tile `tap_action`, `hold_action`, `double_tap_action` and `icon_tap_action` (otherwise a tap opens a dialog). No pop-ups, sliders or navigation: the hub's CPU is too slow.
 
-The footer shows `sensor.love_note`, a UI template helper. Its lines are private and exist only in HA (and its backups). To recreate: Helpers → Template sensor `Love note`:
+The footer shows `sensor.love_note`, a UI template helper. Its lines are private and exist only in HA (and its backups). The template also holds an if-chain of special-day messages that override the daily line. To recreate: Helpers → Template sensor `Love note`:
 
 ```jinja
 {%- set lines = ["<line 1>", "<line 2>"] -%}
