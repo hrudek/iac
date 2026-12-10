@@ -17,6 +17,13 @@ const ENTITIES = {
 const CALENDAR = "calendar.familie_partner";
 const DAYS_AHEAD = 21;
 const POLL_MS = 60000;
+// ENNI waste pickups via nginx (/abfall.ics); only these types, keyed by the ICS SUMMARY.
+const WASTE = {
+  "Gelber Sack": { title: "Gelber Sack", color: "#df8e1d" },
+  Papier: { title: "Blaue Tonne", color: "#1e66f5" },
+  Restabfall: { title: "Restmüll", color: "#5c5f77" },
+};
+const WASTE_POLL_MS = 3600000;
 
 const WEEKDAYS = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
@@ -42,6 +49,8 @@ const now = () => new Date(Date.now() + offset);
 
 const states = {};
 let events = [];
+let waste = [];
+let wasteAt = 0;
 let lastOk = 0;
 
 const $ = (id) => document.getElementById(id);
@@ -104,7 +113,39 @@ async function getJson(path) {
   return r.json();
 }
 
+// All-day events only: DTSTART;VALUE=DATE:YYYYMMDD and SUMMARY are all we need.
+function parseWaste(ics) {
+  return ics.replace(/\r?\n[ \t]/g, "").split("BEGIN:VEVENT").slice(1).map((v) => {
+    const sum = (v.match(/^SUMMARY[^:]*:(.*)$/m) || [])[1];
+    const d = (v.match(/^DTSTART[^:]*:(\d{8})/m) || [])[1];
+    const type = sum && WASTE[sum.trim()];
+    if (!type || !d) return null;
+    const day = new Date(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8));
+    return { type, day };
+  }).filter(Boolean);
+}
+
+// Only the next pickup day (types on the same day in one row), so the two slots keep room for appointments.
+// It drops at noon on the day: the bins are out by then.
+function nextWaste(t) {
+  const from = t.getHours() < 12 ? midnight(t) : addDays(midnight(t), 1);
+  const next = waste.filter((w) => w.day >= from).sort((a, b) => a.day - b.day)[0];
+  if (!next) return [];
+  const types = Object.values(WASTE).filter((type) => waste.some((w) => w.type === type && +w.day === +next.day));
+  return [{ shift: false, bins: types.map((type) => type.color), title: types.map((type) => type.title).join(" + "),
+    day: next.day, last: next.day, time: null }];
+}
+
+async function loadWaste() {
+  if (Date.now() - wasteAt < WASTE_POLL_MS) return;
+  const r = await fetch("/abfall.ics", { cache: "no-store" });
+  if (!r.ok) throw new Error("/abfall.ics: " + r.status);
+  waste = parseWaste(await r.text());
+  wasteAt = Date.now();
+}
+
 async function load() {
+  loadWaste().then(render, () => {});
   const keys = Object.keys(ENTITIES);
   const today = midnight(now());
   const range = "?start=" + encodeURIComponent(addDays(today, -1).toISOString()) +
@@ -135,7 +176,7 @@ function renderWeather() {
 
 function renderEvents(t) {
   const today = midnight(t);
-  const list = events
+  const list = events.concat(nextWaste(t))
     .filter((e) => !e.shift && e.last >= today && !(e.time && t - e.time > 3600000)) // drop timed ones an hour after they start
     .sort((a, b) => (a.time || a.day) - (b.time || b.day))
     .slice(0, 2);
@@ -145,7 +186,8 @@ function renderEvents(t) {
     const sub = [e.day < today ? "bis " + shortDate(e.last) : relDay(d)];
     if (e.time) sub.push(hm(e.time) + " Uhr");
     return '<div class="ev"><div class="day"><span>' + WEEKDAYS[d.getDay()].slice(0, 2) + "</span><b>" + d.getDate() +
-      '.</b></div><div><div class="ttl">' + esc(e.title) + '</div><div class="sub">' + esc(sub.join(" · ")) + "</div></div></div>";
+      '.</b></div><div><div class="ttl">' +
+      (e.bins || []).map((c) => '<span class="bin" style="--c:' + c + '"></span>').join("") + esc(e.title) + '</div><div class="sub">' + esc(sub.join(" · ")) + "</div></div></div>";
   }).join("");
 }
 

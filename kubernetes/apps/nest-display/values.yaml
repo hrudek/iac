@@ -68,6 +68,23 @@ configMaps:
             include /etc/nginx/conf.d/ha-proxy.inc;
           }
 
+          # ENNI waste calendar (public, no login). Variable + resolver: DNS is looked up per request, not at start.
+          location = /abfall.ics {
+            limit_except GET { deny all; }
+            resolver 10.43.0.10 valid=300s;
+            set $enni https://abfallkalender.enni.de/ics-kalender/drosselstrasse;
+            proxy_pass $enni;
+            proxy_pass_request_headers off;
+            proxy_pass_request_body off;
+            proxy_set_header Host abfallkalender.enni.de;
+            proxy_ssl_server_name on;
+            proxy_ssl_name abfallkalender.enni.de;
+            proxy_ssl_verify on;
+            proxy_ssl_verify_depth 3;
+            proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+            proxy_hide_header Set-Cookie;
+          }
+
           location / { return 404; }
         }
       ha-proxy.inc.template: |

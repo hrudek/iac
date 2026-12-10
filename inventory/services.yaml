@@ -46,7 +46,9 @@ services:
     notes: >-
       LAN only (no cloudflared route). Shown by HA dashboard nest-hub-v2;
       token of the HA user "Nest Display" from 1Password item
-      nest-display-ha-token. docs/runbooks/homeassistant.md
+      nest-display-ha-token. Waste pickups (Gelber Sack, Papier, Restabfall)
+      from the public ENNI feed abfallkalender.enni.de/ics-kalender/drosselstrasse.
+      docs/runbooks/homeassistant.md
 
   cloudflared:
     description: Cloudflare Tunnel connector for home.beary.cloud

@@ -27,6 +27,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--base);
 .ev .day b { display: block; font-size: 24px; }
 .ev .day span { font-size: 14px; color: var(--sub); text-transform: uppercase; }
 .ev .ttl { font-size: 21px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev .bin { display: inline-block; width: 14px; height: 14px; border-radius: 4px; background: var(--c); margin-right: 4px; vertical-align: 1px; }
+.ev .bin:last-of-type { margin-right: 10px; }
 .ev .sub, .empty { font-size: 15px; color: var(--sub); }
 .right { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .hero { position: relative; border-radius: 26px; padding: 20px 24px; color: #fff; overflow: hidden; min-height: 150px;
