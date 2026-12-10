@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# terraform fmt, init (no backend), validate and tflint for every stack and
-# module.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p "${TF_PLUGIN_CACHE_DIR:-.cache/terraform/plugins}"

@@ -10,29 +10,24 @@ data "terraform_remote_state" "unifi" {
     bucket  = var.state_bucket
     key     = "oci-unifi/terraform.tfstate"
     region  = var.state_region
-    profile = "terraform-state" # same profile as the backend
+    profile = "terraform-state"
   }
 }
 
-# UniFi OS Server only has a self-signed cert (CN=unifi.local), which API
-# clients such as Executor Cloud reject. This hostname is proxied through
-# Cloudflare: clients see Cloudflare's valid edge certificate, and the config
-# rule below lets Cloudflare accept the self-signed origin cert (SSL "full",
-# not "strict") for this host only. Device traffic (inform, STUN) keeps using
-# the unproxied unifi.beary.cloud record managed in the oci-unifi stack.
+# Proxied so API clients get a valid edge cert; the origin cert is self-signed (SSL "full" for this host only).
+# Device traffic (inform, STUN) must keep using the unproxied unifi.beary.cloud.
 
 resource "cloudflare_dns_record" "unifi_api" {
   zone_id = data.cloudflare_zone.this.id
   name    = var.unifi_api_record_name
   type    = "A"
   content = data.terraform_remote_state.unifi.outputs.public_ip
-  ttl     = 1    # auto (CF-managed)
-  proxied = true # edge TLS; origin cert is self-signed
+  ttl     = 1
+  proxied = true
   comment = "terraform managed (global/rudek-dev-zone); UniFi API via Cloudflare edge TLS"
 }
 
-# Owns the zone's http_config_settings phase entrypoint (one per zone).
-# Add every further rudek.dev config rule here.
+# Owns the zone's single http_config_settings entrypoint: add every further rudek.dev config rule here.
 
 resource "cloudflare_ruleset" "config_rules" {
   zone_id     = data.cloudflare_zone.this.id

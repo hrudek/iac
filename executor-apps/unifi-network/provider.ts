@@ -1,11 +1,9 @@
-// Accounts of the app. Changing a provider's name, labels, fields or `request`
-// changes its identity, and linked accounts must be connected again.
+// Changing a provider's name, labels, fields or `request` changes its identity; linked accounts must reconnect.
 import { ProviderError, decodeJson, defineProvider, header, object, plain, secrets, string } from "apps";
 import { HOST, LOGIN_URL, LOGOUT_URL, NETWORK, UnifiApiError, login } from "./classic.js";
 
 export const INTEGRATION_BASE = `https://${HOST}/proxy/network/integration`;
 
-/** Integration API key (official, limited API). */
 export const unifi = defineProvider({
   name: "UniFi Network (self-hosted)",
   hosts: [HOST],
@@ -31,11 +29,6 @@ export const unifi = defineProvider({
   },
 });
 
-/**
- * A local UniFi OS admin for the classic controller API (DHCP reservations, networks, device IP,
- * firewall, port forwards). The password is a handle: Executor puts the real value only into
- * requests to the declared host, here the JSON body of the sign-in.
- */
 export const controller = defineProvider({
   name: "UniFi controller (local admin)",
   hosts: [HOST],
@@ -68,14 +61,12 @@ export const controller = defineProvider({
       throw error;
     }
     try {
-      // One authenticated read of the Network application itself.
       const response = await fetch(`${NETWORK}/api/self`, {
         signal,
         headers: { cookie: session.cookie, accept: "application/json" },
       });
       await decodeJson(response, object({}));
     } finally {
-      // End the check's session instead of leaving it open on the controller.
       await fetch(LOGOUT_URL, {
         method: "POST",
         signal,
@@ -89,8 +80,5 @@ export const controller = defineProvider({
   },
 });
 
-/**
- * `controller` is a collection slot so the Integration API tools keep working before the controller
- * account is linked. Link exactly one account to it.
- */
+// A collection slot so Integration API tools work before the controller account is linked; link exactly one.
 export const requirements = { app: { accounts: { unifi, controller: controller.many() } } };

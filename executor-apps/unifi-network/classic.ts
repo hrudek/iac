@@ -1,12 +1,4 @@
-// Client for the classic UniFi Network controller API on a UniFi OS Server.
-//
-// UniFi OS signs in at /api/auth/login and answers with a TOKEN cookie and an
-// X-CSRF-Token header; every write must repeat the CSRF token. The Network
-// application is behind /proxy/network: classic endpoints under /api/s/{site}/
-// (answers {meta: {rc, msg}, data: [...]}) and newer ones under /v2/api/site/{site}/.
-//
-// No `apps` import here, so the client and the write flow are unit-tested with
-// a fake fetch (executor-apps/tests/).
+// No `apps` import here, so the client can be unit-tested with a fake fetch.
 import { HOME, HOST, NETWORK, ORIGIN, SiteGuardError, WRITABLE_SITES, assertWritableSite, guardRequest } from "./sites.js";
 
 export { HOST, NETWORK, ORIGIN };
@@ -36,7 +28,7 @@ function base64UrlDecode(value: string): string {
   return atob(base64 + "=".repeat((4 - (base64.length % 4)) % 4));
 }
 
-/** The CSRF token UniFi OS embeds in the TOKEN JWT, for responses without the header. */
+/** Fallback for responses without the X-CSRF-Token header. */
 export function csrfFromToken(cookie: string): string | undefined {
   const token = /(?:^|;\s*)TOKEN=([^;]+)/.exec(cookie)?.[1];
   const payload = token?.split(".")[1];
@@ -57,10 +49,7 @@ function setCookies(response: Response): string[] {
   return single ? [single] : [];
 }
 
-/**
- * Sign in with a local UniFi OS admin. `username` and `password` may be Executor credential
- * handles; Executor replaces them in the JSON body on the way to the declared host.
- */
+/** `username`/`password` may be Executor credential handles, substituted only on the way to the declared host. */
 export async function login(
   fetch: Fetch,
   credentials: { username: string; password: string },
@@ -101,9 +90,7 @@ export async function login(
 export interface ClassicClientOptions {
   readonly fetch: Fetch;
   readonly signal?: AbortSignal;
-  /** The current session, usually from a cache that signs in when empty. */
   readonly session: () => Promise<Session>;
-  /** Drop the cached session so the next `session()` signs in again. */
   readonly renew: () => Promise<void>;
 }
 
@@ -115,17 +102,12 @@ export class ClassicClient {
     this.options = options;
   }
 
-  /**
-   * Send one request to the Network application. `path` is relative to /proxy/network and starts
-   * with /api/ or /v2/api/. The site guard runs first: a write outside a writable site throws
-   * before any request, including sign-in.
-   */
   async request(method: string, path: string, body?: unknown): Promise<unknown> {
     if (!/^\/(?:v2\/)?api\//.test(path)) throw new Error(`Path must start with /api/ or /v2/api/: ${path}`);
     const verb = method.toUpperCase();
     const write = verb !== "GET";
     for (let attempt = 0; ; attempt++) {
-      // The site guard on the exact URL sent, on every attempt (also after signing in again).
+      // Guard the exact URL sent, on every attempt.
       const url = guardRequest(verb, `${NETWORK}${path}`);
       const session = await this.options.session();
       const headers: Record<string, string> = { accept: "application/json", cookie: session.cookie };
@@ -137,7 +119,6 @@ export class ClassicClient {
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
       });
-      // An expired session or a stale CSRF token: sign in again once. A refused request changed nothing.
       if ((response.status === 401 || (write && response.status === 403)) && attempt === 0) {
         await this.options.renew();
         continue;
@@ -150,7 +131,6 @@ export class ClassicClient {
     return this.request("GET", path);
   }
 
-  /** GET that returns undefined when the controller says the object does not exist. */
   async getOptional(path: string): Promise<unknown> {
     try {
       const data = await this.get(path);
@@ -197,7 +177,6 @@ async function parseResponse(response: Response, method: string, path: string): 
   return parsed;
 }
 
-/** Make sure the short site name really is the allow-listed site on this controller. */
 export async function verifyWritableSite(client: ClassicClient, reference: string): Promise<void> {
   const allowed = WRITABLE_SITES.find((site) => site.internalReference === reference);
   if (!allowed) throw new SiteGuardError(`Site ${reference} is not writable.`);
@@ -214,18 +193,11 @@ export interface MutationResult {
   readonly site: string;
   readonly siteName: string;
   readonly action: string;
-  /** The object before the change: keep it as the backup. null when it did not exist. */
   readonly before: unknown;
-  /** The object read back after the change. null when it no longer exists. */
   readonly after: unknown;
-  /** What the controller answered to the write itself. */
   readonly response: unknown;
 }
 
-/**
- * The flow every write tool uses: guard the site, confirm the site's identity on the controller,
- * read the current object as the backup, write, and read the object back.
- */
 export async function mutate(
   client: ClassicClient,
   options: {
@@ -233,7 +205,6 @@ export async function mutate(
     readonly action: string;
     readonly read: () => Promise<unknown>;
     readonly write: (before: unknown) => Promise<unknown>;
-    /** Read the object after the write when it differs from `read`, such as after a create. */
     readonly readAfter?: (response: unknown) => Promise<unknown>;
   },
 ): Promise<MutationResult> {
@@ -260,10 +231,7 @@ export function checkCollection(collection: string): string {
   return collection;
 }
 
-/**
- * Collections the generic rest.create/update/delete tools may write. Site-scoped only: `setting`
- * also holds controller-wide `super_*` objects, and admin/account collections stay out.
- */
+// Site-scoped only: `setting` holds controller-wide `super_*` objects; admin/account collections stay out.
 export const WRITABLE_COLLECTIONS: readonly string[] = [
   "user",
   "usergroup",
@@ -299,7 +267,6 @@ export function restPath(site: string, collection: string, id?: string): string 
   return id === undefined ? base : `${base}/${checkId(id)}`;
 }
 
-/** Validate a caller-supplied path for the read-only passthrough. */
 export function checkReadPath(path: string): string {
   if (!/^\/(?:v2\/)?api\/[A-Za-z0-9_\-./:]*(?:\?[A-Za-z0-9_\-.=&%,:]*)?$/.test(path))
     throw new Error(

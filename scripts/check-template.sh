@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Render templates/app with its defaults and validate the result like a real app.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d)

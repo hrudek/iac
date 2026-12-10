@@ -1,59 +1,29 @@
-# k3s prod cluster on homebase
+# prod cluster on homebase
 
-How to build (or rebuild) the `prod` cluster on homebase and restore its data
-from the nightly backup. Run everything from the control host in the repo root
-unless noted. Every Application is enabled in `kubernetes/clusters/prod`.
+Build or rebuild `prod` and restore its data. Run from the repo root unless noted.
 
-## Layout
+## 1. Static IP 10.8.10.71
 
-| Path | What |
-|---|---|
-| `ansible/playbooks/k3s.yml`, `ansible/inventory/k3s.yml` | static IP (tag `netip`), k3s server v1.35.4+k3s1 |
-| `kubernetes/bootstrap/argocd/` | Argo CD v3.4.1 (upstream manifest, kustomize) |
-| `kubernetes/bootstrap/root.yaml` | root Application → `kubernetes/clusters/prod` |
-| `kubernetes/clusters/prod/` | app-of-apps (kustomization of Applications) |
-| `kubernetes/platform/<name>/` | MetalLB, ESO, cert-manager, Traefik, CoreDNS, local-path backup, Argo CD itself |
-| `kubernetes/apps/<app>/` | `application.yaml`, `values.yaml`, `pvc.yaml` |
-
-Sync waves: `-10` argocd, `0` metallb + external-secrets, `1` their config
-and metallb-final-ips, `2` cert-manager, traefik, coredns, `3` cert-manager-config,
-`4` local-path-backup, `5`–`8` mosquitto, homeassistant, cloudflared,
-zigbee2mqtt, `10` app-volumes. Argo CD's `argocd-cm` reports child Application
-health, so each wave waits for the previous one.
-
-## Build the cluster
-
-### 1. Static IP 10.8.10.71
-
-Prerequisite: UniFi reservation for homebase at `.71`.
+Needs the UniFi reservation for `.71`. The playbook only stages `/etc/netplan-staged/99-homebase-static.yaml`:
 
 ```sh
 cd ansible
-ansible-playbook -i inventory/k3s.yml playbooks/k3s.yml --tags netip \
-  --become-password-file <homebase sudo password file>
+ansible-playbook -i inventory/k3s.yml playbooks/k3s.yml --tags netip --become-password-file <file>
 ```
 
-This only stages `/etc/netplan-staged/99-homebase-static.yaml` (static
-`10.8.10.71/24`, gateway `.1`, DNS `1.1.1.1 9.9.9.9`, IPv6 DNS ignored). It
-sorts after NetworkManager's `90-NM-*.yaml` and merges into the same
-`netplan-eth0` profile, so no second DHCP profile appears (checked with
-`netplan generate --root-dir`).
-
-`netplan try` waits for Enter on the session that dies when the IP changes, so
-run it in tmux on homebase and confirm from the new address:
+`netplan try` waits for Enter on a session that dies when the IP changes, so run it in tmux and confirm from the new address:
 
 ```sh
 ssh homebase
 tmux new -s netplan
 sudo netplan try --config-file /etc/netplan-staged/99-homebase-static.yaml --timeout 300
-# from the EliteBook, within 5 minutes:
-ssh -t hrudek@10.8.10.71 'sudo pkill -USR1 -xf "/usr/bin/python3 /usr/sbin/netplan try --config-file .*"'   # accepts the config
+# from another host, within 5 minutes:
+ssh -t hrudek@10.8.10.71 'sudo pkill -USR1 -xf "/usr/bin/python3 /usr/sbin/netplan try --config-file .*"'
 ```
 
-If `.71` does not answer, do nothing: netplan reverts to DHCP (`.218`). Then
-point the `homebase` SSH alias at `10.8.10.71`.
+If `.71` does not answer, wait: netplan reverts to DHCP.
 
-### 2. k3s
+## 2. k3s
 
 ```sh
 cd ansible
@@ -63,123 +33,57 @@ export KUBECONFIG=~/.kube/config-prod
 kubectl get nodes -o wide
 ```
 
-The role asserts arm64/Debian, the memory cgroup and the node IP, installs
-`nfs-common` (NFS volumes for the backup), writes
-`/etc/rancher/k3s/config.yaml` (`--disable traefik,servicelb`,
-`--node-ip 10.8.10.71`, `--tls-san homebase,10.8.10.71`,
-`--write-kubeconfig-mode 0640`, `--resolv-conf /etc/rancher/k3s/resolv.conf` with `1.1.1.1` and `9.9.9.9` instead of the host's Tailscale MagicDNS, default data dir) and installs the pinned
-release. `local-path` (k3s built-in) is the default StorageClass.
+## 3. NAS backup share
 
-### 3. NAS backup share
+Datasets `tank/backup/k3s-prod` and `tank/backup/home-assistant`, each with an NFS share for `10.8.10.71` and `maproot_user root`, directories `root:hrudek` mode `2750`. If the NAS is unreachable, only `local-path-backup-nas` fails.
 
-Datasets `tank/backup/k3s-prod` and `tank/backup/home-assistant`, each with
-an NFS share for host `10.8.10.71` and `maproot_user root`
-(`midclt call pool.dataset.create` / `sharing.nfs.create`), directories
-`root:hrudek` mode `2750` (the owner reads them over the read-only SMB share
-`backup`). In `kubernetes/platform/local-path-backup`, the CronJob
-`local-path-backup` writes the archive to `/var/backups/k3s-prod` on homebase
-(7 archives, 03:30); `local-path-backup-nas` (06:15) copies the newest archive
-to `tank/backup/k3s-prod` (7 archives) and mirrors Home Assistant's
-`/config/backups` to `tank/backup/home-assistant`. If the NAS is unreachable
-only the NAS job fails.
-
-The CronJobs come with the root Application (step 6); test them in step 7.
-
-### 4. Argo CD and the ESO bootstrap token
+## 4. Argo CD and the ESO token
 
 ```sh
 kubectl apply --server-side --force-conflicts -k kubernetes/bootstrap/argocd
 kubectl -n argocd rollout status deploy/argocd-repo-server deploy/argocd-server --timeout=5m
-```
-
-ESO bootstrap token: the only hand-made Secret. It holds the token of the
-read-only service account "k8s: prod" (vault "Infra", item
-`SA token k8s: prod`, ID `hrzsateqfo7p4mf2wqjqddaeq4`; the ID is used because
-`:` is not allowed in secret references). Use an `op` session that can read
-"Infra" (service account env, not the desktop app):
-
-```sh
 kubectl create namespace external-secrets
 /usr/bin/op read --no-newline 'op://Infra/hrzsateqfo7p4mf2wqjqddaeq4/password' \
   | kubectl -n external-secrets create secret generic onepassword-sa-token --from-file=token=/dev/stdin
 ```
 
-To re-bootstrap (rotated token, rebuilt cluster): delete the Secret and run the
-same command; the `onepassword` ClusterSecretStore picks it up. Synced Secrets
-survive a 1Password outage (`refreshInterval: 1h`).
+The item is `SA token k8s: prod`; it is referenced by ID because `:` is not allowed in secret references. Use a service-account `op` session, not the desktop app. To rotate: delete the Secret and run the command again.
 
-Do not apply `root.yaml` yet when you restore data: the apps would start on
-empty volumes. Restore first (step 5), then apply it (step 6).
+When restoring data, do not apply `root.yaml` yet: the apps would start on empty volumes.
 
-### 5. Restore the app data
+## 5. Restore app data
 
-Prerequisite: nothing else announces `10.8.10.90`–`.93`
-(`arping -c 2 10.8.10.90` … `.93` stays silent) and no other Zigbee2MQTT talks
-to the dongle `tcp://10.8.10.230:6638`.
-
-Create only the namespaces and PVCs first, through the `app-volumes`
-Application:
+First make sure nothing else announces `10.8.10.90`–`.93` (`arping -c 2 10.8.10.90`) and no other Zigbee2MQTT talks to the dongle.
 
 ```sh
 kubectl apply -f kubernetes/clusters/prod/app-volumes.yaml
-kubectl get pvc -A                                    # Pending (WaitForFirstConsumer)
+kubectl get pvc -A    # Pending until a pod mounts them
 ```
 
-The PVCs stay Pending until a pod mounts them (`local-path` creates the
-directory only then). Bind each PVC with a short-lived pod (mount the PVC,
-`sleep`), then unpack the newest `k3s-storage-*.tar.gz` from
-`/var/backups/k3s-prod` on homebase (or its copy on the NAS,
-`tank/backup/k3s-prod`; one directory per volume, `<pv>_<namespace>_<pvc>`)
-into `/var/lib/rancher/k3s/storage/` on homebase with ownership preserved
-(`tar -xzpf … --numeric-owner`), matching each old directory to the new PV by
-namespace and PVC name. Delete the helper pods; the PVCs stay.
+Bind each PVC with a short-lived pod, then unpack the newest `k3s-storage-*.tar.gz` (homebase `/var/backups/k3s-prod` or NAS `tank/backup/k3s-prod`) into `/var/lib/rancher/k3s/storage/` with `tar -xzpf … --numeric-owner`, matching each `<pv>_<namespace>_<pvc>` directory to the new PV by namespace and PVC name. Delete the helper pods.
 
-### 6. Root Application
+## 6. Root Application
 
 ```sh
 kubectl apply -f kubernetes/bootstrap/root.yaml
-kubectl -n argocd get applications
-```
-
-Argo CD polls every 3 minutes; refresh at once with
-`kubectl -n argocd annotate application root argocd.argoproj.io/refresh=normal --overwrite`.
-Expected: every Application Synced/Healthy. Services get their fixed IPs from
-the pool `prod-final`: Traefik `.90`, Mosquitto `.91`, LAN CoreDNS `.92`, Home
-Assistant CoIoT `.93`. A Service without a fixed IP gets one from `auto`
-(`.94`–`.99`).
-
-Checks:
-
-```sh
-kubectl get clustersecretstore onepassword            # Ready True
-kubectl -n traefik get svc traefik                    # EXTERNAL-IP 10.8.10.90
+kubectl -n argocd annotate application root argocd.argoproj.io/refresh=normal --overwrite
+kubectl -n argocd get applications                    # all Synced/Healthy
+kubectl get clustersecretstore onepassword            # Ready
+kubectl -n traefik get svc traefik                    # 10.8.10.90
 dig +short @10.8.10.92 home.beary.cloud               # 10.8.10.90
 mosquitto_sub -h 10.8.10.91 -t '$SYS/broker/version' -C 1
 kubectl get certificate -A                            # all Ready
 ```
 
-Then check `https://home.beary.cloud` (Cloudflare tunnel) and
-`https://home.rudek.dev`, that the Zigbee2MQTT logs show the coordinator on
-`tcp://10.8.10.230:6638`, and that devices report in Home Assistant.
+Then check `https://home.beary.cloud`, `https://home.rudek.dev`, the Zigbee2MQTT coordinator log and device updates in HA.
 
-### 7. First backup
+## 7. First backup
 
 ```sh
 kubectl -n local-path-backup create job --from=cronjob/local-path-backup manual-1
 kubectl -n local-path-backup logs -f job/manual-1
-ssh homebase sudo ls -lh /var/backups/k3s-prod
-```
-
-Then the NAS copy (also after any change to the NAS share; it needs a local
-archive younger than 6 h):
-
-```sh
+# NAS copy; needs a local archive younger than 6 h:
 kubectl -n local-path-backup create job --from=cronjob/local-path-backup-nas nas-copy-test
 kubectl -n local-path-backup logs -f job/nas-copy-test
-kubectl -n local-path-backup delete job nas-copy-test
+kubectl -n local-path-backup delete job manual-1 nas-copy-test
 ```
-
-## Removing an app
-
-See [new-app.md](new-app.md#remove-an-app): removing the line alone leaves the
-workload running.

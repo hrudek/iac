@@ -1,5 +1,3 @@
-// Small IPv4 and MAC helpers for input validation. No imports, unit-tested.
-
 export function parseIPv4(value: string): number | undefined {
   const parts = value.trim().split(".");
   if (parts.length !== 4) return undefined;
@@ -17,7 +15,6 @@ export function isIPv4(value: string): boolean {
   return parseIPv4(value) !== undefined;
 }
 
-/** Parse "10.8.10.1/24" into network address, prefix and broadcast address (as numbers). */
 export function parseCidr(cidr: string): { network: number; prefix: number; broadcast: number } | undefined {
   const [address, prefixText] = cidr.trim().split("/");
   if (address === undefined || prefixText === undefined || !/^\d{1,2}$/.test(prefixText)) return undefined;
@@ -29,7 +26,6 @@ export function parseCidr(cidr: string): { network: number; prefix: number; broa
   return { network, prefix, broadcast: network + size - 1 };
 }
 
-/** True when `ip` is a usable host address inside `cidr` (not the network or broadcast address). */
 export function isHostInCidr(ip: string, cidr: string): boolean {
   const address = parseIPv4(ip);
   const net = parseCidr(cidr);
@@ -38,7 +34,6 @@ export function isHostInCidr(ip: string, cidr: string): boolean {
   return address > net.network && address < net.broadcast;
 }
 
-/** Lower-case colon-separated MAC, or undefined when `value` is not a MAC address. */
 export function normalizeMac(value: string): string | undefined {
   const hex = value.trim().toLowerCase().replace(/[^0-9a-f]/g, "");
   if (hex.length !== 12 || !/^[0-9a-f:\-. ]+$/i.test(value.trim())) return undefined;

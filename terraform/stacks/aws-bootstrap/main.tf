@@ -1,7 +1,3 @@
-# IAM user that every other stack uses for the S3 state backend. Created by
-# hand on 2026-05-12 and imported here unchanged. The state bucket itself
-# (bearylabs-platform-tfstate-euc1, versioning enabled) is not managed yet.
-
 locals {
   account_id       = "872096535821"
   state_bucket_arn = "arn:aws:s3:::bearylabs-platform-tfstate-euc1"
@@ -12,9 +8,7 @@ resource "aws_iam_user" "terraform_state" {
   path = "/"
 
   lifecycle {
-    # The console stores access-key descriptions as user tags keyed by the key
-    # ID; keys are rotated by hand, so their tags stay out of Terraform.
-    # force_destroy only exists in state and shows as a diff after import.
+    # Console stores access-key descriptions as tags; force_destroy diffs after import.
     ignore_changes = [tags, force_destroy]
   }
 }

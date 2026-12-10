@@ -1,8 +1,4 @@
-// Tools over the classic UniFi Network controller API: what the Integration API lacks
-// (DHCP reservations, network DHCP settings, device IP config, firewall, port forwards).
-//
-// Every write tool: needs approval, passes the site guard (sites.ts) before any request,
-// returns `before` (the backup) and `after` (read back after the change).
+// Every write tool must need approval, go through mutate() and return `before`/`after`.
 import {
   array,
   boolean,
@@ -102,13 +98,11 @@ function idOf(object: unknown, what: string): string {
   return checkId(value);
 }
 
-// ---- shared REST helpers ----------------------------------------------------------------------
 
 async function restGet(client: ClassicClient, ref: string, collection: string, objectId: string) {
   return client.getOptional(restPath(ref, collection, objectId));
 }
 
-/** PUT the whole object with `changes` merged in, as the UniFi UI does. */
 async function restUpdate(client: ClassicClient, input: { site: string; collection: string; id: string; changes: Obj }) {
   const ref = resolveSite(input.site);
   const changes = sanitize(input.changes);
@@ -170,7 +164,6 @@ async function networks(client: ClassicClient, ref: string): Promise<Obj[]> {
   return (await client.list(restPath(ref, "networkconf"))) as Obj[];
 }
 
-/** Find the LAN a fixed IP belongs to and check it fits and is not already reserved by another client. */
 async function checkReservation(client: ClassicClient, ref: string, address: string, ip: string, networkId?: string) {
   const all = await networks(client, ref);
   const lans = all.filter((n) => typeof n.ip_subnet === "string");
@@ -195,7 +188,7 @@ async function checkReservation(client: ClassicClient, ref: string, address: str
   return network;
 }
 
-/** group/user answers [{meta: {rc, msg}, data: [user]}]; surface an inner error. */
+/** group/user nests errors as [{meta: {rc, msg}, data: [user]}]. */
 function createdUser(response: unknown): unknown {
   const first = Array.isArray(response) ? (response[0] as Obj | undefined) : undefined;
   const meta = first?.meta as { rc?: unknown; msg?: unknown } | undefined;

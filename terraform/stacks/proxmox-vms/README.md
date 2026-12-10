@@ -1,20 +1,12 @@
 # proxmox-vms
 
-VMs on `pve` (10.8.10.19). State: `s3://bearylabs-platform-tfstate-euc1/proxmox-vms/terraform.tfstate`.
+VMs on `pve` (10.8.10.19).
 
 Before the first apply:
 
-- `local` must allow snippets: `pvesm set local --content iso,vztmpl,backup,import,snippets`.
-- Export `PROXMOX_VE_API_TOKEN` as `<username>=<credential>` from the 1Password item "Proxmox API token terraform" (vault "Dev Keys").
-  The token is `root@pam!terraform` with privilege separation: its ACL on `/` grants only the custom role `TerraformProv` (Datastore.Allocate/AllocateSpace/AllocateTemplate/Audit, Pool.Audit, SDN.Audit, SDN.Use, Sys.Audit, Sys.Modify, VM.Allocate, VM.Audit, VM.Clone, VM.Config.CDROM/CPU/Cloudinit/Disk/HWType/Memory/Network/Options, VM.Console, VM.GuestAgent.Audit, VM.Migrate, VM.PowerMgmt).
-- The snippet upload uses SSH as root. The bpg provider reads `SSH_AUTH_SOCK` and ignores `IdentityAgent` in `~/.ssh/config`, so point `SSH_AUTH_SOCK` at an agent that holds the `pve` root key. `ssh -G 10.8.10.19 | grep -i identityagent` shows the one ssh uses.
-- `local-lvm` is thin-provisioned (138 GB pool); when it fills up, Proxmox pauses the VMs. Watch it (`lvs pve/data`) before adding VMs or growing disks.
+- `pvesm set local --content iso,vztmpl,backup,import,snippets`
+- `PROXMOX_VE_API_TOKEN` from 1Password "Proxmox API token terraform" (vault "Dev Keys"), format `<username>=<credential>`. Token `root@pam!terraform` with privilege separation and role `TerraformProv`.
+- The snippet upload uses SSH as root via `SSH_AUTH_SOCK` only (the provider ignores `IdentityAgent`); point it at an agent holding the `pve` root key.
+- `local-lvm` is thin (138 GB); when it fills, Proxmox pauses the VMs. Check `lvs pve/data` before adding or growing disks.
 
-```sh
-terraform init
-terraform plan
-```
-
-cloud-init gives `hrudek` key-only SSH and passwordless sudo for the first Ansible run. `ansible/playbooks/devbox.yml` then sets the password and removes the NOPASSWD rule. Keep the password out of cloud-init, because the state lives in S3.
-
-After apply, `terraform output devbox_mac_address` feeds the UniFi reservation. Then run the playbook (see `ansible/README.md`).
+Keep the user password out of cloud-init (the state is in S3); Ansible sets it. After apply, `terraform output devbox_mac_address` feeds the UniFi reservation, then run the playbook ([ansible/README.md](../../../ansible/README.md)).

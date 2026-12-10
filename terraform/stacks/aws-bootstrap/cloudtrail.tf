@@ -1,6 +1,3 @@
-# Multi-region trail for management events (ADR 0012). The first copy of
-# management events is free; the only cost is S3 storage of a few MB a month.
-
 locals {
   cloudtrail_arn = "arn:aws:cloudtrail:eu-central-1:${local.account_id}:trail/${var.cloudtrail_name}"
 }

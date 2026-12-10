@@ -1,6 +1,5 @@
 ---
-# First install with `kubectl apply --server-side` (the CRDs exceed the
-# client-side annotation limit). Afterwards the "argocd" Application (kubernetes/platform/argocd) manages it.
+# Install with `kubectl apply --server-side`: the CRDs exceed the client-side annotation limit.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: argocd

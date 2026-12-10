@@ -1,7 +1,5 @@
 # Add an app to the prod cluster
 
-For a stateless or small stateful web app on the `prod` cluster (homebase). Conventions: [conventions.md](../conventions.md).
-
 ## 1. Generate the app directory
 
 ```sh
@@ -9,59 +7,19 @@ uvx cookiecutter -o kubernetes/apps templates/app \
   app_name=myapp docker_image=ghcr.io/owner/myapp initial_tag=1.2.3 container_port=8080
 ```
 
-This creates `kubernetes/apps/myapp/` with:
-
-| File | What |
-|---|---|
-| `application.yaml` | Argo CD Application: bjw-s `app-template` chart, values from this repo |
-| `values.yaml` | chart values: image, resources, Service, Ingress on `<subdomain>.rudek.dev` (default `subdomain` = `app_name`) |
-| `kustomization.yaml` | lets the cluster kustomization include the app |
-
 The image must be multi-arch (homebase is arm64).
 
 ## 2. Secrets (optional)
 
-Put the secret into 1Password vault **"Infra"** (never into Git). Add `kubernetes/apps/myapp/manifests/externalsecret.yaml`:
-
-```yaml
----
-apiVersion: external-secrets.io/v1
-kind: ExternalSecret
-metadata:
-  name: myapp
-  namespace: myapp
-spec:
-  refreshInterval: 1h
-  secretStoreRef:
-    kind: ClusterSecretStore
-    name: onepassword
-  target:
-    name: myapp
-    creationPolicy: Owner
-  dataFrom:
-    - extract:
-        key: myapp-env   # 1Password item title; each field becomes a key
-```
-
-Add the directory as a third source in `application.yaml`:
-
-```yaml
-    - repoURL: https://github.com/hrudek/iac.git
-      targetRevision: main
-      path: kubernetes/apps/myapp/manifests
-```
-
-and use it in `values.yaml` (`envFrom: [{secretRef: {name: myapp}}]` under the container). A single key works like `kubernetes/apps/cloudflared`.
+Put the secret into 1Password vault "Infra". Copy `kubernetes/apps/cloudflared/manifests/externalsecret.yaml` to `kubernetes/apps/myapp/manifests/`, add that directory as a source in `application.yaml` (like cloudflared) and use the Secret in `values.yaml` (`envFrom`).
 
 ## 3. Storage (optional)
 
-Use `local-path` (the default StorageClass) for state; it lives on homebase's SSD and the nightly backup CronJob copies it to the NAS. Add a `pvc.yaml` like `kubernetes/apps/mosquitto/pvc.yaml`, add it to the `include` list in `kubernetes/clusters/prod/app-volumes.yaml` (that Application deploys all app PVCs, separately from the app), and mount it with `persistence:` in `values.yaml`. Do not use NFS for databases.
+Use `local-path` (default StorageClass, backed up nightly). Add a `pvc.yaml` like `kubernetes/apps/mosquitto/pvc.yaml`, add it to the `include` list in `kubernetes/clusters/prod/app-volumes.yaml`, and mount it with `persistence:` in `values.yaml`. Do not use NFS for databases.
 
-## 4. DNS and TLS
+## 4. LAN DNS
 
-- The Ingress uses Traefik (`10.8.10.90`) and cert-manager `letsencrypt-prod` (Cloudflare DNS-01).
-- The template sets the host to `<subdomain>.rudek.dev`; cert-manager's Cloudflare token covers `rudek.dev` and `beary.cloud`.
-- LAN DNS has no wildcard for `rudek.dev`: add `10.8.10.90  <subdomain>.rudek.dev` to **both** `kubernetes/platform/coredns/values.yaml` and `kubernetes/platform/coredns/Corefile.lan` (devbox secondary), then re-run the devbox playbook (`ansible/README.md`) so the devbox CoreDNS picks up the new Corefile. `*.prod.beary.cloud` already points at `.90`.
+No wildcard for `rudek.dev`: add `10.8.10.90  <subdomain>.rudek.dev` to **both** `kubernetes/platform/coredns/values.yaml` and `kubernetes/platform/coredns/Corefile.lan` (devbox secondary), then re-run the devbox playbook. `*.prod.beary.cloud` already points at `.90`.
 
 ## 5. Enable it
 
@@ -75,13 +33,7 @@ Record it in `inventory/services.yaml` (`runs_on: prod`, `source: kubernetes/app
 
 ## 6. Check and ship
 
-```sh
-mise run check
-git switch -c feat/myapp && git add -A && git commit -m "feat(apps): add myapp"
-gh pr create
-```
-
-After merge, Argo CD syncs `main` within a few minutes. Verify:
+`mise run check`, open a PR. After merge Argo CD syncs within a few minutes:
 
 ```sh
 export KUBECONFIG=~/.kube/config-prod
@@ -92,15 +44,15 @@ curl -sI https://myapp.rudek.dev | head -1
 
 ## Remove an app
 
-The `root` Application self-heals, so deleting the child Application by hand does not work: root recreates it from Git. The template's Application has no `resources-finalizer.argocd.argoproj.io` finalizer, so a plain prune would also leave the workload running.
+`root` self-heals and the template's Application has no resources finalizer, so deleting it by hand or just pruning it leaves the workload running.
 
 1. Back up PVCs with data.
-2. Add the finalizer to the child Application, so that pruning it deletes its resources too:
+2. Add the finalizer:
 
    ```sh
    kubectl -n argocd patch application myapp --type merge \
      -p '{"metadata":{"finalizers":["resources-finalizer.argocd.argoproj.io"]}}'
    ```
 
-3. In one commit, remove the line from `kubernetes/clusters/prod/kustomization.yaml`, remove the app's `pvc.yaml` from the `include` list in `kubernetes/clusters/prod/app-volumes.yaml` (if it has one), delete `kubernetes/apps/myapp/` and its entry in `inventory/services.yaml`. Merge it; root prunes the child Application, and the finalizer cascades to its workload.
-4. Check: `kubectl -n argocd get application myapp` finds nothing and `kubectl -n myapp get pods` is empty. The namespace stays (Argo CD does not delete a namespace it created with `CreateNamespace=true`), and so do PVCs annotated `Delete=false`. After the backup, remove both with `kubectl delete ns myapp`.
+3. In one commit, remove the line from `kubernetes/clusters/prod/kustomization.yaml`, remove the app's `pvc.yaml` from the `include` list in `kubernetes/clusters/prod/app-volumes.yaml` (if it has one), delete `kubernetes/apps/myapp/` and its entry in `inventory/services.yaml`. Merge.
+4. The namespace and PVCs annotated `Delete=false` stay; remove them with `kubectl delete ns myapp`.

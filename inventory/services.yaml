@@ -1,5 +1,4 @@
 ---
-# What runs where and how it is reached. Schema: schema/services.schema.json
 services:
   homeassistant:
     description: Home Assistant Container
@@ -15,9 +14,9 @@ services:
       cloudflared (home.beary.cloud). home.rudek.dev is LAN-only (CoreDNS
       answer .90, no public record); its certificate needs the cert-manager
       token to cover rudek.dev. Cast integration with known host 10.8.20.94
-      (Nest Hub Wohnzimmer, shows dashboard nest-hub-v2 since 2026-12-09, V1 nest-hub kept; docs/runbooks/homeassistant-nest-hub.md);
+      (Nest Hub Wohnzimmer, shows dashboard nest-hub-v2, V1 nest-hub kept; docs/runbooks/homeassistant.md);
       internal and external URL https://home.beary.cloud. Google Calendar
-      integration, read/write (docs/runbooks/homeassistant-google-calendar.md).
+      integration, read/write (docs/runbooks/homeassistant.md).
 
   mosquitto:
     description: MQTT broker
@@ -47,7 +46,7 @@ services:
     notes: >-
       LAN only (no cloudflared route). Shown by HA dashboard nest-hub-v2;
       token of the HA user "Nest Display" from 1Password item
-      nest-display-ha-token. docs/runbooks/homeassistant-nest-hub.md
+      nest-display-ha-token. docs/runbooks/homeassistant.md
 
   cloudflared:
     description: Cloudflare Tunnel connector for home.beary.cloud

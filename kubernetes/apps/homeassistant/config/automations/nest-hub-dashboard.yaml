@@ -1,6 +1,5 @@
 ---
-# Home Assistant automation for /config/automations.yaml, not a Kubernetes
-# manifest. Install and verify: docs/runbooks/homeassistant-nest-hub.md
+# Home Assistant automation for /config/automations.yaml, not a Kubernetes manifest. Install: docs/runbooks/homeassistant.md
 - id: nest_hub_wohnzimmer_dashboard
   alias: 'Nest Hub Wohnzimmer: show dashboard'
   description: >-

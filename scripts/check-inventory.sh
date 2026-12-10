@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Schema-validate inventory/*.yaml, then check the cross-references the
-# schemas cannot express: runs_on, parent and network names, repo paths.
 set -euo pipefail
 cd "$(dirname "$0")/../inventory"
 

@@ -10,22 +10,17 @@ UniFi OS Server with the Network application on the OCI instance `unifi` (Always
 
 ## Build
 
-Two stacks, applied in this order:
-
-- [`terraform/stacks/oci-network`](../../terraform/stacks/oci-network/README.md): VCN `cloud-vcn`, internet gateway, public subnet.
-- [`terraform/stacks/oci-unifi`](../../terraform/stacks/oci-unifi/README.md): NSG `unifi-nsg`, instance `unifi`, DNS record `unifi.beary.cloud`. `terraform/stacks/cloudflare-rudek-dev` reads its `public_ip` for `unifi-api.rudek.dev`.
-
-Credentials, cloud-init, host firewall and the instance's lifecycle rules: [oci-unifi README](../../terraform/stacks/oci-unifi/README.md).
+Apply [`oci-network`](../../terraform/stacks/oci-network/README.md), then [`oci-unifi`](../../terraform/stacks/oci-unifi/README.md), then `cloudflare-rudek-dev`.
 
 ## Inform URL
 
-Every device must inform to **`http://unifi.beary.cloud:8080/inform`**: by name, never by IP, so a new controller only needs a DNS change. A device that points elsewhere (stays "disconnected" after a move) is fixed over SSH with the site's device credentials:
+Devices inform to **`http://unifi.beary.cloud:8080/inform`**, never an IP, so moving the controller is a DNS change. Fix a stray device over SSH:
 
 ```sh
 ssh <device-user>@<device-ip> 'set-inform http://unifi.beary.cloud:8080/inform'
 ```
 
-To move the controller, change the DNS record content through a PR to `oci-unifi` (or rebuild the instance, which changes `public_ip`). Never revert a merged cutover PR to roll back; open a new PR that sets the record to the wanted address.
+To roll back a cutover, open a new PR with the wanted address; never revert the merged one.
 
 ## Backups
 
@@ -34,7 +29,7 @@ To move the controller, change the DNS record content through a PR to `oci-unifi
 | Network autobackups (`.unf`, monthly on the 1st, settings only) | on the instance: volume `uosserver_var_lib_unifi`, `backup/autobackup/` |
 | Cold copies of the old controller (2026-12-07): full host tar, volume tar, image, all `.unf`, installer | NAS `tank/backup/unifi-rebuild-2026-12` (snapshots `@pre-oci-rebuild`, `@post-cutover`); `final-old-host/` holds the last copy after the cutover |
 
-There is no scheduled full backup of the new instance yet. Before risky work, take a cold copy as in step 1 below.
+Before risky work, take a cold copy as in step 1 below.
 
 ## Layout on the host
 
@@ -47,7 +42,7 @@ There is no scheduled full backup of the new instance yet. Before risky work, ta
 
 ### Version rule
 
-The installer version must equal the version of the data. `uosserver-updater` auto-updates UniFi OS Server on the host, so the running version can be newer than `unifi_deb_url` in `oci-unifi/main.tf` and the inventory. The old host was installed as 5.1.19 and auto-updated to 5.1.42; installing 5.1.19 and restoring 5.1.42 data is a downgrade and does not start. Read `APP_VERSION` from the backup's `var/lib/uosserver/server.conf` (or the backup notes), download that installer from ui.com, verify its sha256, and set `unifi_deb_url` in the repo to it (PR) before building the new instance.
+The installer version must equal the version of the data. `uosserver-updater` auto-updates UniFi OS Server on the host, so the running version can be newer than `unifi_deb_url` in `oci-unifi/main.tf` and the inventory. A downgrade does not start. Read `APP_VERSION` from the backup's `var/lib/uosserver/server.conf` (or the backup notes), download that installer from ui.com, verify its sha256, and set `unifi_deb_url` in the repo to it (PR) before building the new instance.
 
 Keep the old controller running until step 6 succeeds. Devices follow `unifi.beary.cloud`, so the DNS change is the switch.
 
@@ -121,7 +116,7 @@ tar -I zstd -xOf uosserver-full-host.tar.zst var/lib/uosserver/server.conf | gre
 tar -I zstd -xOf var-lib-uosserver.tar.zst var/lib/uosserver/server.conf | grep -E '^(UOS_UUID|APP_VERSION|CONTAINER_VERSION)='
 ```
 
-`APP_VERSION` and `CONTAINER_VERSION` must match the fresh install from step 2 (version rule). Reading the full-host tar takes a few minutes because tar scans the whole archive.
+`APP_VERSION` and `CONTAINER_VERSION` must match the fresh install from step 2 (version rule).
 
 ### 4. Stop the fresh install and move it aside
 
@@ -177,7 +172,7 @@ curl -sk https://127.0.0.1:11443/api/system | jq '.name, .deviceState'
 sudo iptables -S INPUT | grep -E 'dport (443|8080|11443|3478|10001)'   # ports as in the oci-unifi README
 ```
 
-Then log in at `https://<new public IP>:11443` with the owner account, check the sites (Default, Drosselstr. 17a, Dachsberg) and the Network version, point `unifi.beary.cloud` at the new IP (PR to `oci-unifi`) and watch the devices reconnect: Drosselstr. 17a has 6 devices; Dachsberg has 7, of which the U7LT has been offline since 2026-07. The Executor app `unifi-network` (`/api/s/s9humrm0/stat/device`) should list all of them with `state` 1 and `last_seen` under 2 minutes. Afterwards remove the leftovers:
+Then log in at `https://<new public IP>:11443` with the owner account, check the sites (Default, Drosselstr. 17a, Dachsberg) and the Network version, point `unifi.beary.cloud` at the new IP (PR to `oci-unifi`) and watch the devices reconnect. The Executor app `unifi-network` (`/api/s/s9humrm0/stat/device`) should list all of them with `state` 1 and `last_seen` under 2 minutes. Afterwards remove the leftovers:
 
 ```sh
 sudo rm -rf /home/uosserver/.local/share/containers.fresh /var/lib/uosserver.fresh /tmp/restore

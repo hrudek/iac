@@ -1,10 +1,5 @@
 ---
-# NFS exports on the NAS (pool tank), allowed for 10.8.10.71 (homebase) only,
-# maproot root. The directories are root:hrudek 2750 on the NAS so the owner
-# can read the copies over the read-only SMB share "backup".
-# soft mount: an unreachable NAS fails the copy instead of hanging the node;
-# files are written as *.partial and renamed, so a broken copy never looks
-# complete.
+# soft mount: an unreachable NAS fails the copy instead of hanging the node.
 apiVersion: v1
 kind: PersistentVolume
 metadata:

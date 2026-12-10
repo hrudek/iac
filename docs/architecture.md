@@ -1,7 +1,5 @@
 # Architecture
 
-Machine-readable version: [`inventory/`](../inventory/).
-
 ```mermaid
 flowchart LR
   internet((Internet))
@@ -78,41 +76,33 @@ UniFi site **Drosselstr. 17a** (the controller also manages other sites, see [AG
 | vlan2-trusted | `10.8.20.0/24` | `.10–.99` | `10.8.10.92`, `10.8.10.20` |
 | vlan3-iot | `10.8.30.0/24` | `.100–.254` | `1.1.1.1` |
 
-LAN DNS (CoreDNS on `.92` and the devbox, k3s independent of it), public zones and TLS: [dns.md](dns.md).
+DNS and TLS: [dns.md](dns.md).
 
 ## Secrets
 
-1Password only ([ADR 0005](decisions/0005-secrets-in-1password-eso.md)). In the cluster, ESO reads vault "Infra" with the read-only service account "k8s: prod"; its token is the only hand-made Secret. The devbox (`~/.config/op/service-account.env`, used by dotctl and coding agents) has a service account with read/write on "Dev Keys" and "Infra"; that scope is the owner's decision (2026-12-07), so agents on the devbox can maintain infrastructure secrets.
+1Password only. ESO reads vault "Infra" with the read-only service account "k8s: prod"; its token is the only hand-made Secret. The devbox service account (`~/.config/op/service-account.env`) has read/write on "Dev Keys" and "Infra".
 
 ## Backups
 
 | What | Where | How often |
 |---|---|---|
-| `local-path` volumes (HA, Mosquitto, Z2M) | homebase `/var/backups/k3s-prod`, 7 archives; second copy NAS `tank/backup/k3s-prod` (NFS), 7 archives | nightly 03:30 (CronJob `local-path-backup`), NAS copy 06:15 (CronJob `local-path-backup-nas`); the NAS copies are mode 0600 (plaintext app secrets): `hrudek` sees them over SMB but cannot read them; HA's own backups there are 0640 |
-| Home Assistant backups | HA "local" agent in `/config/backups` (in the `local-path` archive); mirrored to NAS `tank/backup/home-assistant` (NFS) | HA automatic backup ~05:35, NAS mirror 06:15 (CronJob `local-path-backup-nas`) |
+| `local-path` volumes (HA, Mosquitto, Z2M) | homebase `/var/backups/k3s-prod`, 7 archives; second copy NAS `tank/backup/k3s-prod` (NFS), 7 archives | nightly 03:30 (`local-path-backup`), NAS copy 06:15 (`local-path-backup-nas`); NAS copies are 0600 (plaintext app secrets) |
+| Home Assistant backups | HA "local" agent in `/config/backups` (in the `local-path` archive); mirrored to NAS `tank/backup/home-assistant` (NFS) | ~05:35, NAS mirror 06:15 |
 | NAS datasets | ZFS snapshots (`tank` recursive) | daily 03:15, keep 14 |
 | VMs on `pve` (devbox, VM 210) | NAS `tank/backup/proxmox`, Proxmox storage `tank-backup` (vzdump, snapshot, zstd) | nightly 05:30, keep-daily 7, keep-weekly 4 |
-| UniFi Network (controller on `unifi`) | Network autobackups (`.unf`) inside the controller volume only; cold copies of the old controller in NAS `tank/backup/unifi-rebuild-2026-12` ([unifi.md](runbooks/unifi.md#backups)) | autobackup monthly; cold copies one-off (2026-12-07) |
+| UniFi Network (controller on `unifi`) | `.unf` autobackups inside the controller volume ([unifi.md](runbooks/unifi.md#backups)) | monthly |
 | Terraform state | S3 `bearylabs-platform-tfstate-euc1` (versioned) | on every apply |
 
-**NAS pool.** `tank` (single USB WD Elements 1 TB, lz4, atime off, weekly scrub) holds `tank/backup/{k3s-prod,home-assistant,proxmox}`, the archive `tank/archive/wd-elements` (recordsize 1M) and `tank/files` (SMB share `files`). No off-site copy yet. The owner reads `tank/archive` (read/write) and `tank/backup` (read-only) over SMB as user `hrudek`, on the LAN and over Tailscale (`hp-prodesk-600`).
+**NAS pool.** `tank` (single USB WD Elements 1 TB, lz4, atime off, weekly scrub) holds `tank/backup/{k3s-prod,home-assistant,proxmox}`, the archive `tank/archive/wd-elements` (recordsize 1M) and `tank/files` (SMB share `files`). The owner reads `tank/archive` (read/write) and `tank/backup` (read-only) over SMB as user `hrudek`, on the LAN and over Tailscale (`hp-prodesk-600`).
 
 ## Terraform state
 
-Bucket `bearylabs-platform-tfstate-euc1` (eu-central-1), IAM user `terraform-state` (`terraform/stacks/aws-bootstrap`). Agents create AWS resources as role `agent-admin`, audited by CloudTrail ([ADR 0012](decisions/0012-aws-agent-admin-role.md), [runbooks/aws.md](runbooks/aws.md)). Keys:
-
-| Key | Stack |
-|---|---|
-| `aws-bootstrap/terraform.tfstate` | `terraform/stacks/aws-bootstrap` |
-| `cloudflare-rudek-dev/terraform.tfstate` | `terraform/stacks/cloudflare-rudek-dev` |
-| `proxmox-vms/terraform.tfstate` | `terraform/stacks/proxmox-vms` |
-| `oci-network/terraform.tfstate` | `terraform/stacks/oci-network` (VCN `cloud-vcn`) |
-| `oci-unifi/terraform.tfstate` | `terraform/stacks/oci-unifi` (instance `unifi`, NSG, DNS `unifi.beary.cloud`) |
+S3 `bearylabs-platform-tfstate-euc1` (eu-central-1), key `<stack>/terraform.tfstate`, IAM user `terraform-state`. AWS: [runbooks/aws.md](runbooks/aws.md).
 
 ## Open items
 
 1. **Owner only:** delete the stale `terraform-state` access key created 2026-05-12 (not in 1Password); the guardrails deny agents ([aws.md](runbooks/aws.md#rotating-the-terraform-state-key)).
 2. **Owner only:** erase or dispose of the removed NAS SSD (Crucial MX100, old pool `nas-01`). Its `vzdump-qemu-200` archive holds the old k3s datastore and the Sealed Secrets keys in plaintext and is still recoverable from the disk.
-3. Off-site backup: nothing leaves the house. The app data has two copies besides the live volumes: the nightly archive on homebase (same disk as the data) and its copy on `tank`.
+3. No off-site backup.
 4. **Owner only:** revoke the temporary 1Password service accounts "agent: rebuild 2026-12" and "agent: rebuild infra 2026-12" and delete any env file still holding their tokens; end the AWS root session.
-5. No scheduled full (cold) backup of the `unifi` instance; only the Network app's monthly `.unf` autobackups on the instance itself ([unifi.md](runbooks/unifi.md#backups)).
+5. No scheduled cold backup of the `unifi` instance.

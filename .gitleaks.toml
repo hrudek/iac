@@ -1,8 +1,7 @@
 [extend]
 useDefault = true
 
-# SealedSecret ciphertext of the removed dus-prod cluster, still in the git
-# history that gitleaks scans. Not plaintext secrets.
+# SealedSecret ciphertext still in git history; not plaintext secrets.
 [[allowlists]]
 description = "SealedSecret ciphertext"
 paths = ['''(^|/)[^/]*sealed[^/]*\.yaml$''']

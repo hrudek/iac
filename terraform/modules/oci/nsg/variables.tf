@@ -23,7 +23,7 @@ variable "ingress_rules" {
   description = "Map of ingress rules. Key is stable Terraform resource ID — use descriptive names."
   type = map(object({
     protocol = string # "6" = TCP, "17" = UDP
-    source   = string # CIDR block
+    source   = string
     port_min = number
     port_max = number
   }))

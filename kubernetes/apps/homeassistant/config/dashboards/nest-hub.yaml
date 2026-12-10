@@ -1,8 +1,6 @@
 ---
-# Home Assistant storage dashboard "Nest Hub" (url_path nest-hub), not a
-# Kubernetes manifest. One screen for the Nest Hub Wohnzimmer (1024x600, touch):
-# core cards only; nothing opens a dialog or navigates.
-# Install and verify: docs/runbooks/homeassistant-nest-hub.md
+# Home Assistant storage dashboard, not a Kubernetes manifest. Install: docs/runbooks/homeassistant.md
+# Nothing may open a dialog or navigate.
 kiosk_mode:
   hide_header: true
   hide_sidebar: true

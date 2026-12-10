@@ -1,6 +1,5 @@
 ---
-# The page is served straight from this ConfigMap; a change reaches the pod
-# without a restart (kubelet updates the volume within about a minute).
+# Served straight from the ConfigMap volume: changes arrive without a restart.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: nest-display
