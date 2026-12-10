@@ -59,7 +59,7 @@ configMaps:
           location ~ ^/(app\.css|app\.js)$ { }
 
           # Read-only allowlist: the token here must not reach any other HA path.
-          location ~ ^/api/states/(weather\.forecast_home|sensor\.living_area_temperature|binary_sensor\.(living_area|sleeping_area|bathroom)_openings|cover\.garagentor|sensor\.waschraum_waschmaschine_(maschinenzustand|vorgangsstatus|fertigstellungszeit)|sensor\.love_note)$ {
+          location ~ ^/api/states/(weather\.forecast_home|sensor\.living_area_temperature|binary_sensor\.(living_area|sleeping_area|bathroom)_openings|cover\.garagentor|input_boolean\.wasche_wartet|sensor\.waschraum_waschmaschine_(maschinenzustand|vorgangsstatus|fertigstellungszeit)|sensor\.love_note)$ {
             limit_except GET { deny all; }
             include /etc/nginx/conf.d/ha-proxy.inc;
           }
