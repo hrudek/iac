@@ -15,6 +15,7 @@ The Nest Hub "Wohnzimmer" (`10.8.20.94`, vlan2, `media_player.wohnzimmer`) shows
 | Cast integration | known host `10.8.20.94` (mDNS does not cross VLANs) |
 | Quit helper | `pyscript.nest_hub_quit_cast_app` ([`nest_hub_cast.py`](../../kubernetes/apps/homeassistant/config/pyscript/nest_hub_cast.py)), needs pyscript `allow_all_imports: true`; call `pyscript.reload` after a change |
 | `sensor.grid_power` | template helper: `sensor.tasmota_sml_power_curr` with unit W (setting a unit on the Tasmota sensor would change its statistics) |
+| `input_boolean.wasche_wartet` | UI helper "Wäsche wartet", set by the automation [`waesche-wartet.yaml`](../../kubernetes/apps/homeassistant/config/automations/waesche-wartet.yaml) (install like the one below, id `waesche_wartet`). The washer reports `finish` for ~12 s, then powers off and exposes no door sensor, so the flag holds "Wäsche fertig" on the display until the washer is switched on again, at most one hour |
 | Hub language | frontend profile of the system user "Home Assistant Cast": `de`, 24 h. Only settable over the WebSocket API (`frontend/set_user_data`); recreating the Cast integration loses it |
 
 ### Update the automation

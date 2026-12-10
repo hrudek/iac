@@ -1,0 +1,38 @@
+---
+# Home Assistant automation for /config/automations.yaml, not a Kubernetes manifest. Install: docs/runbooks/homeassistant.md
+# The Samsung washer reports vorgangsstatus "finish" for ~12 s, then powers itself off; it exposes no door sensor.
+- id: waesche_wartet
+  alias: 'Waschmaschine: Wäsche wartet'
+  description: >-
+    Keeps input_boolean.wasche_wartet on after a wash cycle finishes so the
+    Nest Hub display shows "Wäsche fertig". Clears when the washer is
+    switched on again or after one hour.
+  mode: queued
+  triggers:
+    - trigger: state
+      entity_id: sensor.waschraum_waschmaschine_vorgangsstatus
+      to: finish
+      id: finish
+    - trigger: state
+      entity_id: binary_sensor.waschraum_waschmaschine_stromversorgung
+      from: 'off'
+      to: 'on'
+      id: clear
+    - trigger: state
+      entity_id: input_boolean.wasche_wartet
+      to: 'on'
+      for:
+        hours: 1
+      id: clear
+  actions:
+    - if:
+        - condition: trigger
+          id: finish
+      then:
+        - action: input_boolean.turn_on
+          target:
+            entity_id: input_boolean.wasche_wartet
+      else:
+        - action: input_boolean.turn_off
+          target:
+            entity_id: input_boolean.wasche_wartet
