@@ -1,16 +1,11 @@
-// Sites of the self-hosted UniFi controller and the write guard.
-//
-// The controller manages several sites; only the home network may be changed.
-// Every write, through the classic controller API or the Integration API, is
-// checked against WRITABLE_SITES before anything is sent. This module has no
-// imports so it can be unit-tested on its own (executor-apps/tests/).
+// Every write is checked against WRITABLE_SITES before sending. Keep this module import-free so it can be unit-tested alone.
 
 export interface Site {
-  /** Display name in the UniFi UI ("desc" in the classic API). */
+  /** "desc" in the classic API. */
   readonly name: string;
-  /** Site UUID used by the Integration API (/integration/v1/sites/{id}). */
+  /** Integration API site UUID. */
   readonly id: string;
-  /** Short site name used by the classic API (/api/s/{internalReference}). */
+  /** Classic API short name (/api/s/{internalReference}). */
   readonly internalReference: string;
 }
 
@@ -26,7 +21,6 @@ export const KNOWN_SITES: readonly Site[] = [
   { name: "Default", id: "88f7af54-98f8-306a-a1c7-c9349722b1f6", internalReference: "default" },
 ];
 
-/** The only sites any tool may change. Every other site is read-only. */
 export const WRITABLE_SITES: readonly Site[] = [HOME];
 
 export class SiteGuardError extends Error {
@@ -38,11 +32,7 @@ export class SiteGuardError extends Error {
 
 const SHORT_NAME = /^[a-z0-9]{1,32}$/;
 
-/**
- * Turn what a caller passes as `site` (internalReference, Integration API UUID or display name,
- * case-insensitive) into the classic API's short site name. Unknown short names pass through for
- * reads; anything else is rejected.
- */
+/** Unknown short names pass through for reads; anything else unknown is rejected. */
 export function resolveSite(input: string): string {
   const value = input.trim();
   const lower = value.toLowerCase();
@@ -77,7 +67,6 @@ function readOnlyError(site: string): SiteGuardError {
   );
 }
 
-/** Throw unless `input` names a writable site. Returns the classic short site name. */
 export function assertWritableSite(input: string): string {
   const reference = resolveSite(input);
   if (!WRITABLE_SITES.some((site) => site.internalReference === reference))
@@ -87,19 +76,11 @@ export function assertWritableSite(input: string): string {
 
 const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
-/** The controller every request goes to. Kept here (not in classic.ts) so this module has no imports. */
 export const HOST = "unifi-api.rudek.dev";
 export const ORIGIN = `https://${HOST}`;
-/** The Network application on the UniFi OS Server. */
 export const NETWORK_PREFIX = "/proxy/network";
 export const NETWORK = `${ORIGIN}${NETWORK_PREFIX}`;
 
-/**
- * Which site a Network application path belongs to, or undefined for paths outside any site.
- * `pathname` is a normalized URL pathname, with or without the /proxy/network prefix.
- * Understands the classic API (/api/s/{site}/...), the v2 API (/v2/api/site/{site}/...) and the
- * Integration API (/integration/v1/sites/{uuid}/...).
- */
 export function siteOfPath(path: string): { api: "classic" | "integration"; site: string } | undefined {
   const pathname = path.split(/[?#]/, 1)[0] ?? "";
   if (pathname.split("/").some((segment) => segment === ".." || segment === "."))
@@ -124,22 +105,11 @@ function decodeSegment(segment: string): string {
 /** Escaped ".", "/", "\\" or "%" (double encoding): servers and proxies may decode them into dot segments or separators. */
 const DANGEROUS_ESCAPE = /%2e|%2f|%5c|%25/i;
 
-/** Path segments of the Integration API: literal names or ids (UUID, 24-hex ObjectId, MAC). */
 const INTEGRATION_SEGMENT = /^(?:[A-Za-z][A-Za-z0-9_-]*|[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}|[0-9A-Fa-f]{24}|(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}|[0-9A-Fa-f]{12}|\d{1,10})$/;
 
 /**
- * The request-level guard: the single choke point every outgoing request to the controller passes
- * (ClassicClient.request and the Integration API fetch wrapper), applied to the final URL right
- * before it is sent. `url` is absolute, or a path relative to /proxy/network ("/api/s/…").
- *
- * The URL is normalized the way fetch does it (dot segments, also escaped ones like %2e%2e, are
- * resolved; "\\" becomes "/"), then: the origin must be the controller, the path must be inside the
- * Network application, and a write (any method but GET/HEAD/OPTIONS) must target a path inside a
- * writable site, without escaped ".", "/" or "\\", empty or dot segments. Writes outside any site
- * (controller settings, other sites, admin accounts) are refused. Sign-in and the health check do not
- * pass through here (see classic.ts `login`, provider.ts).
- *
- * Returns the normalized URL: send exactly this.
+ * Single choke point for every outgoing controller request; sign-in and the health check bypass it.
+ * Returns the normalized URL: send exactly this, never the original.
  */
 export function guardRequest(method: string, url: string): string {
   const verb = method.toUpperCase();
@@ -194,10 +164,6 @@ export function guardRequest(method: string, url: string): string {
 
 type FetchInput = string | URL | Request;
 
-/**
- * Wrap fetch so every Integration API request passes the site guard on the URL actually sent:
- * writes outside the writable sites, other hosts and path tricks never leave the app.
- */
 export function guardedFetch(fetch: (input: FetchInput, init?: RequestInit) => Promise<Response>) {
   return async (input: FetchInput, init?: RequestInit): Promise<Response> => {
     const method = init?.method ?? (input instanceof Request ? input.method : "GET");
@@ -209,7 +175,6 @@ export function guardedFetch(fetch: (input: FetchInput, init?: RequestInit) => P
   };
 }
 
-/** Integration API paths hold only literal names and id-like values, for reads and writes. */
 function checkIntegrationPath(verb: string, pathname: string): void {
   const rest = pathname.slice(`${NETWORK_PREFIX}/integration/`.length).split("/");
   for (const segment of rest)
@@ -220,7 +185,6 @@ function checkIntegrationPath(verb: string, pathname: string): void {
       );
 }
 
-/** True for ids the Integration API takes in its path: UUID, 24-hex ObjectId or MAC address. */
 export function isIdLike(value: string): boolean {
   return ID_LIKE.test(value);
 }
@@ -231,11 +195,7 @@ const ID_LIKE = new RegExp(ID_PATTERN);
 
 type Json = unknown;
 
-/**
- * Constrain the Integration API's id path parameters (name ending in "Id", or "mac") to ids
- * (UUID, 24-hex, MAC) in the OpenAPI document, so a value such as "..%2F..%2F<site>%2Fdevices"
- * is rejected by input validation before any URL is built. Returns a patched copy.
- */
+/** Rejects path-traversal ids like "..%2F..%2F<site>%2Fdevices" at input validation, before any URL is built. */
 export function constrainIdPathParameters<T>(document: T): T {
   const copy = JSON.parse(JSON.stringify(document)) as Json;
   const patch = (parameter: Json) => {

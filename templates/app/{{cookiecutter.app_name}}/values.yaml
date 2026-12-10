@@ -1,5 +1,5 @@
 ---
-# bjw-s app-template 3.7.3 values. Image must be multi-arch (homebase is arm64).
+# Image must be multi-arch (homebase is arm64).
 controllers:
   "{{ cookiecutter.app_name }}":
     containers:

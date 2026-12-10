@@ -1,6 +1,4 @@
-# Admin access for coding agents: docs/decisions/0012-aws-agent-admin-role.md.
-# The `agent` access key is created with the AWS CLI, not aws_iam_access_key,
-# so the secret never lands in the Terraform state.
+# The `agent` access key is created with the AWS CLI so the secret stays out of state.
 
 locals {
   agent_admin_role_arn = "arn:aws:iam::${local.account_id}:role/agent-admin"
@@ -12,8 +10,7 @@ resource "aws_iam_user" "agent" {
   path = "/"
 
   lifecycle {
-    # The console stores access-key descriptions as user tags keyed by the
-    # key ID; keys are rotated by hand, so their tags stay out of Terraform.
+    # Console stores access-key descriptions as tags; keys are rotated by hand.
     ignore_changes = [tags]
   }
 }
@@ -54,8 +51,7 @@ resource "aws_iam_role" "agent_admin" {
         Principal = { AWS = aws_iam_user.agent.arn }
         Action    = "sts:AssumeRole"
         Condition = {
-          # Session names name the host (agent-devbox, agent-hp-elitebook),
-          # so CloudTrail shows where a call came from.
+          # Session name carries the host so CloudTrail shows where a call came from.
           StringLike = { "sts:RoleSessionName" = "agent-*" }
         }
       },
@@ -68,14 +64,10 @@ resource "aws_iam_role_policy_attachment" "agent_admin" {
   policy_arn = "arn:aws:iam::aws:policy/AdministratorAccess"
 }
 
-# Guardrails (ADR 0012): the same deny statements are the inline policy
-# `guardrails` on agent-admin and the boundary `agent-boundary` every role or
-# user an agent creates must carry (RequireBoundary), so a new identity cannot
-# escape them. Size limits: inline role policies 10,240 chars, managed
-# policies 6,144 chars (whitespace not counted); current sizes in ADR 0012.
+# Shared by the agent-admin inline policy and agent-boundary so agent-created identities
+# cannot escape them. Size limits: inline 10,240 chars, managed 6,144 (excl. whitespace).
 locals {
-  # Pre-existing roles, users and their customer-managed policies that stay
-  # without the boundary and must not be changed by agents (runbook step 1).
+  # Pre-existing unbounded identities/policies agents must not change.
   protected_iam_arns = []
 
   guardrail_statements = [
@@ -92,10 +84,7 @@ locals {
       Resource = "arn:aws:cloudtrail:*:${local.account_id}:trail/${var.cloudtrail_name}"
     },
     {
-      # Log bucket and its objects, and the state bucket's configuration, are
-      # read-only for agents. CloudTrail writes through the bucket policy as a
-      # service principal, which this deny does not touch. State objects are
-      # read and written by terraform-state (backend), not by agent-admin.
+      # CloudTrail writes via the bucket policy as a service principal, unaffected by this deny.
       Sid       = "ReadOnlyBuckets"
       Effect    = "Deny"
       NotAction = ["s3:Get*", "s3:List*"]
@@ -118,8 +107,7 @@ locals {
       Resource = "arn:aws:budgets::${local.account_id}:budget/${aws_budgets_budget.monthly.name}"
     },
     {
-      # Account settings, Organizations and IAM Identity Center (which can
-      # create admin identities outside IAM and its boundaries).
+      # Identity Center could create admin identities outside IAM boundaries.
       Sid      = "NoAccountLevelChanges"
       Effect   = "Deny"
       Action   = ["organizations:*", "account:*", "sso:*", "identitystore:*"]
@@ -147,9 +135,6 @@ locals {
         "iam:Update*",
         "iam:Upload*",
       ]
-      # The role covers its inline policy `guardrails` (Put/DeleteRolePolicy)
-      # and its boundary (Put/DeleteRolePermissionsBoundary); the boundary
-      # policy covers new versions, default version and deletion.
       Resource = concat([
         aws_iam_user.agent.arn,
         aws_iam_user.terraform_state.arn,
@@ -158,9 +143,7 @@ locals {
       ], local.protected_iam_arns)
     },
     {
-      # AddUserToGroup is authorized on the group, not the user, so without
-      # this an agent could put terraform-state or agent into a new admin
-      # group. Agents do not get groups at all.
+      # AddUserToGroup is authorized on the group, so an agent could otherwise join protected users to an admin group.
       Sid      = "NoGroups"
       Effect   = "Deny"
       Action   = ["iam:AddUserToGroup", "iam:AttachGroupPolicy", "iam:PutGroupPolicy"]
@@ -179,8 +162,7 @@ locals {
       Condition = { StringNotEquals = { "iam:PermissionsBoundary" = local.agent_boundary_arn } }
     },
     {
-      # Policies of roles and users without the boundary (pre-existing ones)
-      # stay as they are. A missing boundary also matches StringNotEquals.
+      # A missing boundary also matches StringNotEquals.
       Sid    = "OnlyBoundedPolicies"
       Effect = "Deny"
       Action = [
@@ -203,14 +185,8 @@ locals {
       Resource = "*"
     },
     {
-      # iam:PermissionsBoundary is not available for most of these actions, so
-      # they are scoped by path: new roles and users go under /agent/; boundary
-      # attachment, trust policies, PassRole, user path changes and user
-      # credentials only there (bounding a pre-existing identity is the owner's
-      # job, runbook step 1). Explicitly passing a service-linked role
-      # (role/aws-service-role/*) is denied too: omit service_linked_role_arn. Role
-      # paths cannot be changed, and pre-existing identities are not under
-      # /agent/. The user `agent` (path /) stays owner-managed.
+      # iam:PermissionsBoundary is unavailable for most of these, so scope by /agent/ path.
+      # Passing service-linked roles is denied too: omit service_linked_role_arn.
       Sid    = "AgentPaths"
       Effect = "Deny"
       Action = [

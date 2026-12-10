@@ -8,8 +8,7 @@ k3s_disable:
   - traefik
   - servicelb
 k3s_write_kubeconfig_mode: "0640"
-# Host /etc/resolv.conf is Tailscale MagicDNS (100.100.100.100); pods and the
-# kubelet must not depend on it.
+# Host resolv.conf is Tailscale MagicDNS; pods and the kubelet must not depend on it.
 k3s_resolv_conf: /etc/rancher/k3s/resolv.conf
 k3s_upstream_nameservers:
   - 1.1.1.1

@@ -1,6 +1,6 @@
 # AWS account 872096535821
 
-Identities, audit trail and budget live in `terraform/stacks/aws-bootstrap` ([ADR 0012](../decisions/0012-aws-agent-admin-role.md)).
+Identities, guardrails, CloudTrail and the 10 USD budget live in `terraform/stacks/aws-bootstrap`. Only the owner applies it, from an admin session; `agent-admin` can plan it but the guardrails deny the apply. Access keys are created with the CLI, never `aws_iam_access_key`, so no secret lands in the state.
 
 | Identity | Rights | Used for |
 |---|---|---|
@@ -78,7 +78,7 @@ AWS_PROFILE=agent-admin aws sts get-caller-identity  # .../assumed-role/agent-ad
 
 - Roles and users without the boundary (the owner's and any that existed before) are off limits: no policy changes, trust changes, credentials or `iam:PassRole`.
 - IAM groups are not available: `iam:AddUserToGroup`, `iam:AttachGroupPolicy` and `iam:PutGroupPolicy` are denied on every group. Attach policies to roles (or, rarely, users) directly.
-- Also denied: anything but reads on the log bucket and on the state bucket itself (policy, versioning, lifecycle, ACLs, ...), deleting old state versions and changing state object ACLs, the budget `monthly-total`, and any Organizations, Account, IAM Identity Center (`sso`, `identitystore`) call. Full list: [ADR 0012](../decisions/0012-aws-agent-admin-role.md).
+- Also denied: anything but reads on the log bucket and on the state bucket itself (policy, versioning, lifecycle, ACLs, ...), deleting old state versions and changing state object ACLs, the budget `monthly-total`, and any Organizations, Account, IAM Identity Center (`sso`, `identitystore`) call. Full list: `terraform/stacks/aws-bootstrap/agent.tf`.
 - Who did what: `aws cloudtrail lookup-events --lookup-attributes AttributeKey=Username,AttributeValue=agent-devbox` (90 days), older events in `s3://bearylabs-platform-cloudtrail-euc1/AWSLogs/` (365 days).
 
 ## IAM audits
@@ -118,7 +118,7 @@ aws iam list-saml-providers --output text
 
 ## Bootstrap apply (owner, once)
 
-Needs the temporary IAM user `bootstrap-admin` (`AdministratorAccess`, created by the owner) with an access key as profile `aws-bootstrap-admin`. It is deleted in step 4, **before** the `agent` key exists. Done on 2026-12-07; needed again only to re-bootstrap the account.
+Needs the temporary IAM user `bootstrap-admin` (`AdministratorAccess`, created by the owner) with an access key as profile `aws-bootstrap-admin`. It is deleted in step 4, **before** the `agent` key exists. Only needed to re-bootstrap the account.
 
 ```sh
 cd terraform/stacks/aws-bootstrap
@@ -195,7 +195,7 @@ Rotation only replaces the `agent` key. Users, access keys, roles and trusts (ot
 
 ## Rotating the `terraform-state` key
 
-Owner only, from a root `aws login` session: the guardrails deny `agent-admin` every credential action on `terraform-state` (checked 2026-12-07: `iam:CreateAccessKey` → explicit deny). Agents may still read the key list (`aws iam list-access-keys`, `get-access-key-last-used`).
+Owner only, from a root `aws login` session: the guardrails deny `agent-admin` every credential action on `terraform-state`. Agents may still read the key list (`aws iam list-access-keys`, `get-access-key-last-used`).
 
 The user holds at most two keys. If it already has two, first remove the one that is **not** in 1Password (step 1), then create the new one.
 
@@ -224,5 +224,3 @@ aws iam create-access-key --user-name terraform-state --output json \
 
 3. Update `~/.aws/credentials` on the devbox and the EliteBook (`op inject` above) and check `AWS_PROFILE=terraform-state aws sts get-caller-identity` plus one `mise run tf:plan <stack>`.
 4. Deactivate `$cur_id` (`update-access-key --status Inactive`), run a plan from every host again, then delete it.
-
-State at 2026-12-07: two active keys. The one created 2026-12-06 is in 1Password and in use; the one created 2026-05-12 is not in 1Password and stale: step 1 removes it.

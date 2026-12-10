@@ -19,5 +19,4 @@ terraform {
 }
 
 provider "cloudflare" {
-  # reads CLOUDFLARE_API_TOKEN from environment
 }

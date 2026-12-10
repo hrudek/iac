@@ -1,5 +1,4 @@
 ---
-# Machines: hardware, VMs and cloud instances. Schema: schema/hosts.schema.json
 hosts:
   homebase:
     kind: hardware
@@ -48,7 +47,7 @@ hosts:
     managed_by: [terraform/stacks/proxmox-vms, ansible/playbooks/devbox.yml]
     notes: >-
       Rakazo prod+test, t3code, coding agents, CoreDNS on :53. sudo needs a
-      password (docs/decisions/0010).
+      password.
 
   hp-prodesk-600:
     kind: hardware

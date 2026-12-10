@@ -1,5 +1,4 @@
 ---
-# Services without a fixed IP get one from here (autoAssign defaults to true).
 apiVersion: metallb.io/v1beta1
 kind: IPAddressPool
 metadata:

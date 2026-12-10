@@ -1,8 +1,5 @@
 ---
-# Namespaces and local-path PVCs of the apps, created ahead of the workloads
-# so data can be restored into them first (docs/runbooks/k3s-prod.md). The PVCs
-# stay Pending (WaitForFirstConsumer) until a pod mounts them, so this app is
-# the last wave and nothing waits on it.
+# Created ahead of the workloads so data can be restored first. PVCs stay Pending until mounted, so this is the last wave.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Type-check every Executor app against the `apps` version its package.json pins,
-# then run the apps' unit tests (executor-apps/tests/, Node's test runner).
 set -euo pipefail
 cd "$(dirname "$0")/../executor-apps"
 # renovate: datasource=npm depName=typescript

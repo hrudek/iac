@@ -1,6 +1,3 @@
-# Pinned tools and tasks. `mise install` once, then `mise run check`.
-# Renovate (renovate.json) keeps the versions below current.
-
 [tools]
 terraform = "1.17.3"
 tflint = "0.66.0"

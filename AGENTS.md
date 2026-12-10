@@ -5,14 +5,14 @@ Infrastructure for the home network: k3s `prod` on `homebase`, VMs on `pve`, NAS
 ## Rules
 
 - Always `terraform plan` before `apply`; never `destroy` stateful stacks; adopt hand-made resources with `import` blocks.
-- Secrets live in 1Password only ([ADR 0005](docs/decisions/0005-secrets-in-1password-eso.md)).
+- Secrets live in 1Password only, never in Git, not even encrypted.
 - Never run two Zigbee2MQTT instances against the dongle (`tcp://10.8.10.230:6638`); never let two MetalLB instances announce `.90`–`.93`.
 - Update `inventory/` in the same PR as the change it describes. `mise run check` must pass.
 - Terraform state: S3 `bearylabs-platform-tfstate-euc1`, backend profile `terraform-state` (S3 rights only). Kubernetes: `KUBECONFIG=~/.kube/config-prod`.
 
 ## AWS
 
-Account `872096535821` ([ADR 0012](docs/decisions/0012-aws-agent-admin-role.md), [runbook](docs/runbooks/aws.md)). Build only through stacks under `terraform/stacks/`, run as `AWS_PROFILE=agent-admin`; the backend keeps `profile = "terraform-state"`. Do not touch `aws-bootstrap`, the CloudTrail trail or the IAM users `agent`/`terraform-state` (owner only). Every IAM role or user you create **must** set `path = "/agent/"` and `permissions_boundary = "arn:aws:iam::872096535821:policy/agent-boundary"`; identities outside `/agent/` without the boundary are off limits; IAM groups are not available.
+Account `872096535821` ([runbook](docs/runbooks/aws.md)). Build only through stacks under `terraform/stacks/`, run as `AWS_PROFILE=agent-admin`; the backend keeps `profile = "terraform-state"`. Do not touch `aws-bootstrap`, the CloudTrail trail or the IAM users `agent`/`terraform-state` (owner only). Every IAM role or user you create **must** set `path = "/agent/"` and `permissions_boundary = "arn:aws:iam::872096535821:policy/agent-boundary"`; identities outside `/agent/` without the boundary are off limits; IAM groups are not available.
 
 ## UniFi sites
 

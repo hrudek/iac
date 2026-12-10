@@ -1,5 +1,4 @@
-// The stock Executor "UniFi" catalog app only covers the cloud Site Manager API
-// (api.ui.com), not a local controller. Overview and site guard: ../README.md.
+// The stock Executor "UniFi" catalog app only covers the cloud Site Manager API, not a local controller.
 import { decodeJson, defineApp, json, record, router, withApprovals } from "apps";
 import { always } from "apps/operations/approval";
 import { liveOpenapiRouter } from "apps/openapi";
@@ -28,7 +27,6 @@ IPs / DHCP reservations, DHCP settings, device IP config, firewall and port forw
 { before, after }, keep \`before\` as the backup.
 `;
 
-// The Integration API account is app-scoped: tools take the API's own input, no accountId.
 export default defineApp({ ...requirements, icons }, async ({ app, cache, fetch, signal }) => {
   const account = app.accounts.unifi;
   const document = await cache.forAccount(account).get({
@@ -40,7 +38,6 @@ export default defineApp({ ...requirements, icons }, async ({ app, cache, fetch,
   });
   const integration = withApprovals(
     liveOpenapiRouter({
-      // Id path parameters must look like ids before any URL is built (see sites.ts).
       source: { document: constrainIdPathParameters(document) },
       baseUrl: INTEGRATION_BASE,
       allowedOrigin: ORIGIN,
@@ -58,7 +55,6 @@ export default defineApp({ ...requirements, icons }, async ({ app, cache, fetch,
       signal,
       account,
     }),
-    // Every write (create/update/delete, device/port/client actions) needs approval.
     (tool) => (tool.kind === "mutation" ? always() : undefined),
   );
   return {

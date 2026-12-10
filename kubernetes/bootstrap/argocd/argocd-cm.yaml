@@ -1,6 +1,5 @@
 ---
-# Report child Application health to the parent so sync-waves in the
-# app-of-apps wait for each wave to be Healthy before starting the next.
+# Needed so app-of-apps sync-waves wait for each wave to be Healthy.
 apiVersion: v1
 kind: ConfigMap
 metadata:

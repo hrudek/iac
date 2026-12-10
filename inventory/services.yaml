@@ -1,5 +1,4 @@
 ---
-# What runs where and how it is reached. Schema: schema/services.schema.json
 services:
   homeassistant:
     description: Home Assistant Container

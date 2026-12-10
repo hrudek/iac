@@ -1,0 +1,79 @@
+# Home Assistant
+
+Git holds the sources under `kubernetes/apps/homeassistant/config/`; HA keeps the live copies in `/config` (`.storage`, `automations.yaml`). Copy UI edits back to Git.
+
+- Never run heavy commands inside the HA pod (recursive `grep`/`find`, loading the database or large `.storage` files): the 2 GiB limit OOM-kills HA. `kubectl cp` files out instead.
+- After an HA restart, check that the four Versatile Thermostat `climate.*_heating` entities are `heat` with their usual preset; they can come back `off`.
+
+## Nest Hub
+
+The Nest Hub "Wohnzimmer" (`10.8.20.94`, vlan2, `media_player.wohnzimmer`) shows dashboard `nest-hub-v2` via Google Cast; `nest-hub` (V1) is the fallback. The automation [`nest-hub-dashboard.yaml`](../../kubernetes/apps/homeassistant/config/automations/nest-hub-dashboard.yaml) recasts after an HA start, a hub reboot and when the session drops (~10 min), and only when the hub is `off` (home screen), so other cast apps are left alone.
+
+| What | Value |
+|---|---|
+| Internal and external URL | `https://home.beary.cloud`; must resolve and have a valid certificate from vlan2 |
+| Cast integration | known host `10.8.20.94` (mDNS does not cross VLANs) |
+| Quit helper | `pyscript.nest_hub_quit_cast_app` ([`nest_hub_cast.py`](../../kubernetes/apps/homeassistant/config/pyscript/nest_hub_cast.py)), needs pyscript `allow_all_imports: true`; call `pyscript.reload` after a change |
+| `sensor.grid_power` | template helper: `sensor.tasmota_sml_power_curr` with unit W (setting a unit on the Tasmota sensor would change its statistics) |
+| Hub language | frontend profile of the system user "Home Assistant Cast": `de`, 24 h. Only settable over the WebSocket API (`frontend/set_user_data`); recreating the Cast integration loses it |
+
+### Update the automation
+
+```sh
+export KUBECONFIG=~/.kube/config-prod
+f=kubernetes/apps/homeassistant/config/automations/nest-hub-dashboard.yaml
+kubectl -n homeassistant exec deploy/homeassistant -- cp -p /config/automations.yaml /config/automations.yaml.bak-$(date +%Y%m%d-%H%M%S)
+kubectl -n homeassistant exec deploy/homeassistant -- grep -c nest_hub_wohnzimmer_dashboard /config/automations.yaml   # 0: append; 1: replace in the UI editor
+sed -n '/^- id:/,$p' "$f" | kubectl -n homeassistant exec -i deploy/homeassistant -- sh -c 'cat >> /config/automations.yaml'
+```
+
+Then Developer tools → YAML → reload automations. Switch V1/V2 with `dashboard_path` in the `cast.show_lovelace_view` step.
+
+### V1 dashboard
+
+Raw configuration editor, paste [`nest-hub.yaml`](../../kubernetes/apps/homeassistant/config/dashboards/nest-hub.yaml). One screen at 1024x600 without scrolling, even with every alert tile visible. Give every tile `tap_action`, `hold_action`, `double_tap_action` and `icon_tap_action` (otherwise a tap opens a dialog). No pop-ups, sliders or navigation: the hub's CPU is too slow.
+
+The footer shows `sensor.love_note`, a UI template helper. Its lines are private and exist only in HA (and its backups). To recreate: Helpers → Template sensor `Love note`:
+
+```jinja
+{%- set lines = ["<line 1>", "<line 2>"] -%}
+{{ lines[now().date().toordinal() % (lines | count)] }}
+```
+
+### V2 page (`nest-display`)
+
+[`nest-hub-v2.yaml`](../../kubernetes/apps/homeassistant/config/dashboards/nest-hub-v2.yaml) is a full-screen webpage card for `https://nest.prod.beary.cloud/`, served by [`kubernetes/apps/nest-display`](../../kubernetes/apps/nest-display). The cast receiver is cross-origin and cannot use the HA session, so nginx proxies only the needed `GET`s and adds the token itself.
+
+- Token: HA user "Nest Display" (`system-read-only`), 1Password "Infra" item `nest-display-ha-token`. After rotating, `kubectl -n nest-display rollout restart deploy/nest-display`. Revoke by deleting the user.
+- Page: edit `manifests/site/`; test with `?now=2026-12-11T15:10`. Calendar event times are wrong; the page parses them from the title (`Spät 13:00 - 20:30 Uhr`).
+
+### Swipe-close module
+
+Settings → Dashboards → Resources → the `data:text/javascript;base64,…` entry, replace with:
+
+```sh
+printf 'data:text/javascript;base64,%s\n' "$(base64 -w0 kubernetes/apps/homeassistant/config/resources/bubble-popup-swipe-close.js)"
+```
+
+### Troubleshooting
+
+```sh
+uv run -q --with pychromecast python -c '
+import pychromecast
+cc = pychromecast.get_chromecast_from_host(("10.8.20.94", 8009, None, None, None))
+cc.wait(timeout=10); print(cc.status.app_id, cc.status.display_name)'
+```
+
+`A078F6B0` is the HA dashboard, `E8C28D3C` the home screen.
+
+- **Stuck on the HA splash** (`playing`, `app_id` `A078F6B0`, no `media_title`): the receiver ignores HA, so `media_player.turn_off` fails. The automation quits the app via the pyscript helper and recasts. By hand: `cc.quit_app()`.
+- **Never reload the Google Cast config entry**: it ends in `failed_unload`; only an HA restart fixes it.
+- **`NotConnected … :8009`**: the hub itself refuses Cast; restart it from the Google Home app or unplug it.
+
+## Google Calendar
+
+Core Google Calendar integration, read/write (`google.create_event` works). The OAuth client lives in the calendar owner's Google Cloud project: Web application, redirect `https://my.home-assistant.io/redirect/oauth`, app **published** (in *Testing* the token expires after 7 days). Client ID and secret are in the owner's 1Password and HA's application credential "Google Calendar".
+
+Shared household calendar: `calendar.familie_partner`. `calendar.home_*` comes from the heating integration.
+
+On "Reauthentication required", start the repair in HA and sign in with the owner's account. The flow ends on a blank `/auth/external/callback` page; that is expected.

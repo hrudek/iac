@@ -1,6 +1,5 @@
 "use strict";
-// Nest Hub display. Data comes from the same-origin proxy (nginx), which only
-// forwards the GET paths below to Home Assistant and adds the token itself.
+// The nginx proxy only forwards an allowlist of GET paths; keep requests in sync with values.yaml.
 // ?now=2026-12-11T15:10 shifts the clock for testing.
 
 const ENTITIES = {
@@ -223,7 +222,6 @@ function fit() {
   $("screen").style.transform = "scale(" + k + ")";
 }
 
-// Redraw on each minute boundary; no per-second work.
 function tick() {
   render();
   setTimeout(tick, 60000 - (now().getTime() % 60000) + 50);

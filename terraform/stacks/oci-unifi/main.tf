@@ -8,7 +8,6 @@ locals {
     Owner       = "bearylabs"
   }
 
-  # UniFi OS Server 5.1.42, arm64 installer from ui.com/download/software/unifi-os-server
   unifi_deb_url = "https://fw-download.ubnt.com/data/unifi-os-server/f730-linux-arm64-5.1.42-d2bca8bd-d6fc-4d20-99e5-b78235843c2f.42-arm64"
 
   availability_domain = data.oci_identity_availability_domains.ads.availability_domains[var.availability_domain_index].name
@@ -125,7 +124,7 @@ resource "cloudflare_dns_record" "unifi" {
   name    = "unifi.beary.cloud"
   type    = "A"
   content = module.unifi.public_ip
-  ttl     = 1     # auto (CF-managed)
+  ttl     = 1
   proxied = false # UniFi devices must reach the real IP for inform + STUN
   comment = "terraform managed"
 }

@@ -1,5 +1,4 @@
 // Home Assistant inline data: resource, not served from /config/www.
-// Install: docs/runbooks/homeassistant-nest-hub.md
 (() => {
   if (window.__bubblePopupSwipeCloseV12) return;
   window.__bubblePopupSwipeCloseV12 = true;

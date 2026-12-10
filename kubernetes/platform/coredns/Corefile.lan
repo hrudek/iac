@@ -1,4 +1,3 @@
-# LAN DNS for the devbox CoreDNS container (10.8.10.20).
 # Keep the answers identical to the cluster CoreDNS (10.8.10.92).
 beary.cloud:53 {
     errors

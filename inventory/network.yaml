@@ -1,7 +1,5 @@
 ---
-# UniFi site, VLANs, IP plan, DNS and fixed addresses. Read from the
-# controller on 2026-12-07. MAC addresses live in UniFi only.
-# Schema: schema/network.schema.json
+# MAC addresses live in UniFi only.
 site:
   name: Drosselstr. 17a
   id: 0ed0e32b-8b12-3617-b01c-0eefc26a3af2
@@ -9,7 +7,7 @@ site:
   controller: unifi.beary.cloud
   api: unifi-api.rudek.dev
 
-# Same layout in every VLAN (docs/decisions/0007-ip-plan.md).
+# Same layout in every VLAN.
 ip_plan:
   - {from: 1, to: 1, use: gateway}
   - {from: 2, to: 19, use: network gear (static on the device)}
@@ -67,7 +65,6 @@ dns:
     - {name: rudek.dev, provider: cloudflare, status: primary, terraform: terraform/stacks/cloudflare-rudek-dev}
     - {name: beary.cloud, provider: cloudflare, status: legacy}
 
-# UniFi fixed-IP reservations (summary).
 reservations:
   - {network: vlan1-infra, ip: 10.8.10.19, name: pve}
   - {network: vlan1-infra, ip: 10.8.10.20, name: devbox}

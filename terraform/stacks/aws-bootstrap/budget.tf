@@ -1,4 +1,3 @@
-# Cost alarm (ADR 0012): mail at 80 % of actual and 100 % of forecast spend.
 resource "aws_budgets_budget" "monthly" {
   name         = "monthly-total"
   budget_type  = "COST"

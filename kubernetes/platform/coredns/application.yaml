@@ -1,5 +1,4 @@
 ---
-# LAN DNS on 10.8.10.92 (pool prod-final).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

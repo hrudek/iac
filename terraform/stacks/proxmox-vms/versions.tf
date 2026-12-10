@@ -18,11 +18,10 @@ terraform {
   }
 }
 
-# Token from PROXMOX_VE_API_TOKEN ("user@realm!id=secret").
 # SSH (root via ssh-agent) is needed to upload the cloud-init snippet.
 provider "proxmox" {
   endpoint = var.proxmox_endpoint
-  insecure = true # self-signed certificate
+  insecure = true
 
   ssh {
     agent    = true

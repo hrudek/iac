@@ -1,8 +1,5 @@
 ---
-# Zigbee2MQTT with SONOFF Dongle Max (Dongle-M, EFR32MG24 / EmberZNet) over TCP.
-# Git is authoritative for settings via ZIGBEE2MQTT_CONFIG_* env vars.
-# configuration.yaml on the PVC is only seeded once; Z2M writes device names,
-# groups and generated network keys there. Back up the PVC (coordinator_backup.json!).
+# configuration.yaml on the PVC is seeded once, then holds device names and network keys: back up the PVC.
 controllers:
   zigbee2mqtt:
     # Only one client may hold the coordinator connection.
@@ -32,10 +29,7 @@ controllers:
           ZIGBEE2MQTT_CONFIG_FRONTEND_ENABLED: "true"
           ZIGBEE2MQTT_CONFIG_FRONTEND_PORT: "8080"
           ZIGBEE2MQTT_CONFIG_ADVANCED_LOG_OUTPUT: '["console"]'
-        # On "Adapter disconnected" (e.g. ASH_NCP_FATAL_ERROR) Z2M stops its
-        # extensions, which closes the frontend listener, then hangs in
-        # zigbee.stop() without exiting. A dead :8080 therefore means a dead
-        # adapter. Deliberately not MQTT-based: a broker blip must not restart Z2M.
+        # On adapter loss Z2M closes :8080 but hangs without exiting. Not MQTT-based: a broker blip must not restart Z2M.
         probes:
           startup:
             enabled: true

@@ -1,12 +1,8 @@
 #!/usr/bin/env bash
-# Render everything the prod cluster syncs and validate it with kubeconform:
-#   1. every kustomization (kustomize build)
-#   2. every plain manifest directory that an Application points at
-#   3. every Helm chart an Application installs, with its values file from this repo
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-kube_version=1.35.0 # k3s v1.35.4 on homebase
+kube_version=1.35.0 # keep in step with k3s on homebase
 kubeconform_args=(
   -strict -summary -output text
   -kubernetes-version "$kube_version"

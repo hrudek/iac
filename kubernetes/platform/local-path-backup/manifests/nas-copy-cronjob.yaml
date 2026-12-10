@@ -1,15 +1,6 @@
 ---
-# Second copy on the NAS (pool tank, nas-volumes.yaml), separate from the
-# local archive job on purpose: the NFS volumes are mounted before the
-# container starts, so an unreachable NAS only fails this job (pod stuck in
-# ContainerCreating until activeDeadlineSeconds, Job failed) and never the
-# local archive at 03:30.
-# 1. Newest homebase archive (/var/backups/k3s-prod, must be < 6 h old, i.e.
-#    from tonight's local run) -> tank/backup/k3s-prod, keep 7.
-# 2. Home Assistant's own backups (/config/backups, HA "local" agent, automatic
-#    backup ~05:35) -> tank/backup/home-assistant, mirrored (deleted on the NAS
-#    when HA's retention deletes them locally; tank snapshots keep 14 days).
-# The NAS directories are setgid root:hrudek 2750; HA backups are written 0640.
+# Separate from the local archive job on purpose: NFS mounts happen before the container starts,
+# so an unreachable NAS fails only this job. Must run after the local archive (< 6 h old check).
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -39,8 +30,7 @@ spec:
                 - |
                   umask 027
                   fail=0
-                  # copy SRC DIR MODE: write as .partial, check the size, rename.
-                  # An existing file is skipped only if its size matches.
+                  # Write as .partial, check the size, rename, so a broken copy never looks complete.
                   copy() {
                     n=$(basename "$1")
                     if [ -e "$2/$n" ] && [ "$(stat -c %s "$1")" = "$(stat -c %s "$2/$n")" ]; then return 0; fi
@@ -60,8 +50,7 @@ spec:
                     echo "no local archive from the last 6 h (local job failed?), nothing copied"
                     fail=1
                   else
-                    # 0600: the archive holds plaintext app secrets (HA secrets, Z2M network key).
-                    # hrudek still sees name, size and date over SMB, but cannot read it.
+                    # 0600: the archive holds plaintext app secrets and the NAS share is readable over SMB.
                     copy "$latest" /nas/k3s-prod 600 || fail=1
                     ls -1 /nas/k3s-prod/k3s-storage-*.tar.gz | sort -r | tail -n +8 | xargs -r rm -f
                   fi

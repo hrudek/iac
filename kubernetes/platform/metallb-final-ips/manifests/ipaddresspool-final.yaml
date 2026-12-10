@@ -1,5 +1,4 @@
 ---
-# Fixed service IPs: .90 Traefik, .91 Mosquitto, .92 LAN CoreDNS, .93 HA CoIoT.
 # autoAssign false: only Services that request one of these IPs get it.
 apiVersion: metallb.io/v1beta1
 kind: IPAddressPool
