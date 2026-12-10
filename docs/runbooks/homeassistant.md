@@ -46,6 +46,7 @@ The footer shows `sensor.love_note`, a UI template helper. Its lines are private
 
 - Token: HA user "Nest Display" (`system-read-only`), 1Password "Infra" item `nest-display-ha-token`. After rotating, `kubectl -n nest-display rollout restart deploy/nest-display`. Revoke by deleting the user.
 - Page: edit `manifests/site/`; test with `?now=2026-12-11T15:10`. Calendar event times are wrong; the page parses them from the title (`Spät 13:00 - 20:30 Uhr`).
+- Waste pickups: nginx proxies the public ENNI feed (`abfallkalender.enni.de/ics-kalender/drosselstrasse`, no login) as `/abfall.ics`; the page loads it hourly, keeps only Gelber Sack, Papier ("Blaue Tonne") and Restabfall (`WASTE` in `app.js`) and lists the next pickup day under "Demnächst" until noon on that day.
 
 ### Swipe-close module
 
