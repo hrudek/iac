@@ -36,7 +36,7 @@ vlans:
     subnet: 10.8.30.0/24
     gateway: 10.8.30.1
     dhcp: {start: 10.8.30.100, stop: 10.8.30.254, dns: [1.1.1.1]}
-    notes: Pool shrunk from .6-.254 on 2026-12-06; existing devices keep their reservations below .100.
+    notes: Existing devices keep their reservations below .100.
 
 devices:
   - {name: USG 3P, ip: 10.8.10.1, role: gateway}

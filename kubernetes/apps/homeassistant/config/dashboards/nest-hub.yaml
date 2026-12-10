@@ -1,5 +1,6 @@
 ---
-# Home Assistant storage dashboard, not a Kubernetes manifest. Nothing may open a dialog or navigate.
+# Home Assistant storage dashboard, not a Kubernetes manifest. Install: docs/runbooks/homeassistant.md
+# Nothing may open a dialog or navigate.
 kiosk_mode:
   hide_header: true
   hide_sidebar: true

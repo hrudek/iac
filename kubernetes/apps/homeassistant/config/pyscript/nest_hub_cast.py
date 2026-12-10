@@ -4,7 +4,7 @@ While the HA cast app runs without a view, pychromecast's HomeAssistantControlle
 blocks HA's own connection to the hub waiting for the receiver, so
 media_player.turn_off fails with "Failed to execute quit app". A new connection
 still works. Needs pyscript with allow_all_imports: true.
-Install and verify: docs/runbooks/homeassistant-nest-hub.md
+Install and verify: docs/runbooks/homeassistant.md
 """
 
 import pychromecast

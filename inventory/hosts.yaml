@@ -97,5 +97,5 @@ hosts:
     managed_by: [terraform/stacks/oci-network, terraform/stacks/oci-unifi]
     notes: >-
       Public IP behind unifi.beary.cloud (unproxied) and unifi-api.rudek.dev (proxied).
-      Tailscale unifi.tail22a17.ts.net (tag:server, SSH as ubuntu). Built and restored
-      from the old controller on 2026-12-07. Runbook: docs/runbooks/unifi.md.
+      Tailscale unifi.tail22a17.ts.net (tag:server, SSH as ubuntu). Restored
+      from the old controller. Runbook: docs/runbooks/unifi.md.
