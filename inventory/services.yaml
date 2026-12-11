@@ -14,7 +14,7 @@ services:
       cloudflared (home.beary.cloud). home.rudek.dev is LAN-only (CoreDNS
       answer .90, no public record); its certificate needs the cert-manager
       token to cover rudek.dev. Cast integration with known host 10.8.20.94
-      (Nest Hub Wohnzimmer, shows dashboard nest-hub-v2, V1 nest-hub kept; docs/runbooks/homeassistant.md);
+      (Nest Hub Wohnzimmer, shows only dashboard nest-hub-v2 and stops other cast apps, V1 nest-hub kept; docs/runbooks/homeassistant.md);
       internal and external URL https://home.beary.cloud. Google Calendar
       integration, read/write; Alexa Devices integration (Amazon login with
       authenticator OTP) for Echo/Fire TV timers (docs/runbooks/homeassistant.md).

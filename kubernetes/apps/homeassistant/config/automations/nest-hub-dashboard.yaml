@@ -3,11 +3,12 @@
 - id: nest_hub_wohnzimmer_dashboard
   alias: 'Nest Hub Wohnzimmer: show dashboard'
   description: >-
-    Casts the Nest Hub V2 dashboard to the Nest Hub after an HA start, after
-    the hub has been on its home screen for a minute (reboot, idle, dropped
-    cast session) and every 10 minutes as a fallback. If the HA cast app
-    runs without a view for 30 seconds, it quits the app so the next run
-    casts again; casting into that app fails.
+    Keeps the Nest Hub V2 dashboard on the Nest Hub, which has no touch lock.
+    Casts it after an HA start, after the hub has been on its home screen for
+    10 seconds and every 10 minutes as a fallback. Any other cast app that
+    runs for 10 seconds is stopped and replaced by the dashboard. If the HA
+    cast app runs without a view for 30 seconds, it quits the app so the next
+    run casts again; casting into that app fails.
   mode: single
   max_exceeded: silent
   triggers:
@@ -18,13 +19,20 @@
       entity_id: media_player.wohnzimmer
       to: 'off'
       for:
-        minutes: 1
+        seconds: 10
     - trigger: template
       value_template: &no_view >-
         {{ is_state_attr('media_player.wohnzimmer', 'app_id', 'A078F6B0')
            and state_attr('media_player.wohnzimmer', 'media_title') in [none, ''] }}
       for:
         seconds: 30
+    # The home screen and ambient mode report `off` without an app_id.
+    - trigger: template
+      value_template: &other_app >-
+        {{ states('media_player.wohnzimmer') not in ['off', 'unavailable', 'unknown']
+           and state_attr('media_player.wohnzimmer', 'app_id') not in [none, '', 'A078F6B0'] }}
+      for:
+        seconds: 10
     - trigger: time_pattern
       minutes: /10
   conditions: []
@@ -48,6 +56,22 @@
                   value_template: "{{ not wait.completed }}"
               then:
                 - action: pyscript.nest_hub_quit_cast_app
+        - conditions:
+            - condition: template
+              value_template: *other_app
+          sequence:
+            - action: media_player.turn_off
+              target:
+                entity_id: media_player.wohnzimmer
+              continue_on_error: true
+            - wait_template: "{{ is_state('media_player.wohnzimmer', 'off') }}"
+              timeout: 15
+            # Casting launches the HA cast app over whatever still runs.
+            - action: cast.show_lovelace_view
+              data:
+                entity_id: media_player.wohnzimmer
+                dashboard_path: nest-hub-v2
+                view_path: home
         - conditions:
             - condition: state
               entity_id: media_player.wohnzimmer

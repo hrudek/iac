@@ -7,7 +7,7 @@ Git holds the sources under `kubernetes/apps/homeassistant/config/`; HA keeps th
 
 ## Nest Hub
 
-The Nest Hub "Wohnzimmer" (`10.8.20.94`, vlan2, `media_player.wohnzimmer`) shows dashboard `nest-hub-v2` via Google Cast; `nest-hub` (V1) is the fallback. The automation [`nest-hub-dashboard.yaml`](../../kubernetes/apps/homeassistant/config/automations/nest-hub-dashboard.yaml) recasts after an HA start, a hub reboot and when the session drops (~10 min), and only when the hub is `off` (home screen), so other cast apps are left alone.
+The Nest Hub "Wohnzimmer" (`10.8.20.94`, vlan2, `media_player.wohnzimmer`) shows dashboard `nest-hub-v2` via Google Cast; `nest-hub` (V1) is the fallback. The automation [`nest-hub-dashboard.yaml`](../../kubernetes/apps/homeassistant/config/automations/nest-hub-dashboard.yaml) keeps it there, since the hub has no touch lock: it recasts 10 s after the hub falls back to its home screen or ambient mode (`off`, no `app_id`), after an HA start and every 10 min as a fallback, and stops any other cast app (YouTube, Spotify, a cast from a phone) after 10 s and casts the dashboard again. Digital Wellbeing filters and Quick Gestures (off) are set by hand in the Google Home app.
 
 | What | Value |
 |---|---|
