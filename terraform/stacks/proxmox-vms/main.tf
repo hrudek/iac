@@ -51,7 +51,7 @@ resource "proxmox_virtual_environment_vm" "devbox" {
     datastore_id = "local-lvm"
     import_from  = proxmox_download_file.ubuntu_2604.id
     interface    = "scsi0"
-    size         = 120
+    size         = 185
     discard      = "on"
     iothread     = true
     ssd          = true

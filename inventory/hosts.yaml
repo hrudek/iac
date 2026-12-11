@@ -41,7 +41,7 @@ hosts:
     network: vlan1-infra
     cpu: 6
     memory_gb: 13
-    disk_gb: 120
+    disk_gb: 185
     roles: [devbox, lan-dns-secondary]
     status: active
     managed_by: [terraform/stacks/proxmox-vms, ansible/playbooks/devbox.yml]
