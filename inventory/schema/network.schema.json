@@ -153,6 +153,24 @@
           {"required": ["range", "count"], "not": {"required": ["ip"]}}
         ]
       }
+    },
+    "firewall_rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "ruleset", "index", "action", "protocol", "source", "destination"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string"},
+          "ruleset": {"enum": ["LAN_IN", "LAN_OUT", "LAN_LOCAL", "WAN_IN", "WAN_OUT", "WAN_LOCAL", "GUEST_IN", "GUEST_OUT", "GUEST_LOCAL"]},
+          "index": {"type": "integer", "minimum": 2000},
+          "action": {"enum": ["accept", "drop", "reject"]},
+          "protocol": {"type": "string"},
+          "source": {"type": "string"},
+          "destination": {"type": "string"},
+          "notes": {"type": "string"}
+        }
+      }
     }
   },
   "$defs": {

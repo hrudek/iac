@@ -7,12 +7,13 @@ Git holds the sources under `kubernetes/apps/homeassistant/config/`; HA keeps th
 
 ## Nest Hub
 
-The Nest Hub "Wohnzimmer" (`10.8.20.94`, vlan2, `media_player.wohnzimmer`) shows dashboard `nest-hub-v2` via Google Cast; `nest-hub` (V1) is the fallback. The automation [`nest-hub-dashboard.yaml`](../../kubernetes/apps/homeassistant/config/automations/nest-hub-dashboard.yaml) keeps it there, since the hub has no touch lock: it recasts 10 s after the hub falls back to its home screen or ambient mode (`off`, no `app_id`), after an HA start and every 10 min as a fallback, and stops any other cast app (YouTube, Spotify, a cast from a phone) after 10 s and casts the dashboard again. Digital Wellbeing filters and Quick Gestures (off) are set by hand in the Google Home app.
+The Nest Hub "Wohnzimmer" (`10.8.30.36`, vlan3-iot on SSID "Susi IoT", `media_player.wohnzimmer`) shows dashboard `nest-hub-v2` via Google Cast; `nest-hub` (V1) is the fallback. The automation [`nest-hub-dashboard.yaml`](../../kubernetes/apps/homeassistant/config/automations/nest-hub-dashboard.yaml) keeps it there, since the hub has no touch lock: it recasts 10 s after the hub falls back to its home screen or ambient mode (`off`, no `app_id`), after an HA start and every 10 min as a fallback, and stops any other cast app (YouTube, Spotify, a cast from a phone) after 10 s and casts the dashboard again. Digital Wellbeing filters and Quick Gestures (off) are set by hand in the Google Home app.
 
 | What | Value |
 |---|---|
-| Internal and external URL | `https://home.beary.cloud`; must resolve and have a valid certificate from vlan2 |
-| Cast integration | known host `10.8.20.94` (mDNS does not cross VLANs) |
+| Internal and external URL | `https://home.beary.cloud`; must resolve and have a valid certificate from vlan3 (DHCP DNS `1.1.1.1`, so the public Cloudflare record) |
+| Cast integration | known host `10.8.30.36` (mDNS does not cross VLANs). After a hub reset or Wi-Fi rejoin the hub can come back with a new Cast UUID: HA then adds a second `media_player`, and the automation's `media_player.wohnzimmer` stays unavailable until the new entity is renamed to it |
+| Network | SSID "Susi IoT" (vlan3-iot), fixed IP in UniFi. A per-client VLAN override does not work for Wi-Fi clients here: to move the hub, rejoin it to the SSID in the Google Home app. USG rule "Block trusted → Nest Hub" (LAN_IN, drop vlan2-trusted → `10.8.30.36`) keeps phones off the hub; otherwise Android shows HA's permanent cast session as a "Home Assistant Lovelace · Wohnzimmer" media notification. HA casts from vlan1 and is not affected |
 | Quit helper | `pyscript.nest_hub_quit_cast_app` ([`nest_hub_cast.py`](../../kubernetes/apps/homeassistant/config/pyscript/nest_hub_cast.py)), needs pyscript `allow_all_imports: true`; call `pyscript.reload` after a change |
 | `sensor.grid_power` | template helper: `sensor.tasmota_sml_power_curr` with unit W (setting a unit on the Tasmota sensor would change its statistics) |
 | `input_boolean.wasche_wartet` | UI helper "Wäsche wartet", set by the automation [`waesche-wartet.yaml`](../../kubernetes/apps/homeassistant/config/automations/waesche-wartet.yaml) (install like the one below, id `waesche_wartet`). The washer reports `finish` for ~12 s, then powers off and exposes no door sensor, so the flag holds "Wäsche fertig" on the display until the washer is switched on again, at most one hour |
@@ -64,7 +65,7 @@ printf 'data:text/javascript;base64,%s\n' "$(base64 -w0 kubernetes/apps/homeassi
 ```sh
 uv run -q --with pychromecast python -c '
 import pychromecast
-cc = pychromecast.get_chromecast_from_host(("10.8.20.94", 8009, None, None, None))
+cc = pychromecast.get_chromecast_from_host(("10.8.30.36", 8009, None, None, None))
 cc.wait(timeout=10); print(cc.status.app_id, cc.status.display_name)'
 ```
 

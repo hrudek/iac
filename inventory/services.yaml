@@ -13,7 +13,7 @@ services:
       .93 is the Shelly CoIoT listener; the UI goes through Traefik (.90) and
       cloudflared (home.beary.cloud). home.rudek.dev is LAN-only (CoreDNS
       answer .90, no public record); its certificate needs the cert-manager
-      token to cover rudek.dev. Cast integration with known host 10.8.20.94
+      token to cover rudek.dev. Cast integration with known host 10.8.30.36
       (Nest Hub Wohnzimmer, shows only dashboard nest-hub-v2 and stops other cast apps, V1 nest-hub kept; docs/runbooks/homeassistant.md);
       internal and external URL https://home.beary.cloud. Google Calendar
       integration, read/write; Alexa Devices integration (Amazon login with

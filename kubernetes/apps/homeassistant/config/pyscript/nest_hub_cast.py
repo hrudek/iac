@@ -9,7 +9,7 @@ Install and verify: docs/runbooks/homeassistant.md
 
 import pychromecast
 
-HUB = ("10.8.20.94", 8009, None, None, None)
+HUB = ("10.8.30.36", 8009, None, None, None)
 HA_CAST_APP = "A078F6B0"
 
 
