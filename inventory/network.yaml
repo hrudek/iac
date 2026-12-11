@@ -74,9 +74,23 @@ reservations:
   - {network: vlan1-infra, ip: 10.8.10.230, name: zigbee-dongle, notes: "SONOFF Dongle Max; Zigbee2MQTT uses tcp://10.8.10.230:6638"}
   - {network: vlan2-trusted, ip: 10.8.20.48, name: firetv-schlafzimmer}
   - {network: vlan2-trusted, ip: 10.8.20.49, name: firetv-wohnzimmer}
-  - {network: vlan2-trusted, ip: 10.8.20.94, name: nest-hub-wohnzimmer, notes: "Google Nest Hub; Home Assistant Cast known host"}
   - network: vlan3-iot
     range: 10.8.30.6-10.8.30.35
     count: 28
     name: iot-devices
     notes: Shelly, Tasmota, tado, gas meter, Roborock, washer; referenced by IP in Home Assistant, do not renumber.
+  - {network: vlan3-iot, ip: 10.8.30.36, name: nest-hub-wohnzimmer, notes: "Google Nest Hub on SSID Susi IoT; Home Assistant Cast known host"}
+
+# Classic USG firewall (no zones). Everything else is the controller default.
+firewall_rules:
+  - name: Block trusted → Nest Hub
+    ruleset: LAN_IN
+    index: 2000
+    action: drop
+    protocol: all
+    source: vlan2-trusted
+    destination: 10.8.30.36
+    notes: >-
+      Keeps phones from seeing Home Assistant's permanent cast session on the hub
+      (Android "Home Assistant Lovelace" media notification). Home Assistant casts
+      from vlan1 and is not affected.
