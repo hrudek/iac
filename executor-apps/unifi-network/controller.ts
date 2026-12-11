@@ -337,6 +337,27 @@ const clients = router(
         });
       },
     ),
+    reconnect: mutation(
+      {
+        description: "Disconnect a wireless client (cmd/stamgr kick-sta) so it reconnects and picks up a new network or fixed IP. Returns before/after.",
+        input: object({ site, mac }),
+        approval: always(),
+      },
+      async (ctx: Ctx, input) => {
+        const client = clientFor(ctx);
+        const ref = resolveSite(input.site);
+        const address = macOf(input.mac);
+        return mutate(client, {
+          site: input.site,
+          action: `reconnect client ${address}`,
+          read: () => client.getOptional(userPath(ref, address)),
+          write: async (before) => {
+            if (before === null) throw new Error(`Client ${address} is not known in site ${ref}.`);
+            return client.request("POST", `/api/s/${ref}/cmd/stamgr`, { cmd: "kick-sta", mac: address });
+          },
+        });
+      },
+    ),
   },
   { title: "Clients", description: "Known clients, fixed IPs and DHCP reservations (classic API)." },
 );
