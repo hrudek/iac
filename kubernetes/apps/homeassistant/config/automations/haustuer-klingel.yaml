@@ -1,6 +1,8 @@
 ---
 # Home Assistant automation for /config/automations.yaml, not a Kubernetes manifest. Install: docs/runbooks/homeassistant.md
 # Created in the UI (id 1797537133372); this file mirrors it.
+# Ring push (event.haustur_klingeln) has delivered nothing since 2026-12-11, also after new FCM credentials,
+# so the automation also fires on Ring's history poll (sensor.front_door_last_activity, ~1 min, ~75 s late).
 - id: '1797537133372'
   alias: 'Haustür-Klingel: Ansage auf dem Echo Dot'
   description: >-
@@ -12,11 +14,36 @@
     - trigger: state
       entity_id: event.haustur_klingeln
       not_from: [unavailable, unknown]
+      id: push
+    - trigger: state
+      entity_id: sensor.front_door_last_activity
+      not_from: [unavailable, unknown]
+      id: poll
   conditions:
-    - condition: state
-      entity_id: event.haustur_klingeln
-      attribute: event_type
-      state: ring
+    - condition: or
+      conditions:
+        - condition: and
+          conditions:
+            - condition: trigger
+              id: push
+            - condition: state
+              entity_id: event.haustur_klingeln
+              attribute: event_type
+              state: ring
+        - condition: and
+          conditions:
+            - condition: trigger
+              id: poll
+            - condition: state
+              entity_id: sensor.front_door_last_activity
+              attribute: category
+              state: ding
+            # Only fresh dings, not an old one re-read after an HA restart.
+            - condition: template
+              value_template: "{{ (now() - as_datetime(trigger.to_state.state)).total_seconds() < 300 }}"
+    # One announcement per ring even when push and poll both report it.
+    - condition: template
+      value_template: "{{ this.attributes.last_triggered is none or (now() - this.attributes.last_triggered).total_seconds() > 180 }}"
   actions:
     - action: assist_satellite.announce
       target:
@@ -24,5 +51,4 @@
       data:
         message: Es hat geklingelt. Angelina, hast du schon wieder etwas bestellt?
         preannounce: true
-    # Ignore repeated presses for 20 s (mode single drops them silently).
     - delay: {seconds: 20}
