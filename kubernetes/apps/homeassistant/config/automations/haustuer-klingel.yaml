@@ -1,0 +1,28 @@
+---
+# Home Assistant automation for /config/automations.yaml, not a Kubernetes manifest. Install: docs/runbooks/homeassistant.md
+# Created in the UI (id 1797537133372); this file mirrors it.
+- id: '1797537133372'
+  alias: 'Haustür-Klingel: Ansage auf dem Echo Dot'
+  description: >-
+    Gong und Ansage auf dem Echo Dot Wohnzimmer, wenn die Ring-Klingel klingelt.
+    Quelle: kubernetes/apps/homeassistant/config/automations/haustuer-klingel.yaml
+  mode: single
+  max_exceeded: silent
+  triggers:
+    - trigger: state
+      entity_id: event.haustur_klingeln
+      not_from: [unavailable, unknown]
+  conditions:
+    - condition: state
+      entity_id: event.haustur_klingeln
+      attribute: event_type
+      state: ring
+  actions:
+    - action: assist_satellite.announce
+      target:
+        entity_id: assist_satellite.echo_dot_3_9c7387_assist_satellit
+      data:
+        message: Es hat geklingelt. Angelina, hast du schon wieder etwas bestellt?
+        preannounce: true
+    # Ignore repeated presses for 20 s (mode single drops them silently).
+    - delay: {seconds: 20}
