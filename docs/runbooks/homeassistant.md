@@ -87,7 +87,7 @@ Local speech services, added in HA as Wyoming Protocol integrations:
 |---|---|---|
 | Parakeet (STT) | `10.8.10.20:10300` (devbox, Docker) | `parakeet-tdt-0.6b-v3` int8, sherpa-onnx, 25 languages |
 | Whisper (STT, fallback) | `whisper.whisper.svc.cluster.local:10300` | `base-int8`, German, beam size 1 |
-| Piper (TTS) | `piper.piper.svc.cluster.local:10200` | `de_DE-thorsten-medium` |
+| Piper (TTS) | `piper.piper.svc.cluster.local:10200` | `de_DE-kerstin-medium` |
 
 Parakeet runs from `ansible/roles/parakeet_stt` (`/opt/parakeet-stt`, container `parakeet-stt-parakeet-1`). The model repo, commit and file checksums are the role defaults; the server downloads the files into the volume `parakeet-stt_models` on first start and refuses files whose checksum differs. To change the model, edit the defaults, run the devbox playbook and delete the old model folder from the volume.
 
