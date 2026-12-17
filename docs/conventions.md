@@ -54,4 +54,5 @@ Same layout in every VLAN; current pools and reservations are in [`inventory/net
 
 - One directory under `terraform/stacks/` is one state; backend in `versions.tf`.
 - One directory per app under `kubernetes/apps/<app>/`; platform under `kubernetes/platform/`; entry point `kubernetes/clusters/prod/kustomization.yaml`. Images must be multi-arch (homebase is arm64).
+- App data PVCs live in the app's `pvc.yaml`, synced only by the `app-volumes` Application (wave 4, `Prune=false,Delete=false`) so they outlive the app and can be restored before it starts; apps use a wave above 4 ([new-app.md](runbooks/new-app.md#3-storage-optional)).
 - Conventional Commits (`feat(prod): ...`, `fix(ansible): ...`).
