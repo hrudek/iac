@@ -1,0 +1,32 @@
+---
+- name: Create the Parakeet directory
+  ansible.builtin.file:
+    path: "{{ parakeet_stt_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Copy the server and its Dockerfile
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ parakeet_stt_dir }}/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [Dockerfile, server.py]
+  notify: Rebuild parakeet-stt
+
+- name: Render the compose file
+  ansible.builtin.template:
+    src: compose.yaml.j2
+    dest: "{{ parakeet_stt_dir }}/compose.yaml"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Start the Parakeet server
+  community.docker.docker_compose_v2:
+    project_src: "{{ parakeet_stt_dir }}"
+    state: present
+    build: policy

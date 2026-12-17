@@ -81,14 +81,26 @@ Core integration, logged in with the Amazon account; Amazon's 2FA must use an au
 
 ## Voice
 
-Local speech services in the cluster (ClusterIP only), added in HA as Wyoming Protocol integrations:
+Local speech services, added in HA as Wyoming Protocol integrations:
 
 | Service | Host:port | Model |
 |---|---|---|
-| Whisper (STT) | `whisper.whisper.svc.cluster.local:10300` | `base-int8`, German, beam size 1 |
+| Parakeet (STT) | `10.8.10.20:10300` (devbox, Docker) | `parakeet-tdt-0.6b-v3` int8, sherpa-onnx, 25 languages |
+| Whisper (STT, fallback) | `whisper.whisper.svc.cluster.local:10300` | `base-int8`, German, beam size 1 |
 | Piper (TTS) | `piper.piper.svc.cluster.local:10200` | `de_DE-thorsten-medium` |
 
-`small-int8` took ~8 s for a 4 s phrase on homebase, `base-int8` ~6 s; change `--model` in `kubernetes/apps/whisper/values.yaml`. Models download once into each app's PVC.
+Parakeet runs from `ansible/roles/parakeet_stt` (`/opt/parakeet-stt`, container `parakeet-stt-parakeet-1`). The model repo, commit and file checksums are the role defaults; the server downloads the files into the volume `parakeet-stt_models` on first start and refuses files whose checksum differs. To change the model, edit the defaults, run the devbox playbook and delete the old model folder from the volume.
+
+Benchmark 2026-12-17, 13 German commands synthesized by Piper (1.2–3.4 s), latency from end of audio to transcript, word errors out of 86:
+
+| Model | Median | Max | Word errors |
+|---|---|---|---|
+| parakeet-tdt-0.6b-v3 int8 (deployed) | 0.30 s | 0.47 s | 3 |
+| Parakeet Ultra int8 (`leogaudin/sherpa-onnx-nemo-parakeet-ultra-int8`) | 0.34 s | 0.50 s | 4 |
+| Orukeet v0.1.0 int8 (`oruk/orukeet`) | 0.29 s | 0.43 s | 5 |
+| Whisper base-int8 on homebase | 4.35 s | 5.69 s | 17 |
+
+Whisper on homebase: `small-int8` took ~8 s for a 4 s phrase, `base-int8` ~6 s; change `--model` in `kubernetes/apps/whisper/values.yaml`. Models download once into each app's PVC.
 
 - **Conversation agent**: Anthropic integration "Claude", `conversation.claude_conversation`, model `claude-sonnet-5-5`, effort low, adaptive thinking, web search on (max 3), German voice prompt, LLM API "Assist". The API key is only in HA's config entry; the owner should add it to 1Password vault "Infra" as item "Anthropic API key (Home Assistant)".
 - **Satellite**: Echo Dot, ESPHome integration at `10.8.30.103:26053`, `assist_satellite.echo_dot_3_9c7387_assist_satellit`.

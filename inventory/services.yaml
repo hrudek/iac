@@ -54,8 +54,21 @@ services:
       Running Alexa timers from the Alexa Devices "Nächster Timer" sensors.
       docs/runbooks/homeassistant.md
 
+  parakeet-stt:
+    description: Wyoming speech-to-text for HA Assist, Parakeet TDT 0.6B v3 int8 on sherpa-onnx
+    runs_on: devbox
+    source: ansible/roles/parakeet_stt
+    urls: [tcp://10.8.10.20:10300]
+    ip: 10.8.10.20
+    ports: [10300/tcp]
+    notes: >-
+      Model csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8 at a pinned
+      commit (weights CC-BY-4.0, NVIDIA), checked by SHA-256, cached in the
+      Docker volume parakeet-stt_models. Image built on devbox from the role's
+      Dockerfile. ~0.3 s per short German command. docs/runbooks/homeassistant.md
+
   whisper:
-    description: Wyoming Faster Whisper speech-to-text (German, base-int8) for HA Assist
+    description: Wyoming Faster Whisper speech-to-text (German, base-int8) for HA Assist, fallback for parakeet-stt
     runs_on: prod
     namespace: whisper
     source: kubernetes/apps/whisper

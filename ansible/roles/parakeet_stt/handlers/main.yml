@@ -1,0 +1,6 @@
+---
+- name: Rebuild parakeet-stt
+  community.docker.docker_compose_v2:
+    project_src: "{{ parakeet_stt_dir }}"
+    state: present
+    build: always

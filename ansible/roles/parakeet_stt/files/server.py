@@ -1,0 +1,139 @@
+"""Wyoming speech-to-text server for a sherpa-onnx NeMo transducer (Parakeet)."""
+
+import argparse
+import asyncio
+import hashlib
+import logging
+import time
+import urllib.request
+from functools import partial
+from pathlib import Path
+
+import numpy as np
+import sherpa_onnx
+from wyoming.asr import Transcribe, Transcript
+from wyoming.audio import AudioChunk, AudioChunkConverter, AudioStart, AudioStop
+from wyoming.event import Event
+from wyoming.info import AsrModel, AsrProgram, Attribution, Describe, Info
+from wyoming.server import AsyncEventHandler, AsyncServer
+
+MODEL_FILES = ("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt")
+LANGUAGES = [
+    "bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "hr", "hu", "it",
+    "lt", "lv", "mt", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "uk",
+]
+SAMPLE_RATE = 16000
+
+_LOGGER = logging.getLogger("parakeet-wyoming")
+
+
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as file:
+        for block in iter(lambda: file.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def fetch_model(repo: str, revision: str, sums: dict[str, str], data_dir: Path) -> Path:
+    model_dir = data_dir / repo.replace("/", "--") / revision
+    model_dir.mkdir(parents=True, exist_ok=True)
+    for name in MODEL_FILES:
+        path = model_dir / name
+        if not path.exists():
+            url = f"https://huggingface.co/{repo}/resolve/{revision}/{name}"
+            _LOGGER.info("Downloading %s", url)
+            partial_path = path.with_suffix(".part")
+            urllib.request.urlretrieve(url, partial_path)
+            partial_path.rename(path)
+        if sha256(path) != sums[name]:
+            path.unlink()
+            raise SystemExit(f"Checksum mismatch for {path}, deleted it")
+    return model_dir
+
+
+class Handler(AsyncEventHandler):
+    def __init__(self, info: Info, recognizer, lock: asyncio.Lock, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.info = info
+        self.recognizer = recognizer
+        self.lock = lock
+        self.converter = AudioChunkConverter(rate=SAMPLE_RATE, width=2, channels=1)
+        self.audio = bytearray()
+
+    async def handle_event(self, event: Event) -> bool:
+        if Describe.is_type(event.type):
+            await self.write_event(self.info.event())
+        elif Transcribe.is_type(event.type) or AudioStart.is_type(event.type):
+            self.audio.clear()
+        elif AudioChunk.is_type(event.type):
+            self.audio.extend(self.converter.convert(AudioChunk.from_event(event)).audio)
+        elif AudioStop.is_type(event.type):
+            samples = np.frombuffer(bytes(self.audio), dtype=np.int16).astype(np.float32) / 32768
+            self.audio.clear()
+            start = time.monotonic()
+            async with self.lock:
+                text = await asyncio.get_running_loop().run_in_executor(None, self.transcribe, samples)
+            _LOGGER.info("%.2f s audio in %.2f s: %s", len(samples) / SAMPLE_RATE, time.monotonic() - start, text)
+            await self.write_event(Transcript(text=text).event())
+            return False
+        return True
+
+    def transcribe(self, samples: np.ndarray) -> str:
+        stream = self.recognizer.create_stream()
+        stream.accept_waveform(SAMPLE_RATE, samples)
+        self.recognizer.decode_stream(stream)
+        return stream.result.text.strip()
+
+
+async def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--uri", default="tcp://0.0.0.0:10300")
+    parser.add_argument("--data-dir", type=Path, default=Path("/data"))
+    parser.add_argument("--repo", required=True, help="Hugging Face repository")
+    parser.add_argument("--revision", required=True, help="Hugging Face commit")
+    parser.add_argument("--sha256", action="append", required=True, metavar="FILE=HASH")
+    parser.add_argument("--threads", type=int, default=4)
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+
+    sums = dict(item.split("=", 1) for item in args.sha256)
+    model_dir = fetch_model(args.repo, args.revision, sums, args.data_dir)
+    recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(
+        encoder=str(model_dir / "encoder.int8.onnx"),
+        decoder=str(model_dir / "decoder.int8.onnx"),
+        joiner=str(model_dir / "joiner.int8.onnx"),
+        tokens=str(model_dir / "tokens.txt"),
+        model_type="nemo_transducer",
+        num_threads=args.threads,
+    )
+
+    attribution = Attribution(name="NVIDIA", url=f"https://huggingface.co/{args.repo}")
+    info = Info(
+        asr=[
+            AsrProgram(
+                name="parakeet-wyoming",
+                description="Parakeet TDT on sherpa-onnx",
+                attribution=Attribution(name="k2-fsa", url="https://github.com/k2-fsa/sherpa-onnx"),
+                installed=True,
+                version=sherpa_onnx.__version__,
+                models=[
+                    AsrModel(
+                        name=args.repo,
+                        description=f"{args.repo}@{args.revision[:7]}",
+                        attribution=attribution,
+                        installed=True,
+                        languages=LANGUAGES,
+                        version=args.revision,
+                    )
+                ],
+            )
+        ]
+    )
+    _LOGGER.info("Ready on %s", args.uri)
+    server = AsyncServer.from_uri(args.uri)
+    await server.run(partial(Handler, info, recognizer, asyncio.Lock()))
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
