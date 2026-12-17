@@ -80,6 +80,12 @@ reservations:
     name: iot-devices
     notes: Shelly, Tasmota, tado, gas meter, Roborock, washer; referenced by IP in Home Assistant, do not renumber.
   - {network: vlan3-iot, ip: 10.8.30.36, name: nest-hub-wohnzimmer, notes: "Google Nest Hub on SSID Susi IoT; Home Assistant Cast known host"}
+  - network: vlan3-iot
+    ip: 10.8.30.103
+    name: echo-dot-3-9c7387
+    notes: >-
+      Echo Dot 3 on LineageOS, voice satellite on SSID Susi IoT; Home Assistant ESPHome
+      integration on port 26053, settings page :28931. Reserved at its DHCP address inside the pool.
 
 # Classic USG firewall (no zones). Everything else is the controller default.
 firewall_rules:
