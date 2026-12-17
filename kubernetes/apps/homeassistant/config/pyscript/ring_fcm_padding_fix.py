@@ -7,10 +7,19 @@ Upstream: sdb9696/firebase-messaging#50 (fix PRs #51, #52), home-assistant/core#
 Remove this file once Home Assistant ships a firebase-messaging release with the fix.
 
 Install: copy to /config/pyscript/ (docs/runbooks/homeassistant.md, "Ring push fix"); needs pyscript
-`allow_all_imports: true`.
+`allow_all_imports: true` and `hass_is_global: true`. Only patches the version it was written for
+(FIXED_VERSION); any other version is left alone with a warning, so remove or re-check this file then.
 """
 
 RING_ENTRY_DOMAIN = "ring"
+FIXED_VERSION = "0.4.5"
+
+
+@pyscript_compile
+def _installed_version():
+    from importlib.metadata import version
+
+    return version("firebase-messaging")
 
 
 @pyscript_compile
@@ -21,16 +30,13 @@ def _patch_fcm():
         return False
     original = FcmPushClient._decrypt_raw_data
 
-    def _clean(value, prefix):
+    # The caller has already cut off "dh=" / "salt="; drop trailing params and restore the padding.
+    def _clean(value):
         value = value.split(";")[0].strip()
-        if value.startswith(prefix):
-            value = value[len(prefix):]
         return value + "=" * (-len(value) % 4)
 
     def _decrypt_raw_data(credentials, crypto_key_str, salt_str, raw_data):
-        return original(
-            credentials, _clean(crypto_key_str, "dh="), _clean(salt_str, "salt="), raw_data
-        )
+        return original(credentials, _clean(crypto_key_str), _clean(salt_str), raw_data)
 
     FcmPushClient._decrypt_raw_data = staticmethod(_decrypt_raw_data)
     FcmPushClient._iac_padding_fix = True
@@ -40,6 +46,12 @@ def _patch_fcm():
 @time_trigger("startup")
 def ring_fcm_padding_fix():
     """Patch FcmPushClient, then reload Ring so its push listener starts with the fix."""
+    installed = _installed_version()
+    if installed != FIXED_VERSION:
+        log.warning(
+            f"ring_fcm_padding_fix: firebase-messaging is {installed}, not {FIXED_VERSION}; not patching"
+        )
+        return
     if not _patch_fcm():
         return
     log.warning("ring_fcm_padding_fix: patched firebase_messaging FcmPushClient._decrypt_raw_data")

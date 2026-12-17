@@ -45,7 +45,7 @@
               value_template: "{{ (now() - as_datetime(trigger.to_state.state)).total_seconds() < 300 }}"
     # One announcement per ring even when push and poll both report it.
     - condition: template
-      value_template: "{{ this.attributes.last_triggered is none or (now() - this.attributes.last_triggered).total_seconds() > 180 }}"
+      value_template: "{{ this.attributes.last_triggered is none or (now() - this.attributes.last_triggered).total_seconds() > 300 }}"
   actions:
     - variables:
         previous_volume: "{{ state_attr('media_player.echo_dot_3_9c7387_media_player', 'volume_level') | float(0.5) }}"
@@ -55,6 +55,7 @@
       data:
         volume_level: 0.9
     - action: assist_satellite.announce
+      continue_on_error: true
       target:
         entity_id: assist_satellite.echo_dot_3_9c7387_assist_satellit
       data:
