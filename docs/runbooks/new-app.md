@@ -15,7 +15,9 @@ Put the secret into 1Password vault "Infra". Copy `kubernetes/apps/cloudflared/m
 
 ## 3. Storage (optional)
 
-Use `local-path` (default StorageClass, backed up nightly). Add a `pvc.yaml` like `kubernetes/apps/mosquitto/pvc.yaml`, add it to the `include` list in `kubernetes/clusters/prod/app-volumes.yaml`, and mount it with `persistence:` in `values.yaml`. Do not use NFS for databases.
+Use `local-path` (default StorageClass, backed up nightly). Add a `pvc.yaml` like `kubernetes/apps/mosquitto/pvc.yaml`, add it to the `include` list in `kubernetes/clusters/prod/app-volumes.yaml`, and mount it with `existingClaim` under `persistence:` in `values.yaml`. Do not use NFS for databases.
+
+The PVC belongs to `app-volumes` (wave 4), never to the app: keep `Prune=false,Delete=false` on the PVC and its Namespace, and give the app a wave above 4. Unmounted PVCs are Pending, which `argocd-cm` counts as Healthy, so both can land in one PR.
 
 ## 4. LAN DNS
 

@@ -1,12 +1,13 @@
 ---
-# Created ahead of the workloads so data can be restored first. PVCs stay Pending until mounted, so this is the last wave.
+# Created ahead of the workloads so data can be restored first. Unmounted PVCs stay Pending
+# (WaitForFirstConsumer); argocd-cm reports that as Healthy, so this wave never waits for the apps.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: app-volumes
   namespace: argocd
   annotations:
-    argocd.argoproj.io/sync-wave: "10"
+    argocd.argoproj.io/sync-wave: "4"
 spec:
   project: default
   source:
