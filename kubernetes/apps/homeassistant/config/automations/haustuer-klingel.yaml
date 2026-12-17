@@ -58,7 +58,7 @@
       target:
         entity_id: assist_satellite.echo_dot_3_9c7387_assist_satellit
       data:
-        message: Es hat geklingelt. Angelina, hast du schon wieder etwas bestellt?
+        message: Haustür hat einen Besucher
         preannounce: true
     - action: media_player.volume_set
       target:
