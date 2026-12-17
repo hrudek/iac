@@ -57,7 +57,7 @@ k3s v1.35.4 on homebase, `--disable traefik,servicelb`, storage `local-path` on 
 
 - **GitOps:** Argo CD v3.4.1 from `kubernetes/bootstrap/`; the root Application syncs `kubernetes/clusters/prod` (app-of-apps, sync waves).
 - **Platform** (`kubernetes/platform/`): MetalLB (L2, `.90–.93` fixed, `.94–.99` auto), Traefik, cert-manager (Let's Encrypt, Cloudflare DNS-01), External Secrets Operator (1Password, vault "Infra"), CoreDNS for the LAN, nightly `local-path` backup to `/var/backups/k3s-prod` on homebase (second copy to NAS `tank` at 06:15).
-- **Apps** (`kubernetes/apps/`): Home Assistant, Mosquitto, Zigbee2MQTT, cloudflared, nest-display (Nest Hub V2 page).
+- **Apps** (`kubernetes/apps/`): Home Assistant, Mosquitto, Zigbee2MQTT, cloudflared, nest-display (Nest Hub V2 page), Wyoming Whisper and Piper (speech for HA Assist).
 
 | IP | Service |
 |---|---|
@@ -86,7 +86,7 @@ DNS and TLS: [dns.md](dns.md).
 
 | What | Where | How often |
 |---|---|---|
-| `local-path` volumes (HA, Mosquitto, Z2M) | homebase `/var/backups/k3s-prod`, 7 archives; second copy NAS `tank/backup/k3s-prod` (NFS), 7 archives | nightly 03:30 (`local-path-backup`), NAS copy 06:15 (`local-path-backup-nas`); NAS copies are 0600 (plaintext app secrets) |
+| `local-path` volumes (HA, Mosquitto, Z2M, Whisper/Piper model caches) | homebase `/var/backups/k3s-prod`, 7 archives; second copy NAS `tank/backup/k3s-prod` (NFS), 7 archives | nightly 03:30 (`local-path-backup`), NAS copy 06:15 (`local-path-backup-nas`); NAS copies are 0600 (plaintext app secrets) |
 | Home Assistant backups | HA "local" agent in `/config/backups` (in the `local-path` archive); mirrored to NAS `tank/backup/home-assistant` (NFS) | ~05:35, NAS mirror 06:15 |
 | NAS datasets | ZFS snapshots (`tank` recursive) | daily 03:15, keep 14 |
 | VMs on `pve` (devbox, VM 210) | NAS `tank/backup/proxmox`, Proxmox storage `tank-backup` (vzdump, snapshot, zstd) | nightly 05:30, keep-daily 7, keep-weekly 4 |

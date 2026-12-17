@@ -1,0 +1,32 @@
+---
+controllers:
+  piper:
+    containers:
+      app:
+        image:
+          repository: rhasspy/wyoming-piper
+          tag: "2.5.7"
+        # The image entrypoint already sets --uri tcp://0.0.0.0:10200 and --data-dir /data.
+        args:
+          - --voice
+          - de_DE-thorsten-medium
+        resources:
+          requests:
+            cpu: 50m
+            memory: 128Mi
+          limits:
+            memory: 512Mi
+
+service:
+  app:
+    controller: piper
+    ports:
+      wyoming:
+        port: 10200
+        protocol: TCP
+
+persistence:
+  data:
+    existingClaim: piper-data
+    globalMounts:
+      - path: /data
