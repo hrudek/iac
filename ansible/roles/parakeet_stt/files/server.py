@@ -23,6 +23,7 @@ LANGUAGES = [
     "lt", "lv", "mt", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "uk",
 ]
 SAMPLE_RATE = 16000
+MAX_AUDIO_BYTES = 60 * SAMPLE_RATE * 2
 
 _LOGGER = logging.getLogger("parakeet-wyoming")
 
@@ -67,17 +68,33 @@ class Handler(AsyncEventHandler):
         elif Transcribe.is_type(event.type) or AudioStart.is_type(event.type):
             self.audio.clear()
         elif AudioChunk.is_type(event.type):
-            self.audio.extend(self.converter.convert(AudioChunk.from_event(event)).audio)
+            self.buffer(AudioChunk.from_event(event))
         elif AudioStop.is_type(event.type):
-            samples = np.frombuffer(bytes(self.audio), dtype=np.int16).astype(np.float32) / 32768
-            self.audio.clear()
-            start = time.monotonic()
-            async with self.lock:
-                text = await asyncio.get_running_loop().run_in_executor(None, self.transcribe, samples)
-            _LOGGER.info("%.2f s audio in %.2f s: %s", len(samples) / SAMPLE_RATE, time.monotonic() - start, text)
-            await self.write_event(Transcript(text=text).event())
+            await self.write_event(Transcript(text=await self.finish()).event())
             return False
         return True
+
+    def buffer(self, chunk: AudioChunk) -> None:
+        if len(self.audio) >= MAX_AUDIO_BYTES:
+            return
+        frame = chunk.width * chunk.channels
+        chunk.audio = chunk.audio[: len(chunk.audio) // frame * frame]
+        self.audio.extend(self.converter.convert(chunk).audio)
+        if len(self.audio) >= MAX_AUDIO_BYTES:
+            del self.audio[MAX_AUDIO_BYTES:]
+            _LOGGER.warning("Audio longer than %d s, ignoring the rest", MAX_AUDIO_BYTES // (2 * SAMPLE_RATE))
+
+    async def finish(self) -> str:
+        samples = np.frombuffer(bytes(self.audio), dtype=np.int16).astype(np.float32) / 32768
+        self.audio.clear()
+        if not samples.size:
+            _LOGGER.warning("No audio received, sending an empty transcript")
+            return ""
+        start = time.monotonic()
+        async with self.lock:
+            text = await asyncio.get_running_loop().run_in_executor(None, self.transcribe, samples)
+        _LOGGER.info("%.2f s audio in %.2f s: %s", samples.size / SAMPLE_RATE, time.monotonic() - start, text)
+        return text
 
     def transcribe(self, samples: np.ndarray) -> str:
         stream = self.recognizer.create_stream()
