@@ -79,6 +79,21 @@ cc.wait(timeout=10); print(cc.status.app_id, cc.status.display_name)'
 
 Core integration, logged in with the Amazon account; Amazon's 2FA must use an authenticator app (SMS codes are refused). Each Echo/Fire TV gets `Nächster Timer`, `Nächster Wecker` and `Nächste Erinnerung` timestamp sensors, `unavailable` when nothing is scheduled. On "Reauthentication required", log in again in the UI with a fresh OTP code.
 
+## Voice
+
+Local speech services in the cluster (ClusterIP only), added in HA as Wyoming Protocol integrations:
+
+| Service | Host:port | Model |
+|---|---|---|
+| Whisper (STT) | `whisper.whisper.svc.cluster.local:10300` | `base-int8`, German, beam size 1 |
+| Piper (TTS) | `piper.piper.svc.cluster.local:10200` | `de_DE-thorsten-medium` |
+
+`small-int8` took ~8 s for a 4 s phrase on homebase, `base-int8` ~6 s; change `--model` in `kubernetes/apps/whisper/values.yaml`. Models download once into each app's PVC.
+
+- **Conversation agent**: Anthropic integration "Claude", `conversation.claude_conversation`, model `claude-sonnet-5-5`, effort low, adaptive thinking, web search on (max 3), German voice prompt, LLM API "Assist". The API key is only in HA's config entry; the owner should add it to 1Password vault "Infra" as item "Anthropic API key (Home Assistant)".
+- **Satellite**: Echo Dot, ESPHome integration at `10.8.30.103:26053`, `assist_satellite.echo_dot_3_9c7387_assist_satellit`.
+- **Pipeline** (planned): "Claude (de)": Whisper STT, Claude conversation, Piper TTS; used by the Echo Dot.
+
 ## Google Calendar
 
 Core Google Calendar integration, read/write (`google.create_event` works). The OAuth client lives in the calendar owner's Google Cloud project: Web application, redirect `https://my.home-assistant.io/redirect/oauth`, app **published** (in *Testing* the token expires after 7 days). Client ID and secret are in the owner's 1Password and HA's application credential "Google Calendar".

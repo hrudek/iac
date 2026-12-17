@@ -15,7 +15,7 @@ spec:
     path: kubernetes/apps
     directory:
       recurse: true
-      include: "{homeassistant/pvc.yaml,mosquitto/pvc.yaml,zigbee2mqtt/pvc.yaml}"
+      include: "{homeassistant/pvc.yaml,mosquitto/pvc.yaml,zigbee2mqtt/pvc.yaml,whisper/pvc.yaml,piper/pvc.yaml}"
   destination:
     server: https://kubernetes.default.svc
     namespace: argocd

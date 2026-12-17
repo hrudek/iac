@@ -15,4 +15,6 @@ resources:
   - ../../apps/cloudflared
   - ../../apps/zigbee2mqtt  # one client per dongle: never run a second Zigbee2MQTT
   - ../../apps/nest-display
+  - ../../apps/whisper
+  - ../../apps/piper
   - app-volumes.yaml

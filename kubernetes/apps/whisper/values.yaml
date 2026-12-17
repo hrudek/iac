@@ -1,0 +1,36 @@
+---
+controllers:
+  whisper:
+    containers:
+      app:
+        image:
+          repository: rhasspy/wyoming-whisper
+          tag: "3.13.0"
+        # The image entrypoint already sets --uri tcp://0.0.0.0:10300 and --data-dir /data.
+        args:
+          - --model
+          - base-int8
+          - --language
+          - de
+          - --beam-size
+          - "1"
+        resources:
+          requests:
+            cpu: 100m
+            memory: 512Mi
+          limits:
+            memory: 1536Mi
+
+service:
+  app:
+    controller: whisper
+    ports:
+      wyoming:
+        port: 10300
+        protocol: TCP
+
+persistence:
+  data:
+    existingClaim: whisper-data
+    globalMounts:
+      - path: /data
