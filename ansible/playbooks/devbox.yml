@@ -8,5 +8,6 @@
     - dev_tools
     - tailscale
     - coredns_lan
+    - parakeet_stt
     - dotctl
     - admin_password  # last: removes passwordless sudo
