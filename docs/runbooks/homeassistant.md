@@ -102,9 +102,10 @@ Benchmark 2026-12-17, 13 German commands synthesized by Piper (1.2–3.4 s), lat
 
 Whisper on homebase: `small-int8` took ~8 s for a 4 s phrase, `base-int8` ~6 s; change `--model` in `kubernetes/apps/whisper/values.yaml`. Models download once into each app's PVC.
 
-- **Conversation agent**: Anthropic integration "Claude", `conversation.claude_conversation`, model `claude-sonnet-5-5`, effort low, adaptive thinking, web search on (max 3), German voice prompt, LLM API "Assist". The API key is only in HA's config entry; the owner should add it to 1Password vault "Infra" as item "Anthropic API key (Home Assistant)".
-- **Satellite**: Echo Dot, ESPHome integration at `10.8.30.103:26053`, `assist_satellite.echo_dot_3_9c7387_assist_satellit`.
-- **Pipeline** (planned): "Claude (de)": Whisper STT, Claude conversation, Piper TTS; used by the Echo Dot.
+- **Conversation agent**: Anthropic integration "Claude", `conversation.claude_conversation`, model `claude-sonnet-5-5`, effort low, adaptive thinking, web search on (max 3), LLM API "Assist". The German voice prompt asks for short plain-text answers and, after switching or setting a device, only "Okay." The API key is only in HA's config entry; the owner should add it to 1Password vault "Infra" as item "Anthropic API key (Home Assistant)".
+- **Satellite**: "Echo Dot Wohnzimmer" (area Living Room), ESPHome integration at `10.8.30.103:26053`, `assist_satellite.echo_dot_3_9c7387_assist_satellit`, wake word "Alexa" on the device. With the area set, local commands for devices in the same area answer with a confirmation tone instead of speech.
+- **Pipeline** "Claude (de)" (preferred, selected on the Echo Dot): Parakeet STT, `prefer_local_intents` on (HA handles simple commands itself, the rest goes to Claude), TTS Google Translate (`google_translate`, cloud, female; trial). Piper `de_DE-kerstin-medium` is the local alternative; Microsoft neural voices (Katja, Amala, Seraphina) via Azure Speech are the candidates if a more natural voice is wanted.
+- **Doorbell**: [`haustuer-klingel.yaml`](../../kubernetes/apps/homeassistant/config/automations/haustuer-klingel.yaml) announces a Ring press (`event.haustur_klingeln`, event type `ring`) on the Echo Dot with a chime; repeated presses within 20 s are ignored.
 
 ## Google Calendar
 
