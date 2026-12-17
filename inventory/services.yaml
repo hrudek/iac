@@ -77,7 +77,7 @@ services:
     notes: ClusterIP only; the PVC holds the downloaded model. docs/runbooks/homeassistant.md
 
   piper:
-    description: Wyoming Piper text-to-speech (de_DE-thorsten-medium) for HA Assist
+    description: Wyoming Piper text-to-speech (de_DE-kerstin-medium) for HA Assist
     runs_on: prod
     namespace: piper
     source: kubernetes/apps/piper

@@ -9,7 +9,7 @@ controllers:
         # The image entrypoint already sets --uri tcp://0.0.0.0:10200 and --data-dir /data.
         args:
           - --voice
-          - de_DE-thorsten-medium
+          - de_DE-kerstin-medium
         resources:
           requests:
             cpu: 50m
