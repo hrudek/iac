@@ -1,6 +1,6 @@
 ---
 # Home Assistant automation for /config/automations.yaml, not a Kubernetes manifest. Install: docs/runbooks/homeassistant.md
-# The Samsung washer reports vorgangsstatus "finish" for ~12 s, then powers itself off; it exposes no door sensor.
+# The Samsung washer (LocalThings) switches vorgangsstatus to "finish", powers itself off ~20 s later and keeps "finish"; it exposes no door sensor.
 - id: waesche_wartet
   alias: 'Waschmaschine: Wäsche wartet'
   description: >-
