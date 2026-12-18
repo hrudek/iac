@@ -1,0 +1,16 @@
+---
+# Home Assistant custom sentences for /config/custom_sentences/de/. Install: docs/runbooks/homeassistant.md
+# "Thermostat im Schlafzimmer auf 20 Grad" sets the room's Versatile Thermostat
+# (climate entities named "Heizung"). The built-in sentences match the area
+# only and fail where a room also has the air conditioner.
+language: de
+expansion_rules:
+  heating_end: "(ein|stellen|einstellen|setzen)"
+intents:
+  HassClimateSetTemperature:
+    data:
+      - sentences:
+          - "[(stelle|stell|setze|setz)] [(die|das|den)] (Heizung|Thermostat) (im|in der|in dem|in) {area} auf {temperature}[ ]Grad[ Celsius][ <heating_end>]"
+          - "[(stelle|stell|setze|setz)] [(die|das|den)] (Heizung|Thermostat) (im|in der|in dem|in) {area} auf {temperature}[[ ]°[ ][C]][ <heating_end>]"
+        slots:
+          name: Heizung

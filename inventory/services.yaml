@@ -21,7 +21,7 @@ services:
       Anthropic integration "Claude" (conversation.claude_conversation) for
       Assist; Echo Dot voice satellite via ESPHome at 10.8.30.103; voice
       commands, answers and audio kept 24 h in /config/voice_debug. Custom
-      sentences in config/custom_sentences/de/ (room light commands); area and
+      sentences in config/custom_sentences/de/ (room lights, room heating); area and
       entity naming in docs/runbooks/homeassistant.md.
 
   mosquitto:
