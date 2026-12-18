@@ -103,10 +103,39 @@ Benchmark 2026-12-17, 13 German commands synthesized by Piper (1.2–3.4 s), lat
 Whisper on homebase: `small-int8` took ~8 s for a 4 s phrase, `base-int8` ~6 s; change `--model` in `kubernetes/apps/whisper/values.yaml`. Models download once into each app's PVC.
 
 - **Conversation agent**: Anthropic integration "Claude", `conversation.claude_conversation`, model `claude-sonnet-5-5`, effort low, adaptive thinking, web search on (max 3), LLM API "Assist". The German voice prompt asks for short plain-text answers and, after switching or setting a device, only "Okay." The API key is only in HA's config entry; the owner should add it to 1Password vault "Infra" as item "Anthropic API key (Home Assistant)".
-- **Satellite**: "Echo Dot Wohnzimmer" (area Living Room), ESPHome integration at `10.8.30.103:26053`, `assist_satellite.echo_dot_3_9c7387_assist_satellit`, wake word "Alexa" on the device. With the area set, local commands for devices in the same area answer with a confirmation tone instead of speech.
+- **Satellite**: "Echo Dot Wohnzimmer" (area `living_room`), ESPHome integration at `10.8.30.103:26053`, `assist_satellite.echo_dot_3_9c7387_assist_satellit`, wake word "Alexa" on the device. With the area set, local commands for devices in the same area answer with a confirmation tone instead of speech.
 - **Pipeline** "Claude (de)" (preferred, selected on the Echo Dot): Parakeet STT, `prefer_local_intents` on (HA handles simple commands itself, the rest goes to Claude), TTS Google Translate (`google_translate`, cloud, female; trial). Piper `de_DE-kerstin-medium` is the local alternative; Microsoft neural voices (Katja, Amala, Seraphina) via Azure Speech are the candidates if a more natural voice is wanted.
+- **Room commands**: [`custom_sentences/de/room_lights.yaml`](../../kubernetes/apps/homeassistant/config/custom_sentences/de/room_lights.yaml) adds bare room sentences ("Wohnzimmer an", "mach die Küche aus", "Schlafzimmer ausschalten") as `HassTurnOn`/`HassTurnOff` with `domain: light`, so they switch every exposed light of the area and never a cover or switch. The built-in German sentences need the word "Licht" ("Licht im Wohnzimmer an"). Install: copy the file to `/config/custom_sentences/de/` and call `conversation.reload`; no restart needed. Test with Assist (Settings → Voice assistants → Assist, agent "Home Assistant") so the sentence does not reach Claude.
 - **Doorbell**: [`haustuer-klingel.yaml`](../../kubernetes/apps/homeassistant/config/automations/haustuer-klingel.yaml) announces a Ring press on the Echo Dot within seconds: volume 90 % for the chime and announcement, then back to the previous level. Trigger is the Ring push (`event.haustur_klingeln`) only, at most one announcement per 30 s; Ring's history poll (`sensor.front_door_last_activity`) is not used, it arrives 1–3 min late.
 - **Ring push fix**: firebase-messaging 0.4.5 (HA 2026.11) fails on every Ring push since early December 2026 (`binascii.Error: Incorrect padding`, FcmPushClient shuts down; FCM now sends `crypto-key: dh=…;p256ecdsa=…` unpadded). [`ring_fcm_padding_fix.py`](../../kubernetes/apps/homeassistant/config/pyscript/ring_fcm_padding_fix.py) patches `FcmPushClient._decrypt_raw_data` at pyscript startup and reloads Ring. Install: copy it to `/config/pyscript/` and call `pyscript.reload`; check the log for `ring_fcm_padding_fix: patched`. Remove it once HA ships a fixed firebase-messaging (upstream sdb9696/firebase-messaging#50, home-assistant/core#198093). Re-auth in December 2026 gave HA a new Ring hardware id; the old entry under Ring app → Control Center → Authorized Client Devices can go.
+
+### Naming
+
+Everything code-like (entity_id, area_id, file names, YAML keys, comments) is English; only UI names, aliases and spoken sentences are German. An entity name says what it is ("Deckenlicht", "Lichterkette", "Rollo"); the area says where. No exposed entity may be named like an area or an area alias, or a bare "<Raum> an" switches it, and no entity is called just "Licht": the built-in sentence "Licht im <Raum> an" then matches it by name and fails in every other room.
+
+| area_id | Name | Aliases |
+|---|---|---|
+| `living_room` | Wohnzimmer | |
+| `kitchen` | Küche | |
+| `dining_room` | Esszimmer | |
+| `entrance_hall` | Eingang | |
+| `stairwell` | Treppenhaus | Treppe, Treppenflur |
+| `gallery` | Galerie | |
+| `guest_bathroom` | Gäste-WC | Gästetoilette, Gästeklo |
+| `garden` | Garten | |
+| `garage` | Garage | |
+| `bedroom` | Schlafzimmer | |
+| `dressing_room` | Ankleidezimmer | Ankleide |
+| `office` | Büro | |
+| `bathroom` | Badezimmer | Bad |
+| `utility_room` | Hauswirtschaftsraum | HWR |
+| `waschraum` | Waschraum | |
+
+`waschraum` is a German area_id from before the rule; area ids cannot be changed. Most lights are `switch_as_x` wrappers of Shelly or Tasmota relays: the wrapper is exposed, the relay hidden and not exposed. The Echo Dot light ring is not exposed, so "Wohnzimmer an" leaves it alone. The Shelly blinds are named "Rollo" with the alias "Rollo": HA puts the device name in front ("Rollo Wohnzimmer Rollo"), and "Rollo im Wohnzimmer hoch" only matches by alias, because HA reads "Rollo" as device class `blind` and these report `shutter`.
+
+### Stair light
+
+Two Shelly 1PM Mini Gen3 in area `stairwell`: `switch-1st-stairs-down` (upper floor) carries the light (~96 W); the automation "Stairs light (1st stairs down): auto-off after 2 min" (`automation.auto_off`) switches it off 2 minutes after it turns on (the Shellys have no auto-off of their own). `switch-gf-stairs-up` (ground floor) carries no load and only reports its wall button. The automation "Stairs switch: 'up' toggles 1st-stairs-down light" (`automation.trigger_switch_1st_stairs_down`) toggles the upper relay whenever the lower one changes, so the lower relay's state says nothing about the light. `light.stairwell` "Treppenlicht" wraps the upper relay; both relays are hidden and not exposed.
 
 ## Google Calendar
 
