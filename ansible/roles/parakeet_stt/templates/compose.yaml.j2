@@ -3,6 +3,8 @@ services:
     build: .
     image: parakeet-stt:local
     command:
+      - --model-type={{ parakeet_stt_model_type }}
+      - --language={{ parakeet_stt_language }}
       - --repo={{ parakeet_stt_repo }}
       - --revision={{ parakeet_stt_revision }}
       - --threads={{ parakeet_stt_threads }}
