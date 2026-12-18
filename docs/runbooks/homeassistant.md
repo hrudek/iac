@@ -46,7 +46,7 @@ The footer shows `sensor.love_note`, a UI template helper. Its lines are private
 
 [`nest-hub-v2.yaml`](../../kubernetes/apps/homeassistant/config/dashboards/nest-hub-v2.yaml) is a full-screen webpage card for `https://nest.prod.beary.cloud/`, served by [`kubernetes/apps/nest-display`](../../kubernetes/apps/nest-display). The cast receiver is cross-origin and cannot use the HA session, so nginx proxies only the needed `GET`s and adds the token itself.
 
-- Token: HA user "Nest Display" (`system-read-only`), Deadbolt item `nest-display-ha-token` (tag "Infra", field `notes`). The pod still gets it through the ExternalSecret from the 1Password item of the same name, so a rotated token goes into both until ESO moves to Deadbolt. Then `kubectl -n nest-display rollout restart deploy/nest-display`. Revoke by deleting the user.
+- Token: HA user "Nest Display" (`system-read-only`), Deadbolt item `nest-display-ha-token` (tag "Infra", field `notes`). The pod reads it from the hand-made Secret `nest-display/nest-display` (key `HA_TOKEN`): after rotating, update the Deadbolt item and recreate the Secret with its line in [k3s-prod.md](k3s-prod.md#4-argo-cd-and-the-app-secrets), which also says how to restart the pod. Revoke by deleting the user.
 - Page: edit `manifests/site/`; test with `?now=2026-12-11T15:10`. Calendar event times are wrong; the page parses them from the title (`Spät 13:00 - 20:30 Uhr`).
 - Waste pickups: nginx proxies the public ENNI feed (`abfallkalender.enni.de/ics-kalender/drosselstrasse`, no login) as `/abfall.ics`; the page loads it hourly, keeps only Gelber Sack, Papier ("Blaue Tonne") and Restabfall (`WASTE` in `app.js`) and lists the next pickup day under "Demnächst" until noon on that day.
 

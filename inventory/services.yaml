@@ -52,8 +52,8 @@ services:
     notes: >-
       LAN only (no cloudflared route). Shown by HA dashboard nest-hub-v2;
       token of the HA user "Nest Display" from Deadbolt item
-      nest-display-ha-token (the ExternalSecret still reads the 1Password
-      copy). Waste pickups (Gelber Sack, Papier, Restabfall) from the public
+      nest-display-ha-token (hand-made Secret, docs/runbooks/k3s-prod.md).
+      Waste pickups (Gelber Sack, Papier, Restabfall) from the public
       ENNI feed abfallkalender.enni.de/ics-kalender/drosselstrasse.
       Running Alexa timers from the Alexa Devices "Nächster Timer" sensors.
       docs/runbooks/homeassistant.md
@@ -126,7 +126,7 @@ services:
     source: kubernetes/bootstrap/argocd
 
   platform:
-    description: MetalLB, cert-manager (Cloudflare DNS-01), External Secrets Operator (1Password), local-path backup CronJob
+    description: MetalLB, cert-manager (Cloudflare DNS-01), local-path backup CronJob
     runs_on: prod
     source: kubernetes/platform
 

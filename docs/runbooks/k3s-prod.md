@@ -37,17 +37,35 @@ kubectl get nodes -o wide
 
 Datasets `tank/backup/k3s-prod` and `tank/backup/home-assistant`, each with an NFS share for `10.8.10.71` and `maproot_user root`, directories `root:hrudek` mode `2750`. If the NAS is unreachable, only `local-path-backup-nas` fails.
 
-## 4. Argo CD and the ESO token
+## 4. Argo CD and the app Secrets
 
 ```sh
 kubectl apply --server-side --force-conflicts -k kubernetes/bootstrap/argocd
 kubectl -n argocd rollout status deploy/argocd-repo-server deploy/argocd-server --timeout=5m
-kubectl create namespace external-secrets
-/usr/bin/op read --no-newline 'op://Infra/hrzsateqfo7p4mf2wqjqddaeq4/password' \
-  | kubectl -n external-secrets create secret generic onepassword-sa-token --from-file=token=/dev/stdin
 ```
 
-The item is `SA token k8s: prod`; it is referenced by ID because `:` is not allowed in secret references. Use a service-account `op` session, not the desktop app. To rotate: delete the Secret and run the command again.
+No operator syncs Secrets: these three are made by hand from Deadbolt (after `deadbolt unlock`), before `root.yaml`.
+
+| Secret | Key | Deadbolt item, field | Used by |
+|---|---|---|---|
+| `cert-manager/cloudflare-api-token` | `api-token` | `cloudflare-api-token (cert-manager)`, `credential` | ClusterIssuers (DNS-01) |
+| `cloudflared/cloudflared-token` | `token` | `cloudflared-token`, `credential` | cloudflared tunnel |
+| `nest-display/nest-display` | `HA_TOKEN` | `nest-display-ha-token`, `notes` | nest-display proxy to HA |
+
+```sh
+kubectl create namespace cert-manager
+kubectl create namespace cloudflared
+kubectl create namespace nest-display
+deadbolt run --env V="deadbolt://cloudflare-api-token (cert-manager)/credential" -- sh -c 'printf %s "$V" | kubectl -n cert-manager create secret generic cloudflare-api-token --from-file=api-token=/dev/stdin --dry-run=client -o yaml | kubectl apply --server-side --force-conflicts -f -'
+deadbolt run --env V="deadbolt://cloudflared-token/credential" -- sh -c 'printf %s "$V" | kubectl -n cloudflared create secret generic cloudflared-token --from-file=token=/dev/stdin --dry-run=client -o yaml | kubectl apply --server-side --force-conflicts -f -'
+deadbolt run --env V="deadbolt://nest-display-ha-token/notes" -- sh -c 'printf %s "$V" | kubectl -n nest-display create secret generic nest-display --from-file=HA_TOKEN=/dev/stdin --dry-run=client -o yaml | kubectl apply --server-side --force-conflicts -f -'
+```
+
+The value goes through stdin only (`printf` is a shell builtin), never into argv, the terminal or a `last-applied-configuration` annotation. To rotate: update the Deadbolt item, run its line again, then `kubectl -n cloudflared rollout restart deploy/cloudflared` or `kubectl -n nest-display rollout restart deploy/nest-display` (cert-manager reads the Secret on each use). To check that a Secret matches Deadbolt without showing either:
+
+```sh
+deadbolt run --env V="deadbolt://nest-display-ha-token/notes" -- sh -c '[ "$(printf %s "$V" | base64 -w0)" = "$(kubectl -n nest-display get secret nest-display -o jsonpath={.data.HA_TOKEN})" ] && echo same || echo differs'
+```
 
 When restoring data, do not apply `root.yaml` yet: the apps would start on empty volumes.
 
@@ -68,7 +86,6 @@ Bind each PVC with a short-lived pod, then unpack the newest `k3s-storage-*.tar.
 kubectl apply -f kubernetes/bootstrap/root.yaml
 kubectl -n argocd annotate application root argocd.argoproj.io/refresh=normal --overwrite
 kubectl -n argocd get applications                    # all Synced/Healthy
-kubectl get clustersecretstore onepassword            # Ready
 kubectl -n traefik get svc traefik                    # 10.8.10.90
 dig +short @10.8.10.92 home.beary.cloud               # 10.8.10.90
 mosquitto_sub -h 10.8.10.91 -t '$SYS/broker/version' -C 1

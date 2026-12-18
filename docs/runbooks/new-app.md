@@ -11,7 +11,7 @@ The image must be multi-arch (homebase is arm64).
 
 ## 2. Secrets (optional)
 
-Put the secret into 1Password vault "Infra". Copy `kubernetes/apps/cloudflared/manifests/externalsecret.yaml` to `kubernetes/apps/myapp/manifests/`, add that directory as a source in `application.yaml` (like cloudflared) and use the Secret in `values.yaml` (`envFrom`).
+Put the secret into Deadbolt (tag "Infra"). Add a row and a `deadbolt run … kubectl apply` line for it to [k3s-prod.md](k3s-prod.md#4-argo-cd-and-the-app-secrets), create the Secret with that line, and use it in `values.yaml` (`envFrom` or `secretKeyRef`). No Secret manifests in Git.
 
 ## 3. Storage (optional)
 
