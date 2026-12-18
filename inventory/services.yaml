@@ -66,7 +66,7 @@ services:
     ports: [10300/tcp]
     notes: >-
       Model csukuangfj/sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8 at a pinned
-      commit (weights CC-BY-4.0, NVIDIA; Parakeet TDT v3 is the commented fallback), checked by SHA-256, cached in the
+      commit (weights CC-BY-4.0, NVIDIA; Parakeet TDT v3 is the fallback, see runbook), checked by SHA-256, cached in the
       Docker volume parakeet-stt_models. Image built on devbox from the role's
       Dockerfile. ~0.3 s per short German command, 0.4 GB RAM. docs/runbooks/homeassistant.md
 

@@ -20,7 +20,6 @@ from wyoming.server import AsyncEventHandler, AsyncServer
 
 MODEL_FILES = {
     "transducer": ("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"),
-    # Canary takes the language as a prompt, so --language really pins it.
     "canary": ("encoder.int8.onnx", "decoder.int8.onnx", "tokens.txt"),
 }
 LANGUAGES = [
