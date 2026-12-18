@@ -8,6 +8,7 @@ import re
 import time
 import urllib.request
 from functools import partial
+from importlib.metadata import version
 from pathlib import Path
 
 import numpy as np
@@ -119,7 +120,6 @@ class Handler(AsyncEventHandler):
         return text
 
 
-
 def sherpa_decoder(recognizer):
     def decode(samples: np.ndarray) -> str:
         stream = recognizer.create_stream()
@@ -202,7 +202,7 @@ async def main() -> None:
                 description=f"{args.model_type} speech-to-text",
                 attribution=engine,
                 installed=True,
-                version=sherpa_onnx.__version__,
+                version=version("faster-whisper" if whisper else "sherpa-onnx"),
                 models=[
                     AsrModel(
                         name=args.repo,
