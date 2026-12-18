@@ -56,7 +56,7 @@ Not part of this home network: the external device `rpi5` (Tristan, site Schneck
 k3s v1.35.4 on homebase, `--disable traefik,servicelb`, storage `local-path` on the SSD.
 
 - **GitOps:** Argo CD v3.4.1 from `kubernetes/bootstrap/`; the root Application syncs `kubernetes/clusters/prod` (app-of-apps, sync waves).
-- **Platform** (`kubernetes/platform/`): MetalLB (L2, `.90–.93` fixed, `.94–.99` auto), Traefik, cert-manager (Let's Encrypt, Cloudflare DNS-01), External Secrets Operator (1Password, vault "Infra"), CoreDNS for the LAN, nightly `local-path` backup to `/var/backups/k3s-prod` on homebase (second copy to NAS `tank` at 06:15).
+- **Platform** (`kubernetes/platform/`): MetalLB (L2, `.90–.93` fixed, `.94–.99` auto), Traefik, cert-manager (Let's Encrypt, Cloudflare DNS-01), CoreDNS for the LAN, nightly `local-path` backup to `/var/backups/k3s-prod` on homebase (second copy to NAS `tank` at 06:15).
 - **Apps** (`kubernetes/apps/`): Home Assistant, Mosquitto, Zigbee2MQTT, cloudflared, nest-display (Nest Hub V2 page), Wyoming Whisper and Piper (speech for HA Assist; Whisper is the fallback STT behind Parakeet on devbox).
 
 | IP | Service |
@@ -80,7 +80,7 @@ DNS and TLS: [dns.md](dns.md).
 
 ## Secrets
 
-Deadbolt only: one vault `personal`, items tagged "Dev Keys" (Terraform, AWS, OCI, Tailscale) or "Infra" (cluster and NAS secrets). Hosts reach it after `deadbolt join` and `deadbolt unlock`; the docs use `deadbolt://item/field` references with `deadbolt run` and `deadbolt inject`. Kubernetes still uses 1Password: ESO reads vault "Infra" with the read-only service account "k8s: prod"; its token is the only hand-made Secret.
+Deadbolt only: one vault `personal`, items tagged "Dev Keys" (Terraform, AWS, OCI, Tailscale) or "Infra" (cluster and NAS secrets). Hosts reach it after `deadbolt join` and `deadbolt unlock`; the docs use `deadbolt://item/field` references with `deadbolt run` and `deadbolt inject`. The prod cluster has no secrets operator: its three Secrets are made by hand from Deadbolt ([k3s-prod.md](runbooks/k3s-prod.md#4-argo-cd-and-the-app-secrets)).
 
 ## Backups
 
@@ -104,5 +104,5 @@ S3 `bearylabs-platform-tfstate-euc1` (eu-central-1), key `<stack>/terraform.tfst
 1. **Owner only:** delete the stale `terraform-state` access key created 2026-05-12 (not in Deadbolt); the guardrails deny agents ([aws.md](runbooks/aws.md#rotating-the-terraform-state-key)).
 2. **Owner only:** erase or dispose of the removed NAS SSD (Crucial MX100, old pool `nas-01`). Its `vzdump-qemu-200` archive holds the old k3s datastore and the Sealed Secrets keys in plaintext and is still recoverable from the disk.
 3. No off-site backup.
-4. **Owner only:** revoke the 1Password service accounts "agent: rebuild 2026-12", "agent: rebuild infra 2026-12" and "dotctl homebase" (dotctl uses Deadbolt now) and delete any env file still holding their tokens (`~/.config/op/service-account.env`); end the AWS root session.
+4. **Owner only:** revoke the 1Password service accounts "agent: rebuild 2026-12", "agent: rebuild infra 2026-12", "dotctl homebase" (dotctl uses Deadbolt now) and "k8s: prod" (the cluster no longer reads 1Password) and delete any env file still holding their tokens (`~/.config/op/service-account.env`); end the AWS root session.
 5. No scheduled cold backup of the `unifi` instance.

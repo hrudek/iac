@@ -18,9 +18,6 @@ spec:
     - repoURL: https://github.com/hrudek/iac.git
       targetRevision: main
       ref: values
-    - repoURL: https://github.com/hrudek/iac.git
-      targetRevision: main
-      path: kubernetes/apps/cloudflared/manifests
   destination:
     server: https://kubernetes.default.svc
     namespace: cloudflared
