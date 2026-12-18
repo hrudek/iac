@@ -89,7 +89,7 @@ DNS and TLS: [dns.md](dns.md).
 | `local-path` volumes (HA, Mosquitto, Z2M, Whisper/Piper model caches) | homebase `/var/backups/k3s-prod`, 7 archives; second copy NAS `tank/backup/k3s-prod` (NFS), 7 archives | nightly 03:30 (`local-path-backup`), NAS copy 06:15 (`local-path-backup-nas`); NAS copies are 0600 (plaintext app secrets) |
 | Home Assistant backups | HA "local" agent in `/config/backups` (in the `local-path` archive); mirrored to NAS `tank/backup/home-assistant` (NFS) | ~05:35, NAS mirror 06:15 |
 | NAS datasets | ZFS snapshots (`tank` recursive) | daily 03:15, keep 14 |
-| VMs on `pve` (devbox, VM 210) | NAS `tank/backup/proxmox`, Proxmox storage `tank-backup` (vzdump, snapshot, zstd) | nightly 05:30, keep-daily 7, keep-weekly 4 |
+| VMs on `pve` (devbox, VM 210; scsi1 with the iOS simulator data is excluded) | NAS `tank/backup/proxmox`, Proxmox storage `tank-backup` (vzdump, snapshot, zstd) | nightly 05:30, keep-daily 7, keep-weekly 4 |
 | UniFi Network (controller on `unifi`) | `.unf` autobackups inside the controller volume ([unifi.md](runbooks/unifi.md#backups)) | monthly |
 | Terraform state | S3 `bearylabs-platform-tfstate-euc1` (versioned) | on every apply |
 

@@ -51,10 +51,25 @@ resource "proxmox_virtual_environment_vm" "devbox" {
     datastore_id = "local-lvm"
     import_from  = proxmox_download_file.ubuntu_2604.id
     interface    = "scsi0"
-    size         = 120
+    size         = 185
     discard      = "on"
     iothread     = true
     ssd          = true
+  }
+
+  disk {
+    datastore_id      = "usb-ssd"
+    path_in_datastore = "vm-210-disk-0" # attached by hand; keeps the existing volume
+    interface         = "scsi1"
+    file_format       = "raw"
+    size              = 232
+    aio               = "io_uring"
+    cache             = "none"
+    discard           = "on"
+    iothread          = true
+    ssd               = true
+    backup            = false
+    replicate         = false
   }
 
   scsi_hardware = "virtio-scsi-single"

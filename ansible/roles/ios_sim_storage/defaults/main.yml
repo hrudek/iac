@@ -1,0 +1,13 @@
+---
+ios_sim_storage_device: /dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi1
+ios_sim_storage_mount: /srv/ios-sim
+ios_sim_storage_user: hrudek
+ios_sim_storage_binds:
+  - .local/share/x86sim
+  - .local/share/x86sim-dev
+  - .local/share/simbox
+  - .local/share/swiftly
+  - .local/share/omarchy-apple-dev
+  - .cache/x86sim
+  - .cache/ios-sim
+  - .swiftpm
