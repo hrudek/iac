@@ -106,4 +106,3 @@ S3 `bearylabs-platform-tfstate-euc1` (eu-central-1), key `<stack>/terraform.tfst
 3. No off-site backup.
 4. **Owner only:** revoke the 1Password service accounts "agent: rebuild 2026-12", "agent: rebuild infra 2026-12", "dotctl homebase" (dotctl uses Deadbolt now) and "k8s: prod" (the cluster no longer reads 1Password) and delete any env file still holding their tokens (`~/.config/op/service-account.env`); end the AWS root session.
 5. No scheduled cold backup of the `unifi` instance.
-6. **Owner only:** the Deadbolt item `nest-display-ha-token` held a different token than the Secret `nest-display/nest-display` on 2026-12-18. Copy the live value into it (from the 1Password item of the same name) before item 4, or rotate the token; check with the command in [k3s-prod.md](runbooks/k3s-prod.md#4-argo-cd-and-the-app-secrets).
