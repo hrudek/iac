@@ -135,7 +135,7 @@ Everything code-like (entity_id, area_id, file names, YAML keys, comments) is En
 
 ### Stair light
 
-Two Shelly 1PM Mini Gen3 in area `stairwell`: `switch-1st-stairs-down` (upper floor) carries the light (~96 W) and switches off by itself after 2 minutes (timer on the Shelly); `switch-gf-stairs-up` (ground floor) carries no load and only reports its wall button. The automation "Stairs switch: 'up' toggles 1st-stairs-down light" (`automation.trigger_switch_1st_stairs_down`) toggles the upper relay whenever the lower one changes, so the lower relay's state says nothing about the light. `light.stairwell` "Treppenlicht" wraps the upper relay; both relays are hidden and not exposed.
+Two Shelly 1PM Mini Gen3 in area `stairwell`: `switch-1st-stairs-down` (upper floor) carries the light (~96 W); the automation "Stairs light (1st stairs down): auto-off after 2 min" (`automation.auto_off`) switches it off 2 minutes after it turns on (the Shellys have no auto-off of their own). `switch-gf-stairs-up` (ground floor) carries no load and only reports its wall button. The automation "Stairs switch: 'up' toggles 1st-stairs-down light" (`automation.trigger_switch_1st_stairs_down`) toggles the upper relay whenever the lower one changes, so the lower relay's state says nothing about the light. `light.stairwell` "Treppenlicht" wraps the upper relay; both relays are hidden and not exposed.
 
 ## Google Calendar
 
