@@ -5,7 +5,7 @@ Infrastructure for the home network: k3s `prod` on `homebase`, VMs on `pve`, NAS
 ## Rules
 
 - Always `terraform plan` before `apply`; never `destroy` stateful stacks; adopt hand-made resources with `import` blocks.
-- Secrets live in 1Password only, never in Git, not even encrypted.
+- Secrets live in Deadbolt only, never in Git, not even encrypted.
 - Never run two Zigbee2MQTT instances against the dongle (`tcp://10.8.10.230:6638`); never let two MetalLB instances announce `.90`–`.93`.
 - Update `inventory/` in the same PR as the change it describes. `mise run check` must pass.
 - Terraform state: S3 `bearylabs-platform-tfstate-euc1`, backend profile `terraform-state` (S3 rights only). Kubernetes: `KUBECONFIG=~/.kube/config-prod`.

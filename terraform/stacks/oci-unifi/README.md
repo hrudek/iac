@@ -5,10 +5,10 @@ UniFi OS Server on an Always Free A1 instance `unifi`, plus the unproxied `unifi
 Credentials: the `TF_VAR_*` exports from [oci-network](../oci-network/README.md), plus:
 
 ```sh
-export TF_VAR_tailscale_auth_key="op://Dev Keys/Tailscale auth key unifi/credential"   # one-time key, tag:server
-export CLOUDFLARE_API_TOKEN="$(op item get "cloudflare-api-token (cert-manager)" --vault Infra --fields password --reveal)"
-op run -- terraform init
-op run -- terraform plan
+export TF_VAR_tailscale_auth_key="deadbolt://Tailscale auth key unifi/credential"   # one-time key, tag:server
+export CLOUDFLARE_API_TOKEN="deadbolt://cloudflare-api-token (cert-manager)/credential"
+deadbolt run -- terraform init
+deadbolt run -- terraform plan
 ```
 
 - A port must be open in both the NSG and the host iptables (cloud-init); OCI images drop everything else.

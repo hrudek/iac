@@ -11,7 +11,7 @@ App ID `app_aa1d64b1-5dff-40c2-9e0c-37bd705ec1d8`. UniFi OS Server via `unifi-ap
 Enter credentials only in Executor's form, never in chat or the repo.
 
 - `unifi`: Integration API key (UniFi Network → Settings → Control Plane → Integrations).
-- `controller`: local UniFi OS admin `agent-executor` (password in 1Password "Infra"). Executor → Apps → UniFi Network → Accounts → `controller` → Connect, or `appAccounts.appConnect` with `requirement: "controller"`. Link exactly one account.
+- `controller`: local UniFi OS admin `agent-executor` (password in Deadbolt item `UniFi agent-executor`). Executor → Apps → UniFi Network → Accounts → `controller` → Connect, or `appAccounts.appConnect` with `requirement: "controller"`. Link exactly one account.
 
 ### Deploy
 

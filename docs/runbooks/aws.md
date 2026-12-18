@@ -11,20 +11,19 @@ Identities, guardrails, CloudTrail and the 10 USD budget live in `terraform/stac
 
 ## Profiles on hosts (devbox, hp-elitebook)
 
-`~/.aws/credentials` (static keys from 1Password "Dev Keys"). `op inject` resolves the references inside its own process, so no secret appears as a command-line argument (`ps`, shell history). This overwrites the file: add any other profiles the host needs to the template first.
+`~/.aws/credentials` (static keys from the Deadbolt items `AWS agent` and `AWS terraform-state`, tag "Dev Keys": `username` is the access key ID, `credential` the secret access key). `deadbolt inject` resolves the references inside its own process, so no secret appears as a command-line argument (`ps`, shell history). This overwrites the file: add any other profiles the host needs to the template first.
 
 ```sh
 umask 077 && mkdir -p ~/.aws
-op inject --force --out-file ~/.aws/credentials <<'TEMPLATE'
+deadbolt inject --force --out-file ~/.aws/credentials <<'TEMPLATE'
 [agent]
-aws_access_key_id     = {{ op://Dev Keys/AWS agent/access key id }}
-aws_secret_access_key = {{ op://Dev Keys/AWS agent/secret access key }}
+aws_access_key_id     = {{ deadbolt://AWS agent/username }}
+aws_secret_access_key = {{ deadbolt://AWS agent/credential }}
 
 [terraform-state]
-aws_access_key_id     = {{ op://Dev Keys/AWS terraform-state/access key id }}
-aws_secret_access_key = {{ op://Dev Keys/AWS terraform-state/secret access key }}
+aws_access_key_id     = {{ deadbolt://AWS terraform-state/username }}
+aws_secret_access_key = {{ deadbolt://AWS terraform-state/credential }}
 TEMPLATE
-chmod 600 ~/.aws/credentials
 ```
 
 `~/.aws/config` (set `role_session_name` to `agent-<hostname>`; the trust policy only accepts `agent-*`):
@@ -157,15 +156,15 @@ terraform apply tfplan && rm tfplan
 
    Remove the `[aws-bootstrap-admin]` section from `~/.aws/credentials`. Run the "Identities without the boundary" audit again: only `agent-admin`, `agent`, `terraform-state`.
 
-5. Access key for `agent`, still as `aws-root`, straight into 1Password: the secret goes through pipes only, never into a command-line argument (ps, shell history), the state or the screen.
+5. Access key for `agent`, still as `aws-root`, straight into Deadbolt: the secret stays in a shell variable and goes to Deadbolt on stdin (`credential=-`), never into a command-line argument (ps, shell history), the state or the screen. The key ID is no secret and goes in as an argument.
 
    ```sh
-   aws iam create-access-key --user-name agent --output json \
-     | jq '{title: "AWS agent", category: "API_CREDENTIAL", fields: [
-         {id: "access_key_id",     type: "STRING",    label: "access key id",     value: .AccessKey.AccessKeyId},
-         {id: "secret_access_key", type: "CONCEALED", label: "secret access key", value: .AccessKey.SecretAccessKey}]}' \
-     | op item create --vault "Dev Keys" - >/dev/null
-   op read "op://Dev Keys/AWS agent/access key id"   # check: the new key ID
+   key=$(aws iam create-access-key --user-name agent --output json)
+   printf '%s' "$key" | jq -r .AccessKey.SecretAccessKey \
+     | deadbolt new api --name "AWS agent" --tag "Dev Keys" \
+         "username=$(printf '%s' "$key" | jq -r .AccessKey.AccessKeyId)" credential=- >/dev/null
+   unset key
+   deadbolt read "deadbolt://AWS agent/username"   # check: the new key ID
    ```
 
 6. Set up the profiles above on the devbox and the EliteBook and run the checks. End the root session (`aws logout`).
@@ -176,20 +175,17 @@ Owner only, from a root `aws login` session (the guardrails block `agent-admin` 
 
 ```sh
 export AWS_PROFILE=aws-root
-old_id=$(op read "op://Dev Keys/AWS agent/access key id")
+old_id=$(deadbolt read "deadbolt://AWS agent/username")
 
-# New key into the existing item: the current item JSON is read from a file
-# descriptor, the new key from stdin, the result piped to `op item edit`.
-aws iam create-access-key --user-name agent --output json \
-  | jq --slurpfile item <(op item get "AWS agent" --vault "Dev Keys" --format json) '
-      .AccessKey as $k | $item[0] | .fields |= map(
-        if   .label == "access key id"     then .value = $k.AccessKeyId
-        elif .label == "secret access key" then .value = $k.SecretAccessKey
-        else . end)' \
-  | op item edit "AWS agent" --vault "Dev Keys" >/dev/null
+# New key into the existing item: the secret goes to `deadbolt set` on stdin,
+# the key ID (no secret) as an argument.
+key=$(aws iam create-access-key --user-name agent --output json)
+printf '%s' "$key" | jq -r .AccessKey.SecretAccessKey \
+  | deadbolt set "AWS agent" "username=$(printf '%s' "$key" | jq -r .AccessKey.AccessKeyId)" credential=- >/dev/null
+unset key
 ```
 
-Then update `~/.aws/credentials` on both hosts (`op inject` above), run the checks, and delete the old key: `aws iam delete-access-key --user-name agent --access-key-id "$old_id"`.
+Then update `~/.aws/credentials` on both hosts (`deadbolt inject` above), run the checks, and delete the old key: `aws iam delete-access-key --user-name agent --access-key-id "$old_id"`.
 
 Rotation only replaces the `agent` key. Users, access keys, roles and trusts (other accounts, OIDC/SAML providers) that agents created keep working. If the key may have leaked, run both [IAM audits](#iam-audits) and delete everything under `/agent/` you do not recognise, plus any unknown identity provider; check CloudTrail for the sessions that created them.
 
@@ -197,30 +193,27 @@ Rotation only replaces the `agent` key. Users, access keys, roles and trusts (ot
 
 Owner only, from a root `aws login` session: the guardrails deny `agent-admin` every credential action on `terraform-state`. Agents may still read the key list (`aws iam list-access-keys`, `get-access-key-last-used`).
 
-The user holds at most two keys. If it already has two, first remove the one that is **not** in 1Password (step 1), then create the new one.
+The user holds at most two keys. If it already has two, first remove the one that is **not** in Deadbolt (step 1), then create the new one.
 
 ```sh
 export AWS_PROFILE=aws-root
-cur_id=$(op read "op://Dev Keys/AWS terraform-state/access key id")
+cur_id=$(deadbolt read "deadbolt://AWS terraform-state/username")
 
-# 1. Which keys exist, which one 1Password holds, when each was last used
+# 1. Which keys exist, which one Deadbolt holds, when each was last used
 for k in $(aws iam list-access-keys --user-name terraform-state --query 'AccessKeyMetadata[].AccessKeyId' --output text); do
-  echo "$k $( [ "$k" = "$cur_id" ] && echo '(1Password)') $(aws iam get-access-key-last-used --access-key-id "$k" --query 'AccessKeyLastUsed.LastUsedDate' --output text)"
+  echo "$k $( [ "$k" = "$cur_id" ] && echo '(Deadbolt)') $(aws iam get-access-key-last-used --access-key-id "$k" --query 'AccessKeyLastUsed.LastUsedDate' --output text)"
 done
-# A key that is not in 1Password: deactivate, wait a few days for failures, then delete.
+# A key that is not in Deadbolt: deactivate, wait a few days for failures, then delete.
 aws iam update-access-key --user-name terraform-state --access-key-id <stale_id> --status Inactive
 # Only after a few days without failures (separate step, do not paste with the line above):
 #   aws iam delete-access-key --user-name terraform-state --access-key-id <stale_id>
 
 # 2. New key into the existing item (same pattern as for `agent`)
-aws iam create-access-key --user-name terraform-state --output json \
-  | jq --slurpfile item <(op item get "AWS terraform-state" --vault "Dev Keys" --format json) '
-      .AccessKey as $k | $item[0] | .fields |= map(
-        if   .label == "access key id"     then .value = $k.AccessKeyId
-        elif .label == "secret access key" then .value = $k.SecretAccessKey
-        else . end)' \
-  | op item edit "AWS terraform-state" --vault "Dev Keys" >/dev/null
+key=$(aws iam create-access-key --user-name terraform-state --output json)
+printf '%s' "$key" | jq -r .AccessKey.SecretAccessKey \
+  | deadbolt set "AWS terraform-state" "username=$(printf '%s' "$key" | jq -r .AccessKey.AccessKeyId)" credential=- >/dev/null
+unset key
 ```
 
-3. Update `~/.aws/credentials` on the devbox and the EliteBook (`op inject` above) and check `AWS_PROFILE=terraform-state aws sts get-caller-identity` plus one `mise run tf:plan <stack>`.
+3. Update `~/.aws/credentials` on the devbox and the EliteBook (`deadbolt inject` above) and check `AWS_PROFILE=terraform-state aws sts get-caller-identity` plus one `mise run tf:plan <stack>`.
 4. Deactivate `$cur_id` (`update-access-key --status Inactive`), run a plan from every host again, then delete it.
