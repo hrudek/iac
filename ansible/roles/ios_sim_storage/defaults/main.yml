@@ -1,17 +1,13 @@
 ---
-# Second VM disk (scsi1, Proxmox storage usb-ssd) for the iOS simulator data,
-# so it does not fill the root disk.
 ios_sim_storage_device: /dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi1
 ios_sim_storage_mount: /srv/ios-sim
 ios_sim_storage_user: hrudek
-# Folders under the user's home that are bind-mounted from the disk
-# (<mount>/<name>), so the tools keep their paths and new data lands there too.
 ios_sim_storage_binds:
-  - .local/share/x86sim       # runtimes, devices
-  - .local/share/x86sim-dev   # toolchains, shims
-  - .local/share/simbox       # engine, downloads, snapshots
-  - .local/share/swiftly      # Swift toolchains
+  - .local/share/x86sim
+  - .local/share/x86sim-dev
+  - .local/share/simbox
+  - .local/share/swiftly
   - .local/share/omarchy-apple-dev
-  - .cache/x86sim             # device prefixes, JIT cache
-  - .cache/ios-sim            # ios-sim outputs and DerivedData
-  - .swiftpm                  # Swift SDKs (darwin.artifactbundle)
+  - .cache/x86sim
+  - .cache/ios-sim
+  - .swiftpm

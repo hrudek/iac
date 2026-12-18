@@ -57,8 +57,6 @@ resource "proxmox_virtual_environment_vm" "devbox" {
     ssd          = true
   }
 
-  # iOS simulator data (bind-mounted by ansible role ios_sim_storage). Whole
-  # USB SSD on pve (LVM storage usb-ssd); cache data, so no vzdump backup.
   disk {
     datastore_id      = "usb-ssd"
     path_in_datastore = "vm-210-disk-0" # attached by hand; keeps the existing volume

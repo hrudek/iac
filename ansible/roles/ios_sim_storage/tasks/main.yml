@@ -3,7 +3,7 @@
   community.general.filesystem:
     dev: "{{ ios_sim_storage_device }}"
     fstype: ext4
-    opts: -L ios-sim -m 0  # no root reserve: data disk
+    opts: -L ios-sim -m 0
 
 - name: Mount the simulator disk
   ansible.posix.mount:
