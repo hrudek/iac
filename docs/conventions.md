@@ -47,7 +47,7 @@ Same layout in every VLAN; current pools and reservations are in [`inventory/net
 ## Secrets
 
 - Kubernetes: `ExternalSecret` against `ClusterSecretStore/onepassword` (vault "Infra"), `refreshInterval: 1h`. Example: `kubernetes/apps/cloudflared/manifests/externalsecret.yaml`.
-- Terraform and Ansible: environment variables filled by `op run` or `op inject`.
+- Everything else (Terraform, Ansible, host config): Deadbolt, vault `personal`, tags "Dev Keys" and "Infra". Environment variables hold `deadbolt://item/field` references that `deadbolt run` resolves; files come from `deadbolt inject`.
 - No plaintext secrets on the NAS, except the `0600` app backup archives.
 
 ## Code

@@ -51,9 +51,10 @@ services:
     urls: [https://nest.prod.beary.cloud]
     notes: >-
       LAN only (no cloudflared route). Shown by HA dashboard nest-hub-v2;
-      token of the HA user "Nest Display" from 1Password item
-      nest-display-ha-token. Waste pickups (Gelber Sack, Papier, Restabfall)
-      from the public ENNI feed abfallkalender.enni.de/ics-kalender/drosselstrasse.
+      token of the HA user "Nest Display" from Deadbolt item
+      nest-display-ha-token (the ExternalSecret still reads the 1Password
+      copy). Waste pickups (Gelber Sack, Papier, Restabfall) from the public
+      ENNI feed abfallkalender.enni.de/ics-kalender/drosselstrasse.
       Running Alexa timers from the Alexa Devices "Nächster Timer" sensors.
       docs/runbooks/homeassistant.md
 
@@ -169,8 +170,9 @@ services:
     ports: [445/tcp]
     notes: >-
       Reachable on the LAN and over Tailscale (MagicDNS hp-prodesk-600). Local
-      TrueNAS user hrudek; password in 1Password. No guest access. Previous
-      Versions come from the daily tank snapshots (keep 14).
+      TrueNAS user hrudek; password in Deadbolt item "NAS SMB: hrudek
+      (hp-prodesk-600)". No guest access. Previous Versions come from the
+      daily tank snapshots (keep 14).
 
   proxmox:
     description: Proxmox VE web UI and API

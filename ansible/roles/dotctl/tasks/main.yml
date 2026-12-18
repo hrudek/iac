@@ -1,10 +1,4 @@
 ---
-# The service account token is placed by hand, never by Ansible.
-- name: Look for the 1Password service account token
-  ansible.builtin.stat:
-    path: "{{ dotctl_home }}/.config/op/service-account.env"
-  register: dotctl_sa_env
-
 - name: Look for a finished dotctl bootstrap
   ansible.builtin.stat:
     path: "{{ dotctl_marker }}"
@@ -12,14 +6,13 @@
 
 - name: Decide whether dotctl runs
   ansible.builtin.set_fact:
-    dotctl_skipped: "{{ not dotctl_sa_env.stat.exists or dotctl_gh_token | length == 0 }}"
+    dotctl_skipped: "{{ dotctl_gh_token | length == 0 }}"
     dotctl_done: "{{ dotctl_marker_stat.stat.exists }}"
 
 - name: Report the skipped dotctl bootstrap
   ansible.builtin.debug:
     msg: >-
-      Skipped dotctl: {{ dotctl_home }}/.config/op/service-account.env is missing
-      or GH_TOKEN is not set on the controller.
+      Skipped dotctl: GH_TOKEN is not set on the controller.
   when: dotctl_skipped and not dotctl_done
 
 - name: Bootstrap dotfiles with dotctl
