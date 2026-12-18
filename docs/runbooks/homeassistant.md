@@ -168,3 +168,7 @@ Core Google Calendar integration, read/write (`google.create_event` works). The 
 Shared household calendar: `calendar.familie_partner`. `calendar.home_*` comes from the heating integration.
 
 On "Reauthentication required", start the repair in HA and sign in with the owner's account. The flow ends on a blank `/auth/external/callback` page; that is expected.
+
+## SmartThings (Samsung washer)
+
+Cloud integration "Mein Zuhause" (`sensor.waschraum_waschmaschine_*`). Since 2026-12-15 the SmartThings API needs a paid Developer Plan (100,000 calls/month, [manage plans](https://developer.smartthings.com/console/service-integrations/manage-plans)); HA 2026.12 replaced the old login with a 24 h Personal Access Token (Applications scopes). Without a plan or with the quota used up, SmartThings answers every call with `402 PaymentRequiredError` ("exceeded its API quota and is temporarily blocked"); pysmartthings does not map 402, so HA only logs `Field "subscription_id" … is missing` and the entry stays in `setup_error` without retrying. Check the real answer from the pod with the entry's token against `GET https://api.smartthings.com/v1/devices?limit=1`. After the plan is active: reauthenticate the entry (Reconnect with the existing app, or a new PAT), then reload it.

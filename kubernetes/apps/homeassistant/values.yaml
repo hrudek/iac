@@ -5,7 +5,7 @@ controllers:
       app:
         image:
           repository: ghcr.io/home-assistant/home-assistant
-          tag: "2026.11.2"
+          tag: "2026.12.2"
         resources:
           requests:
             cpu: 500m
