@@ -5,6 +5,9 @@ services:
     command:
       - --model-type={{ parakeet_stt_model_type }}
       - --language={{ parakeet_stt_language }}
+{% if parakeet_stt_model_type == 'whisper' and parakeet_stt_prompt %}
+      - {{ ('--prompt=' ~ parakeet_stt_prompt) | to_json }}
+{% endif %}
       - --repo={{ parakeet_stt_repo }}
       - --revision={{ parakeet_stt_revision }}
       - --threads={{ parakeet_stt_threads }}

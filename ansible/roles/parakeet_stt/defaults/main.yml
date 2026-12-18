@@ -3,14 +3,21 @@ parakeet_stt_dir: /opt/parakeet-stt
 parakeet_stt_listen: "{{ ansible_host }}"
 parakeet_stt_threads: 4
 parakeet_stt_memory: 2g
-parakeet_stt_model_type: canary
+parakeet_stt_model_type: whisper
 parakeet_stt_language: de
 # The Echo Dot sends the wake word along ("Wake word in request"); HA's local
 # sentences only match without it.
 parakeet_stt_strip_prefixes: [Alexa]
-parakeet_stt_repo: csukuangfj/sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8
-parakeet_stt_revision: 9077164e0d3dd1d5353743e89ceaa1d3a770838c
+# Whisper only. Names Whisper should expect: HA areas and exposed devices.
+parakeet_stt_prompt: >-
+  Alexa, Wohnzimmer, Küche, Büro, Schlafzimmer, Esszimmer, Eingang, Garten, Garage,
+  Galerie, Treppenhaus, Ankleidezimmer, Hauswirtschaftsraum, Gäste-WC, Waschraum,
+  Badezimmer, Lichterkette, Deckenlicht, Stehlampe, Wandleuchte, Treppenlicht,
+  Esstisch, Rollo, Heizung, Klimaanlage, Staubsauger an, aus.
+parakeet_stt_repo: Systran/faster-whisper-small
+parakeet_stt_revision: 536b0662742c02347bc0e980a01041f333bce120
 parakeet_stt_sha256sums:
-  - "7a75b4e2a5857a6dcc0819503bbe3fad66943db4a3ccf21d3f27c633667d303f  encoder.int8.onnx"
-  - "e41a2ab9c0c2fe81a1e8ade5a45fb02a74bc4db7d1f91b89a54a25e2cf79cba2  decoder.int8.onnx"
-  - "2dae6fc7815f9640645e0c765522b278ee0cef49b482d91f6913e334628d3e77  tokens.txt"
+  - "b55496ac7940a7ae47d2c01eab40edfd8701feec1229d9cce3b40014383fb828  config.json"
+  - "3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671  model.bin"
+  - "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab  tokenizer.json"
+  - "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913  vocabulary.txt"
