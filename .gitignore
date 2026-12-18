@@ -19,3 +19,4 @@ node_modules/
 
 # Lock files belong to the root stacks only.
 terraform/modules/**/.terraform.lock.hcl
+__pycache__/

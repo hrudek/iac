@@ -47,6 +47,13 @@ def tidy(text: str) -> str:
     return re.sub(r"([.,!?;:])\1+", r"\1", text).strip()
 
 
+def prefix_pattern(words: list[str]) -> re.Pattern | None:
+    """Matches one of the words at the start, with the punctuation and space after it."""
+    if not words:
+        return None
+    return re.compile(rf"^\s*(?:{'|'.join(map(re.escape, words))})\b[\s.,!?;:]*", re.IGNORECASE)
+
+
 def fetch_model(repo: str, revision: str, files: tuple[str, ...], sums: dict[str, str], data_dir: Path) -> Path:
     model_dir = data_dir / repo.replace("/", "--") / revision
     model_dir.mkdir(parents=True, exist_ok=True)
@@ -65,11 +72,12 @@ def fetch_model(repo: str, revision: str, files: tuple[str, ...], sums: dict[str
 
 
 class Handler(AsyncEventHandler):
-    def __init__(self, info: Info, recognizer, lock: asyncio.Lock, *args, **kwargs):
+    def __init__(self, info: Info, recognizer, lock: asyncio.Lock, prefix: re.Pattern | None, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.info = info
         self.recognizer = recognizer
         self.lock = lock
+        self.prefix = prefix
         self.converter = AudioChunkConverter(rate=SAMPLE_RATE, width=2, channels=1)
         self.audio = bytearray()
 
@@ -105,6 +113,8 @@ class Handler(AsyncEventHandler):
         async with self.lock:
             text = await asyncio.get_running_loop().run_in_executor(None, self.transcribe, samples)
         _LOGGER.info("%.2f s audio in %.2f s: %s", samples.size / SAMPLE_RATE, time.monotonic() - start, text)
+        if self.prefix:
+            text = self.prefix.sub("", text, count=1)
         return text
 
     def transcribe(self, samples: np.ndarray) -> str:
@@ -124,6 +134,10 @@ async def main() -> None:
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--model-type", choices=sorted(MODEL_FILES), default="transducer")
     parser.add_argument("--language", default="de", help="Canary source language; ignored by the transducer")
+    parser.add_argument(
+        "--strip-prefix", action="append", default=[], metavar="WORD",
+        help="Word removed from the start of a transcript, such as the wake word the satellite sends along",
+    )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
@@ -174,7 +188,7 @@ async def main() -> None:
     )
     _LOGGER.info("Ready on %s", args.uri)
     server = AsyncServer.from_uri(args.uri)
-    await server.run(partial(Handler, info, recognizer, asyncio.Lock()))
+    await server.run(partial(Handler, info, recognizer, asyncio.Lock(), prefix_pattern(args.strip_prefix)))
 
 
 if __name__ == "__main__":

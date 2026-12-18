@@ -8,6 +8,9 @@ services:
       - --repo={{ parakeet_stt_repo }}
       - --revision={{ parakeet_stt_revision }}
       - --threads={{ parakeet_stt_threads }}
+{% for word in parakeet_stt_strip_prefixes %}
+      - --strip-prefix={{ word }}
+{% endfor %}
 {% for line in parakeet_stt_sha256sums %}
       - --sha256={{ line.split()[1] }}={{ line.split()[0] }}
 {% endfor %}
