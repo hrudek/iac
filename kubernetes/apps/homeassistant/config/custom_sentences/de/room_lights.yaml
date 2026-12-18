@@ -1,0 +1,25 @@
+---
+# Home Assistant custom sentences for /config/custom_sentences/de/. Install: docs/runbooks/homeassistant.md
+# Bare room commands ("Wohnzimmer an", "mach die Küche aus") switch every
+# light in that area. The built-in German sentences need the word "Licht";
+# domain: light keeps covers and switches of the area out.
+language: de
+intents:
+  HassTurnOn:
+    data:
+      - sentences:
+          - "{area} (an|ein)"
+          - "{area} (anschalten|einschalten|anmachen)"
+          - "[bitte] (mach|mache) [(das|die|den)] {area} (an|ein) [bitte]"
+          - "[bitte] (schalte|schalt) [(das|die|den)] {area} (an|ein) [bitte]"
+        slots:
+          domain: light
+  HassTurnOff:
+    data:
+      - sentences:
+          - "{area} aus"
+          - "{area} (ausschalten|ausmachen)"
+          - "[bitte] (mach|mache) [(das|die|den)] {area} aus [bitte]"
+          - "[bitte] (schalte|schalt) [(das|die|den)] {area} aus [bitte]"
+        slots:
+          domain: light
