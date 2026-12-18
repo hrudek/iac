@@ -1,9 +1,10 @@
-"""Wyoming speech-to-text server for a sherpa-onnx NeMo transducer (Parakeet)."""
+"""Wyoming speech-to-text server for sherpa-onnx NeMo models (Parakeet transducer, Canary)."""
 
 import argparse
 import asyncio
 import hashlib
 import logging
+import re
 import time
 import urllib.request
 from functools import partial
@@ -17,7 +18,11 @@ from wyoming.event import Event
 from wyoming.info import AsrModel, AsrProgram, Attribution, Describe, Info
 from wyoming.server import AsyncEventHandler, AsyncServer
 
-MODEL_FILES = ("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt")
+MODEL_FILES = {
+    "transducer": ("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"),
+    # Canary takes the language as a prompt, so --language really pins it.
+    "canary": ("encoder.int8.onnx", "decoder.int8.onnx", "tokens.txt"),
+}
 LANGUAGES = [
     "bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "hr", "hu", "it",
     "lt", "lv", "mt", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "uk",
@@ -36,10 +41,17 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def fetch_model(repo: str, revision: str, sums: dict[str, str], data_dir: Path) -> Path:
+def tidy(text: str) -> str:
+    """Canary spaces out punctuation ("aus . . ."); join it and drop repeats."""
+    text = re.sub(r"\s+([.,!?;:])", r"\1", text)
+    text = re.sub(r"([.,!?;:])(?:[\s.,!?;:])*$", r"\1", text)
+    return re.sub(r"([.,!?;:])\1+", r"\1", text).strip()
+
+
+def fetch_model(repo: str, revision: str, files: tuple[str, ...], sums: dict[str, str], data_dir: Path) -> Path:
     model_dir = data_dir / repo.replace("/", "--") / revision
     model_dir.mkdir(parents=True, exist_ok=True)
-    for name in MODEL_FILES:
+    for name in files:
         path = model_dir / name
         if not path.exists():
             url = f"https://huggingface.co/{repo}/resolve/{revision}/{name}"
@@ -100,7 +112,7 @@ class Handler(AsyncEventHandler):
         stream = self.recognizer.create_stream()
         stream.accept_waveform(SAMPLE_RATE, samples)
         self.recognizer.decode_stream(stream)
-        return stream.result.text.strip()
+        return tidy(stream.result.text)
 
 
 async def main() -> None:
@@ -111,26 +123,40 @@ async def main() -> None:
     parser.add_argument("--revision", required=True, help="Hugging Face commit")
     parser.add_argument("--sha256", action="append", required=True, metavar="FILE=HASH")
     parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument("--model-type", choices=sorted(MODEL_FILES), default="transducer")
+    parser.add_argument("--language", default="de", help="Canary source language; ignored by the transducer")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
     sums = dict(item.split("=", 1) for item in args.sha256)
-    model_dir = fetch_model(args.repo, args.revision, sums, args.data_dir)
-    recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(
-        encoder=str(model_dir / "encoder.int8.onnx"),
-        decoder=str(model_dir / "decoder.int8.onnx"),
-        joiner=str(model_dir / "joiner.int8.onnx"),
-        tokens=str(model_dir / "tokens.txt"),
-        model_type="nemo_transducer",
-        num_threads=args.threads,
-    )
+    model_dir = fetch_model(args.repo, args.revision, MODEL_FILES[args.model_type], sums, args.data_dir)
+    if args.model_type == "canary":
+        recognizer = sherpa_onnx.OfflineRecognizer.from_nemo_canary(
+            encoder=str(model_dir / "encoder.int8.onnx"),
+            decoder=str(model_dir / "decoder.int8.onnx"),
+            tokens=str(model_dir / "tokens.txt"),
+            src_lang=args.language,
+            tgt_lang=args.language,
+            num_threads=args.threads,
+        )
+        languages = [args.language]
+    else:
+        recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(
+            encoder=str(model_dir / "encoder.int8.onnx"),
+            decoder=str(model_dir / "decoder.int8.onnx"),
+            joiner=str(model_dir / "joiner.int8.onnx"),
+            tokens=str(model_dir / "tokens.txt"),
+            model_type="nemo_transducer",
+            num_threads=args.threads,
+        )
+        languages = LANGUAGES
 
     attribution = Attribution(name="NVIDIA", url=f"https://huggingface.co/{args.repo}")
     info = Info(
         asr=[
             AsrProgram(
                 name="parakeet-wyoming",
-                description="Parakeet TDT on sherpa-onnx",
+                description=f"NeMo {args.model_type} on sherpa-onnx",
                 attribution=Attribution(name="k2-fsa", url="https://github.com/k2-fsa/sherpa-onnx"),
                 installed=True,
                 version=sherpa_onnx.__version__,
@@ -140,7 +166,7 @@ async def main() -> None:
                         description=f"{args.repo}@{args.revision[:7]}",
                         attribution=attribution,
                         installed=True,
-                        languages=LANGUAGES,
+                        languages=languages,
                         version=args.revision,
                     )
                 ],
