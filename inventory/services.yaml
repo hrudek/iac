@@ -19,7 +19,8 @@ services:
       integration, read/write; Alexa Devices integration (Amazon login with
       authenticator OTP) for Echo/Fire TV timers (docs/runbooks/homeassistant.md).
       Anthropic integration "Claude" (conversation.claude_conversation) for
-      Assist; Echo Dot voice satellite via ESPHome at 10.8.30.103. Custom
+      Assist; Echo Dot voice satellite via ESPHome at 10.8.30.103; voice
+      commands, answers and audio kept 24 h in /config/voice_debug. Custom
       sentences in config/custom_sentences/de/ (room light commands); area and
       entity naming in docs/runbooks/homeassistant.md.
 
