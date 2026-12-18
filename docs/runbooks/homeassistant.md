@@ -111,31 +111,35 @@ Whisper on homebase: `small-int8` took ~8 s for a 4 s phrase, `base-int8` ~6 s; 
 
 ### Naming
 
-Everything code-like (entity_id, area_id, file names, YAML keys, comments) is English; only UI names, aliases and spoken sentences are German. An entity name says what it is ("Deckenlicht", "Lichterkette", "Rollo"); the area says where. No exposed entity may be named like an area or an area alias, or a bare "<Raum> an" switches it, and no entity is called just "Licht": the built-in sentence "Licht im <Raum> an" then matches it by name and fails in every other room.
+Everything code-like (entity_id, area_id, floor_id, file names, YAML keys, comments) is English; only UI names, aliases and spoken sentences are German. A name says what a thing is ("Deckenlicht", "Lichterkette", "Rollo"); the area says where. This holds for devices too: HA builds the friendly name from device name plus entity name, so a device is named after what it switches ("Deckenlicht", "Rollo", "Staubsauger"; a Shelly 2.5 carrying two lights is "Lichtschalter", each channel after its light), and the entity that *is* the device has no name of its own (`use_device_name`, "Main entity of the device"), so it reads "Rollo", not "Rollo Wohnzimmer Rollo". No exposed entity may be named like an area or an area alias, or a bare "<Raum> an" switches it, and no entity is called just "Licht": the built-in sentence "Licht im <Raum> an" then matches it by name and fails in every other room.
 
-| area_id | Name | Aliases |
-|---|---|---|
-| `living_room` | Wohnzimmer | |
-| `kitchen` | Küche | |
-| `dining_room` | Esszimmer | |
-| `entrance_hall` | Eingang | |
-| `stairwell` | Treppenhaus | Treppe, Treppenflur |
-| `gallery` | Galerie | |
-| `guest_bathroom` | Gäste-WC | Gästetoilette, Gästeklo |
-| `garden` | Garten | |
-| `garage` | Garage | |
-| `bedroom` | Schlafzimmer | |
-| `dressing_room` | Ankleidezimmer | Ankleide |
-| `office` | Büro | |
-| `bathroom` | Badezimmer | Bad |
-| `utility_room` | Hauswirtschaftsraum | HWR |
-| `waschraum` | Waschraum | |
+| area_id | Name | Aliases | Floor |
+|---|---|---|---|
+| `living_room` | Wohnzimmer | | `ground_floor` |
+| `kitchen` | Küche | | `ground_floor` |
+| `dining_room` | Esszimmer | | `ground_floor` |
+| `entrance_hall` | Eingang | | `ground_floor` |
+| `stairwell` | Treppenhaus | Treppe, Treppenflur | `ground_floor` |
+| `gallery` | Galerie | | `ground_floor` |
+| `guest_bathroom` | Gäste-WC | Gästetoilette, Gästeklo | `ground_floor` |
+| `garden` | Garten | | `ground_floor` |
+| `garage` | Garage | | `ground_floor` |
+| `bedroom` | Schlafzimmer | | `upper_floor` |
+| `dressing_room` | Ankleidezimmer | Ankleide | `upper_floor` |
+| `office` | Büro | | `upper_floor` |
+| `bathroom` | Badezimmer | Bad | `upper_floor` |
+| `utility_room` | Hauswirtschaftsraum | HWR | `basement` |
+| `waschraum` | Waschraum | | `basement` |
 
-`waschraum` is a German area_id from before the rule; area ids cannot be changed. Most lights are `switch_as_x` wrappers of Shelly or Tasmota relays: the wrapper is exposed, the relay hidden and not exposed. The Echo Dot light ring is not exposed, so "Wohnzimmer an" leaves it alone. The Shelly blinds are named "Rollo" with the alias "Rollo": HA puts the device name in front ("Rollo Wohnzimmer Rollo"), and "Rollo im Wohnzimmer hoch" only matches by alias, because HA reads "Rollo" as device class `blind` and these report `shutter`.
+Floors: `ground_floor` "Ground Floor" (0), `upper_floor` "Upper Floor" (1), `basement` "Keller" (-1). `waschraum` is a German area_id from before the rule; area ids cannot be changed. Most lights are `switch_as_x` wrappers of Shelly or Tasmota relays: the wrapper is exposed, the relay hidden and not exposed. The Echo Dot light ring is not exposed, so "Wohnzimmer an" leaves it alone. The Shelly blinds are devices "Rollo" with the alias "Rollo" on the cover: "Rollo im Wohnzimmer hoch" only matches by alias, because HA reads "Rollo" as device class `blind` and these report `shutter`. The dressing-room blind's Shelly config entry is disabled, so `cover.dressing_room` has no state.
+
+Exposed to Assist are lights, covers, climate, the vacuum, room temperatures and humidity, windows and doors, media players and lists. Not exposed: relays behind `switch_as_x` lights, the raw AC switches (`switch.ac_power`, `switch.bedroom_ac_*`, the AC plug `switch.tasmota_2`; the AC is `climate.bedroom_air_conditioner_bedroom` "Klimaanlage"), `switch.server`, `switch.garage_door` (the garage door is `cover.garagentor`), the solar relay, the Robert dock switches, Zigbee2MQTT permit join, ESP32 temperatures, Versatile Thermostat internals (EMA, regulated temperature, window/presence state, "follow underlying temp change") and the Sonoff "smart temperature control" switches.
+
+`switch.dressing_room_vacuum_charger` "Staubsauger" (area `dressing_room`) is the Tasmota plug of the vacuum's charger; it glows while charging. The automation "Vacuum charger schedule" (`automation.bedroom_vacuum_schedule`) switches it on at 10:00 and off at 22:00. "Staubsauger an/aus" switches the plug; the Roborock is `vacuum.robert` "Robert".
 
 ### Stair light
 
-Two Shelly 1PM Mini Gen3 in area `stairwell`: `switch-1st-stairs-down` (upper floor) carries the light (~96 W); the automation "Stairs light (1st stairs down): auto-off after 2 min" (`automation.auto_off`) switches it off 2 minutes after it turns on (the Shellys have no auto-off of their own). `switch-gf-stairs-up` (ground floor) carries no load and only reports its wall button. The automation "Stairs switch: 'up' toggles 1st-stairs-down light" (`automation.trigger_switch_1st_stairs_down`) toggles the upper relay whenever the lower one changes, so the lower relay's state says nothing about the light. `light.stairwell` "Treppenlicht" wraps the upper relay; both relays are hidden and not exposed.
+Two Shelly 1PM Mini Gen3 in area `stairwell`: "Treppenlicht" (hostname `switch-1st-stairs-down`, upper floor) carries the light (~96 W); the automation "Stairs light (1st stairs down): auto-off after 2 min" (`automation.auto_off`) switches it off 2 minutes after it turns on (the Shellys have no auto-off of their own). "Treppentaster unten" (hostname `switch-gf-stairs-up`, ground floor) carries no load and only reports its wall button. The automation "Stairs switch: 'up' toggles 1st-stairs-down light" (`automation.trigger_switch_1st_stairs_down`) toggles the upper relay whenever the lower one changes, so the lower relay's state says nothing about the light. `light.stairwell` "Treppenlicht" wraps the upper relay; both relays are hidden and not exposed.
 
 ## Google Calendar
 
