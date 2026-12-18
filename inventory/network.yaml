@@ -78,7 +78,7 @@ reservations:
     range: 10.8.30.6-10.8.30.35
     count: 28
     name: iot-devices
-    notes: Shelly, Tasmota, tado, gas meter, Roborock, washer; referenced by IP in Home Assistant, do not renumber.
+    notes: Shelly, Tasmota, tado, gas meter, Roborock, washer (10.8.30.34, LocalThings); referenced by IP in Home Assistant, do not renumber.
   - {network: vlan3-iot, ip: 10.8.30.36, name: nest-hub-wohnzimmer, notes: "Google Nest Hub on SSID Susi IoT; Home Assistant Cast known host"}
   - network: vlan3-iot
     ip: 10.8.30.103

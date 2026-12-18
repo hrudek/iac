@@ -10,7 +10,6 @@ const ENTITIES = {
   bathroom: "binary_sensor.bathroom_openings",
   garage: "cover.garagentor",
   washer: "sensor.waschraum_waschmaschine_maschinenzustand",
-  washerStep: "sensor.waschraum_waschmaschine_vorgangsstatus",
   washerEnd: "sensor.waschraum_waschmaschine_fertigstellungszeit",
   washerDone: "input_boolean.wasche_wartet",
   love: "sensor.love_note",
@@ -285,12 +284,13 @@ function renderAlerts(t) {
   if (st("bathroom") === "on") pills.push(["", "🪟 Bad offen"]);
   const garage = { open: "🚗 Garage offen", opening: "🚗 Garage öffnet", closing: "🚗 Garage schließt" }[st("garage")];
   if (garage) pills.push(["", garage]);
-  // The washer reports "finish" for seconds only; the HA automation waesche_wartet holds it for up to an hour.
+  // "Wäsche fertig" comes only from the HA automation waesche_wartet (cleared when the washer is switched on, at most one hour);
+  // vorgangsstatus stays "finish" after the washer powers off, so it is not used here.
   if (st("washer") === "run") {
     const end = new Date(st("washerEnd"));
     pills.push(["info", "🧺 Wäsche läuft" + (end > t ? " · bis " + hm(end) : "")]);
   } else if (st("washer") === "pause") pills.push(["info", "🧺 Waschmaschine pausiert"]);
-  else if (st("washerDone") === "on" || st("washerStep") === "finish") pills.push(["ok", "🧺 Wäsche fertig"]);
+  else if (st("washerDone") === "on") pills.push(["ok", "🧺 Wäsche fertig"]);
   if (Date.now() - lastOk > 5 * POLL_MS) pills.push(["off", "Keine Verbindung zu Home Assistant"]);
   return renderTimers(t) + pills.map(([c, txt]) => '<div class="pill ' + c + '">' + esc(txt) + "</div>").join("");
 }

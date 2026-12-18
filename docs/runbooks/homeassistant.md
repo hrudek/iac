@@ -16,7 +16,7 @@ The Nest Hub "Wohnzimmer" (`10.8.30.36`, vlan3-iot on SSID "Susi IoT", `media_pl
 | Network | SSID "Susi IoT" (vlan3-iot), fixed IP in UniFi. A per-client VLAN override does not work for Wi-Fi clients here: to move the hub, rejoin it to the SSID in the Google Home app. USG rule "Block trusted → Nest Hub" (LAN_IN, drop vlan2-trusted → `10.8.30.36`) keeps phones off the hub; otherwise Android shows HA's permanent cast session as a "Home Assistant Lovelace · Wohnzimmer" media notification. HA casts from vlan1 and is not affected |
 | Quit helper | `pyscript.nest_hub_quit_cast_app` ([`nest_hub_cast.py`](../../kubernetes/apps/homeassistant/config/pyscript/nest_hub_cast.py)), needs pyscript `allow_all_imports: true`; call `pyscript.reload` after a change |
 | `sensor.grid_power` | template helper: `sensor.tasmota_sml_power_curr` with unit W (setting a unit on the Tasmota sensor would change its statistics) |
-| `input_boolean.wasche_wartet` | UI helper "Wäsche wartet", set by the automation [`waesche-wartet.yaml`](../../kubernetes/apps/homeassistant/config/automations/waesche-wartet.yaml) (install like the one below, id `waesche_wartet`). The washer reports `finish` for ~12 s, then powers off and exposes no door sensor, so the flag holds "Wäsche fertig" on the display until the washer is switched on again, at most one hour |
+| `input_boolean.wasche_wartet` | UI helper "Wäsche wartet", set by the automation [`waesche-wartet.yaml`](../../kubernetes/apps/homeassistant/config/automations/waesche-wartet.yaml) (install like the one below, id `waesche_wartet`). The washer has no door sensor and `vorgangsstatus` stays `finish` after it powers off, so the display shows "Wäsche fertig" only from this flag: until the washer is switched on again, at most one hour |
 | Hub language | frontend profile of the system user "Home Assistant Cast": `de`, 24 h. Only settable over the WebSocket API (`frontend/set_user_data`); recreating the Cast integration loses it |
 
 ### Update the automation
@@ -169,6 +169,20 @@ Shared household calendar: `calendar.familie_partner`. `calendar.home_*` comes f
 
 On "Reauthentication required", start the repair in HA and sign in with the owner's account. The flow ends on a blank `/auth/external/callback` page; that is expected.
 
-## SmartThings (Samsung washer)
+## Samsung washer (LocalThings)
 
-Cloud integration "Mein Zuhause" (`sensor.waschraum_waschmaschine_*`). Since 2026-12-15 the SmartThings API needs a paid Developer Plan (100,000 calls/month, [manage plans](https://developer.smartthings.com/console/service-integrations/manage-plans)); HA 2026.12 replaced the old login with a 24 h Personal Access Token (Applications scopes). Without a plan or with the quota used up, SmartThings answers every call with `402 PaymentRequiredError` ("exceeded its API quota and is temporarily blocked"); pysmartthings does not map 402, so HA only logs `Field "subscription_id" … is missing` and the entry stays in `setup_error` without retrying. Check the real answer from the pod with the entry's token against `GET https://api.smartthings.com/v1/devices?limit=1`. After the plan is active: reauthenticate the entry (Reconnect with the existing app, or a new PAT), then reload it.
+The washer (`10.8.30.34`, vlan3-iot, fixed IP in UniFi, model `DA_WM_TP1_21_COMMON`) runs over the custom integration [LocalThings](https://github.com/mbillow/localthings) (OCF/CoAP over DTLS on the LAN, no Samsung account, no cloud quota). There is no HACS: the release zip is unpacked by hand into `/config/custom_components/localthings` (v0.42.0, 2026-12-18), then HA restarts. To update, replace the folder with the new release's `localthings.zip` and restart.
+
+The LocalThings entities carry the entity IDs of the old SmartThings device, so automations, both dashboards and `nest-display` work unchanged:
+
+| Entity | Source |
+|---|---|
+| `sensor.waschraum_waschmaschine_vorgangsstatus` | LocalThings "Fortschritt" (`wash`, `rinse`, `spin`, `finish`, `idle`, …) |
+| `sensor.waschraum_waschmaschine_fortschritt` | "Fortschritt in Prozent" |
+| `sensor.waschraum_waschmaschine_fertigstellungszeit` | "Voraussichtliches Ende" (timestamp); `…_restzeit` is the remaining time in minutes |
+| `binary_sensor.waschraum_waschmaschine_stromversorgung` | "Betrieb"; goes `off` when the washer powers itself off |
+| `sensor.waschraum_waschmaschine_maschinenzustand` | UI template helper "Waschmaschine Maschinenzustand": maps `…_maschinenzustand_lokal` (`active`/`idle`/`pause`) to the old SmartThings values `run`/`stop`/`pause` that the dashboards and `app.js` check |
+
+Also renamed to the old IDs: `…_fernsteuerung` (LocalThings "Intelligente Steuerung", remote control), `select.…_schleuderstufe`, `select.…_wassertemperatur`. LocalThings has no power sensor (W): the `modern-home` Waschraum pop-up shows `…_restzeit` instead of "Leistung", and "Spülgänge" is now `select.…_spulgange` (was a number).
+
+The SmartThings entry "Mein Zuhause" is disabled, its entities renamed to `*_smartthings`. Since 2026-12-15 the SmartThings API needs a paid Developer Plan; without it every call returns `402 PaymentRequiredError` ("exceeded its API quota and is temporarily blocked"), which pysmartthings does not map, so HA 2026.11 only logged `Field "subscription_id" … is missing`. HA 2026.12 needs a Personal Access Token and the plan: without it, setup ends in `entitlement_required` (`GET /v1/apps` answers 403).
