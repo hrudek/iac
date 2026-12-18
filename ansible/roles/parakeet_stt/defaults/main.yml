@@ -5,6 +5,9 @@ parakeet_stt_threads: 4
 parakeet_stt_memory: 2g
 parakeet_stt_model_type: canary
 parakeet_stt_language: de
+# The Echo Dot sends the wake word along ("Wake word in request"); HA's local
+# sentences only match without it.
+parakeet_stt_strip_prefixes: [Alexa]
 parakeet_stt_repo: csukuangfj/sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8
 parakeet_stt_revision: 9077164e0d3dd1d5353743e89ceaa1d3a770838c
 parakeet_stt_sha256sums:
