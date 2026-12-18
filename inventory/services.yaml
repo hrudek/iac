@@ -58,17 +58,17 @@ services:
       docs/runbooks/homeassistant.md
 
   parakeet-stt:
-    description: Wyoming speech-to-text for HA Assist, NeMo Canary 180m flash int8 (German pinned) on sherpa-onnx
+    description: Wyoming speech-to-text for HA Assist, Whisper small int8 (faster-whisper, German, vocabulary prompt)
     runs_on: devbox
     source: ansible/roles/parakeet_stt
     urls: [tcp://10.8.10.20:10300]
     ip: 10.8.10.20
     ports: [10300/tcp]
     notes: >-
-      Model csukuangfj/sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8 at a pinned
-      commit (weights CC-BY-4.0, NVIDIA; Parakeet TDT v3 is the fallback, see runbook), checked by SHA-256, cached in the
+      Model Systran/faster-whisper-small at a pinned commit (weights MIT, OpenAI;
+      Canary and Parakeet TDT v3 are the alternatives, see runbook), checked by SHA-256, cached in the
       Docker volume parakeet-stt_models. Image built on devbox from the role's
-      Dockerfile. ~0.3 s per short German command, 0.4 GB RAM. docs/runbooks/homeassistant.md
+      Dockerfile. ~1.7 s per short German command, 0.7 GB RAM. docs/runbooks/homeassistant.md
 
   whisper:
     description: Wyoming Faster Whisper speech-to-text (German, base-int8) for HA Assist, fallback for parakeet-stt

@@ -1,4 +1,4 @@
-"""Wyoming speech-to-text server for sherpa-onnx NeMo models (Parakeet transducer, Canary)."""
+"""Wyoming speech-to-text server: NeMo models on sherpa-onnx (Parakeet, Canary) or Whisper on CTranslate2."""
 
 import argparse
 import asyncio
@@ -21,6 +21,7 @@ from wyoming.server import AsyncEventHandler, AsyncServer
 MODEL_FILES = {
     "transducer": ("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"),
     "canary": ("encoder.int8.onnx", "decoder.int8.onnx", "tokens.txt"),
+    "whisper": ("config.json", "model.bin", "tokenizer.json", "vocabulary.txt"),
 }
 LANGUAGES = [
     "bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "hr", "hu", "it",
@@ -72,10 +73,10 @@ def fetch_model(repo: str, revision: str, files: tuple[str, ...], sums: dict[str
 
 
 class Handler(AsyncEventHandler):
-    def __init__(self, info: Info, recognizer, lock: asyncio.Lock, prefix: re.Pattern | None, *args, **kwargs):
+    def __init__(self, info: Info, decode, lock: asyncio.Lock, prefix: re.Pattern | None, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.info = info
-        self.recognizer = recognizer
+        self.decode = decode
         self.lock = lock
         self.prefix = prefix
         self.converter = AudioChunkConverter(rate=SAMPLE_RATE, width=2, channels=1)
@@ -111,17 +112,36 @@ class Handler(AsyncEventHandler):
             return ""
         start = time.monotonic()
         async with self.lock:
-            text = await asyncio.get_running_loop().run_in_executor(None, self.transcribe, samples)
+            text = tidy(await asyncio.get_running_loop().run_in_executor(None, self.decode, samples))
         _LOGGER.info("%.2f s audio in %.2f s: %s", samples.size / SAMPLE_RATE, time.monotonic() - start, text)
         if self.prefix:
             text = self.prefix.sub("", text, count=1)
         return text
 
-    def transcribe(self, samples: np.ndarray) -> str:
-        stream = self.recognizer.create_stream()
+
+
+def sherpa_decoder(recognizer):
+    def decode(samples: np.ndarray) -> str:
+        stream = recognizer.create_stream()
         stream.accept_waveform(SAMPLE_RATE, samples)
-        self.recognizer.decode_stream(stream)
-        return tidy(stream.result.text)
+        recognizer.decode_stream(stream)
+        return stream.result.text
+    return decode
+
+
+def whisper_decoder(model_dir: Path, language: str, prompt: str | None, threads: int):
+    from faster_whisper import WhisperModel
+
+    model = WhisperModel(str(model_dir), device="cpu", compute_type="int8", cpu_threads=threads)
+
+    def decode(samples: np.ndarray) -> str:
+        segments, _ = model.transcribe(
+            samples, language=language, beam_size=1, initial_prompt=prompt, condition_on_previous_text=False,
+            # One pass: the retries at higher temperatures took up to 10 s on unclear commands.
+            temperature=0.0,
+        )
+        return " ".join(segment.text.strip() for segment in segments)
+    return decode
 
 
 async def main() -> None:
@@ -133,7 +153,8 @@ async def main() -> None:
     parser.add_argument("--sha256", action="append", required=True, metavar="FILE=HASH")
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--model-type", choices=sorted(MODEL_FILES), default="transducer")
-    parser.add_argument("--language", default="de", help="Canary source language; ignored by the transducer")
+    parser.add_argument("--language", default="de", help="Language for Canary and Whisper; ignored by the transducer")
+    parser.add_argument("--prompt", help="Whisper only: text that steers it towards these words (rooms, devices)")
     parser.add_argument(
         "--strip-prefix", action="append", default=[], metavar="WORD",
         help="Word removed from the start of a transcript, such as the wake word the satellite sends along",
@@ -144,33 +165,42 @@ async def main() -> None:
     sums = dict(item.split("=", 1) for item in args.sha256)
     model_dir = fetch_model(args.repo, args.revision, MODEL_FILES[args.model_type], sums, args.data_dir)
     if args.model_type == "canary":
-        recognizer = sherpa_onnx.OfflineRecognizer.from_nemo_canary(
+        decode = sherpa_decoder(sherpa_onnx.OfflineRecognizer.from_nemo_canary(
             encoder=str(model_dir / "encoder.int8.onnx"),
             decoder=str(model_dir / "decoder.int8.onnx"),
             tokens=str(model_dir / "tokens.txt"),
             src_lang=args.language,
             tgt_lang=args.language,
             num_threads=args.threads,
-        )
+        ))
+        languages = [args.language]
+    elif args.model_type == "whisper":
+        decode = whisper_decoder(model_dir, args.language, args.prompt, args.threads)
         languages = [args.language]
     else:
-        recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(
+        decode = sherpa_decoder(sherpa_onnx.OfflineRecognizer.from_transducer(
             encoder=str(model_dir / "encoder.int8.onnx"),
             decoder=str(model_dir / "decoder.int8.onnx"),
             joiner=str(model_dir / "joiner.int8.onnx"),
             tokens=str(model_dir / "tokens.txt"),
             model_type="nemo_transducer",
             num_threads=args.threads,
-        )
+        ))
         languages = LANGUAGES
 
-    attribution = Attribution(name="NVIDIA", url=f"https://huggingface.co/{args.repo}")
+    whisper = args.model_type == "whisper"
+    attribution = Attribution(name="OpenAI" if whisper else "NVIDIA", url=f"https://huggingface.co/{args.repo}")
+    engine = (
+        Attribution(name="SYSTRAN", url="https://github.com/SYSTRAN/faster-whisper")
+        if whisper
+        else Attribution(name="k2-fsa", url="https://github.com/k2-fsa/sherpa-onnx")
+    )
     info = Info(
         asr=[
             AsrProgram(
                 name="parakeet-wyoming",
-                description=f"NeMo {args.model_type} on sherpa-onnx",
-                attribution=Attribution(name="k2-fsa", url="https://github.com/k2-fsa/sherpa-onnx"),
+                description=f"{args.model_type} speech-to-text",
+                attribution=engine,
                 installed=True,
                 version=sherpa_onnx.__version__,
                 models=[
@@ -188,7 +218,7 @@ async def main() -> None:
     )
     _LOGGER.info("Ready on %s", args.uri)
     server = AsyncServer.from_uri(args.uri)
-    await server.run(partial(Handler, info, recognizer, asyncio.Lock(), prefix_pattern(args.strip_prefix)))
+    await server.run(partial(Handler, info, decode, asyncio.Lock(), prefix_pattern(args.strip_prefix)))
 
 
 if __name__ == "__main__":
