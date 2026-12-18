@@ -1,0 +1,43 @@
+---
+- name: Create the ext4 filesystem on the simulator disk
+  community.general.filesystem:
+    dev: "{{ ios_sim_storage_device }}"
+    fstype: ext4
+    opts: -L ios-sim -m 0  # no root reserve: data disk
+
+- name: Mount the simulator disk
+  ansible.posix.mount:
+    path: "{{ ios_sim_storage_mount }}"
+    src: LABEL=ios-sim
+    fstype: ext4
+    opts: defaults,noatime,nofail,x-systemd.device-timeout=30s
+    state: mounted
+
+- name: Create the folders on the simulator disk
+  ansible.builtin.file:
+    path: "{{ ios_sim_storage_mount }}/{{ item | replace('/', '_') }}"
+    state: directory
+    owner: "{{ ios_sim_storage_user }}"
+    group: "{{ ios_sim_storage_user }}"
+    mode: "0775"
+  loop: "{{ ios_sim_storage_binds }}"
+
+# An existing folder with data must be moved onto the disk by hand first
+# (inventory/hosts.yaml, devbox notes); a bind mount would hide it.
+- name: Create the mount points in the home folder
+  ansible.builtin.file:
+    path: "/home/{{ ios_sim_storage_user }}/{{ item }}"
+    state: directory
+    owner: "{{ ios_sim_storage_user }}"
+    group: "{{ ios_sim_storage_user }}"
+    mode: "0775"
+  loop: "{{ ios_sim_storage_binds }}"
+
+- name: Bind-mount the simulator folders from the disk
+  ansible.posix.mount:
+    path: "/home/{{ ios_sim_storage_user }}/{{ item }}"
+    src: "{{ ios_sim_storage_mount }}/{{ item | replace('/', '_') }}"
+    fstype: none
+    opts: "bind,nofail,x-systemd.requires-mounts-for={{ ios_sim_storage_mount }}"
+    state: mounted
+  loop: "{{ ios_sim_storage_binds }}"

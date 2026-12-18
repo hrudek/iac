@@ -4,6 +4,7 @@
   become: true
   roles:
     - base
+    - {role: ios_sim_storage, tags: [ios_sim_storage]}
     - docker
     - dev_tools
     - tailscale

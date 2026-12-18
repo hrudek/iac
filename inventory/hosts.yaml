@@ -31,6 +31,10 @@ hosts:
       Terraform API token root@pam!terraform (privilege separation, role
       TerraformProv; terraform/stacks/proxmox-vms/README.md). VM storage
       local-lvm (thin). NAS backup storage "tank-backup" (nightly vzdump of VM 210).
+      Storage "usb-ssd": LVM (thick) VG usb-ssd on a USB SSD (Samsung 850 EVO
+      250 GB in an Inateck enclosure, by-id ata-Samsung_SSD_850_EVO_250GB_S2R6NXAH284255W),
+      made by hand (pvcreate, vgcreate usb-ssd, pvesm add lvm usb-ssd); holds
+      only devbox scsi1.
 
   devbox:
     kind: vm
@@ -41,13 +45,19 @@ hosts:
     network: vlan1-infra
     cpu: 6
     memory_gb: 13
-    disk_gb: 120
+    disk_gb: 185
     roles: [devbox, lan-dns-secondary, speech-to-text]
     status: active
     managed_by: [terraform/stacks/proxmox-vms, ansible/playbooks/devbox.yml]
     notes: >-
       Rakazo prod+test, t3code, coding agents, CoreDNS on :53, Parakeet
-      speech-to-text (Wyoming) on :10300. sudo needs a password.
+      speech-to-text (Wyoming) on :10300. sudo needs a password. Second disk
+      scsi1 (232 GB, pve storage usb-ssd, no backup) is ext4 LABEL=ios-sim on
+      /srv/ios-sim; the iOS simulator folders in ~hrudek (x86sim, x86sim-dev,
+      simbox, swiftly, omarchy-apple-dev, .cache/x86sim, .cache/ios-sim,
+      .swiftpm) are bind mounts from it (ansible role ios_sim_storage). A
+      folder that already holds data must be moved onto the disk before its
+      bind mount is added.
 
   hp-prodesk-600:
     kind: hardware
