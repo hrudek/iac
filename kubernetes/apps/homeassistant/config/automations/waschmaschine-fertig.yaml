@@ -1,0 +1,19 @@
+---
+# Home Assistant automation for /config/automations.yaml, not a Kubernetes manifest. Install: docs/runbooks/homeassistant.md
+# Created in the UI (id 1784840809627); this file mirrors it. Push goes through pyscript/notify_persons.py.
+- id: '1784840809627'
+  alias: Waschmaschine – Zyklus beendet
+  description: >-
+    Push an alle Geräte aller Personen, wenn der Waschgang fertig ist.
+    Geräte werden beim Senden ermittelt (pyscript.notify_persons), neue Logins bekommen
+    den Push automatisch. Quelle: kubernetes/apps/homeassistant/config/automations/waschmaschine-fertig.yaml
+  triggers:
+    - trigger: state
+      entity_id: sensor.waschraum_waschmaschine_vorgangsstatus
+      to: finish
+  actions:
+    - action: pyscript.notify_persons
+      data:
+        title: "Waschmaschine fertig \U0001F9FA"
+        message: Der Waschgang ist abgeschlossen.
+  mode: single
