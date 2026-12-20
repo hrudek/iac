@@ -169,6 +169,22 @@ Shared household calendar: `calendar.familie_partner`. `calendar.home_*` comes f
 
 On "Reauthentication required", start the repair in HA and sign in with the owner's account. The flow ends on a blank `/auth/external/callback` page; that is expected.
 
+## Push notifications
+
+Every push goes through `pyscript.notify_persons` ([`notify_persons.py`](../../kubernetes/apps/homeassistant/config/pyscript/notify_persons.py)), never through a `notify.<device>` entity or a fixed device list. At send time it collects every Companion app registration that has push enabled and is logged in with the HA user of one of the given persons, and calls each device's `notify.mobile_app_<device name>`. A newly logged-in phone or tablet therefore gets pushes at once; an app that logs out or is deleted drops out. Fields: `message`, `title`, `persons` (person entities, empty = all persons), `data` (passed to the app: `actions`, `tag`, `push.sound`, …) and `dry_run` (only returns the devices). The response lists `devices` and `failed`.
+
+```yaml
+- action: pyscript.notify_persons
+  data:
+    title: Waschmaschine fertig
+    message: Der Waschgang ist abgeschlossen.
+    persons: [person.henry]   # optional
+```
+
+- Senders: only [`waschmaschine-fertig.yaml`](../../kubernetes/apps/homeassistant/config/automations/waschmaschine-fertig.yaml) (all persons). The doorbell is announced on the Echo Dot; Ring's own app pushes the ring itself.
+- A device belongs to the person whose HA account the app logged in with, not to the person's `device_trackers`. A tablet logged in with a shared account goes to that account's person.
+- Install: copy the file to `/config/pyscript/` (pyscript reloads on change); needs `allow_all_imports` and `hass_is_global`. Check with `pyscript.notify_persons` `dry_run: true` (Developer tools → Actions, "Antwort zurückgeben"). On 2026-12-20 it listed Henry, Henry’s iPad and iPhone duo for Henry; SM-S911B and SM-S948B for Angelina.
+
 ## Samsung washer (LocalThings)
 
 The washer (`10.8.30.34`, vlan3-iot, fixed IP in UniFi, model `DA_WM_TP1_21_COMMON`) runs over the custom integration [LocalThings](https://github.com/mbillow/localthings) (OCF/CoAP over DTLS on the LAN, no Samsung account, no cloud quota). There is no HACS: the release zip is unpacked by hand into `/config/custom_components/localthings` (v0.42.0, 2026-12-18), then HA restarts. To update, replace the folder with the new release's `localthings.zip` and restart.
