@@ -8,12 +8,13 @@ parakeet_stt_language: de
 # The Echo Dot sends the wake word along ("Wake word in request"); HA's local
 # sentences only match without it.
 parakeet_stt_strip_prefixes: [Alexa]
-# Whisper only. Names Whisper should expect: HA areas and exposed devices.
+# Whisper only. Names Whisper should expect: HA areas, exposed devices and timer words
+# (without "Timer" it heard "Treppenleimer", "Teilant" or a list of room names).
 parakeet_stt_prompt: >-
   Alexa, Wohnzimmer, Küche, Büro, Schlafzimmer, Esszimmer, Eingang, Garten, Garage,
   Galerie, Treppenhaus, Ankleidezimmer, Hauswirtschaftsraum, Gäste-WC, Waschraum,
   Badezimmer, Lichterkette, Deckenlicht, Stehlampe, Wandleuchte, Treppenlicht,
-  Esstisch, Rollo, Heizung, Klimaanlage, Staubsauger an, aus.
+  Esstisch, Rollo, Heizung, Klimaanlage, Staubsauger, Timer, Minuten an, aus.
 parakeet_stt_repo: Systran/faster-whisper-small
 parakeet_stt_revision: 536b0662742c02347bc0e980a01041f333bce120
 parakeet_stt_sha256sums:
