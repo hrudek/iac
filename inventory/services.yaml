@@ -61,7 +61,10 @@ services:
       docs/runbooks/homeassistant.md
 
   parakeet-stt:
-    description: Wyoming speech-to-text for HA Assist, Whisper small int8 (faster-whisper, German, vocabulary prompt)
+    description: >-
+      Wyoming speech-to-text for HA Assist, OpenAI gpt-transcribe (cloud, key from Deadbolt
+      "OpenAI API key") with Whisper small int8 (faster-whisper) as local fallback; German,
+      vocabulary prompt
     runs_on: devbox
     source: ansible/roles/parakeet_stt
     urls: [tcp://10.8.10.20:10300]

@@ -85,11 +85,19 @@ Local speech services, added in HA as Wyoming Protocol integrations:
 
 | Service | Host:port | Model |
 |---|---|---|
-| Parakeet (STT) | `10.8.10.20:10300` (devbox, Docker) | Whisper `small` int8 (faster-whisper), German, vocabulary prompt |
+| Parakeet (STT) | `10.8.10.20:10300` (devbox, Docker) | OpenAI `gpt-transcribe` (cloud) since 2026-12-22, Whisper `small` int8 (faster-whisper) as fallback; German, vocabulary prompt |
 | Whisper (STT, fallback) | `whisper.whisper.svc.cluster.local:10300` | `base-int8`, German, beam size 1 |
 | Piper (TTS) | `piper.piper.svc.cluster.local:10200` | `de_DE-kerstin-medium` |
 
-Parakeet runs from `ansible/roles/parakeet_stt` (`/opt/parakeet-stt`, container `parakeet-stt-parakeet-1`). The model repo, commit and file checksums are the role defaults; the server downloads the files into the volume `parakeet-stt_models` on first start and refuses files whose checksum differs. To change the model, edit the defaults, run the devbox playbook and delete the old model folder from the volume.
+Parakeet runs from `ansible/roles/parakeet_stt` (`/opt/parakeet-stt`, container `parakeet-stt-parakeet-1`). Deploy only this role, under Deadbolt for the OpenAI key (the role refuses to run without it):
+
+```sh
+cd ansible
+deadbolt run --env OPENAI_API_KEY="deadbolt://OpenAI API key/credential" -- \
+  ansible-playbook playbooks/devbox.yml --tags parakeet_stt -c local -K
+```
+
+**OpenAI first** (`parakeet_stt_openai_model: gpt-transcribe`): the server sends each command as WAV to OpenAI's transcription API with the same vocabulary prompt, and falls back to the local model when the call fails or takes longer than `parakeet_stt_openai_timeout` (4 s); the log line says `(openai)` or `(local)`. The key is the Deadbolt item "OpenAI API key" (tag "Infra"), written by the role to `/opt/parakeet-stt/openai.env` (root, 0600). The audio of every command (after the wake word) goes to OpenAI. Local only: `parakeet_stt_openai_model: ''`. On the 13 real Echo Dot recordings of 2026-12-21/22: `gpt-transcribe` 12 right, median 0.5 s; `gpt-4o-transcribe` 12, 0.5 s; `gpt-4o-mini-transcribe-2025-12-15` 10; `whisper-1` 12, ~1.3 s; local Whisper small 7, ~1.9 s. The one all missed ("Küche aus" → "schalte aus") lost the room in the audio. The model repo, commit and file checksums are the role defaults; the server downloads the files into the volume `parakeet-stt_models` on first start and refuses files whose checksum differs. To change the model, edit the defaults, run the devbox playbook and delete the old model folder from the volume.
 
 The service is still called Parakeet (entity `stt.parakeet_wyoming`); the role runs one of three engines (`parakeet_stt_model_type`): `whisper` (deployed since 2026-12-18), `canary` or `transducer` (Parakeet TDT v3). Parakeet v3 has no language setting and heard a 1 s "Wohnzimmer an" as "What's the balance?"; Canary pins German but has no way to expect particular words. Whisper takes `parakeet_stt_prompt`, a list of the areas and exposed device names, and recognizes those far more often on the Echo Dot's far-field audio: on the 7 real commands recorded after "Wake word in request" was switched on, Whisper small with the prompt got 6 (one lost its "an"), Canary 4, Parakeet v3 5. It costs ~1.7 s per command instead of 0.3 s (4 CPUs); `temperature=0.0` keeps it at one pass, the default retries took up to 10 s on unclear audio. Add new rooms or devices to the prompt. Since 2026-12-20 it also has "Timer, Minuten": without them, Whisper heard "Timer" as "Treppenleimer", "Teilant", "Tiber" or a list of room names; on the 18 recordings of 2026-12-19/20 the right keywords went from 18 to 21 of 27, at the same speed. Example sentences in the prompt scored 23, but on noise Whisper then wrote out a whole example ("schalte das Licht im Esszimmer aus") and once took "Küche aus" for "Timer aus", so the prompt stays a word list. Back to Canary: `parakeet_stt_model_type: canary` with repo `csukuangfj/sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8`, revision `9077164e0d3dd1d5353743e89ceaa1d3a770838c` and its three sums (role defaults of #58). Back to Parakeet v3: `parakeet_stt_model_type: transducer`, repo `csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8`, revision `47ae16ffe8296c615b38407145d645adf5f9e8c0` and its four sums (role defaults of #49).
 

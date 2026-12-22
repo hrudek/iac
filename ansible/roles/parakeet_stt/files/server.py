@@ -1,12 +1,21 @@
-"""Wyoming speech-to-text server: NeMo models on sherpa-onnx (Parakeet, Canary) or Whisper on CTranslate2."""
+"""Wyoming speech-to-text server: NeMo models on sherpa-onnx (Parakeet, Canary) or Whisper on CTranslate2.
+
+With --openai-model, the audio goes to OpenAI's transcription API first (key in OPENAI_API_KEY); the local
+model answers when that fails or takes longer than --openai-timeout.
+"""
 
 import argparse
 import asyncio
 import hashlib
+import io
+import json
 import logging
+import os
 import re
 import time
 import urllib.request
+import uuid
+import wave
 from functools import partial
 from importlib.metadata import version
 from pathlib import Path
@@ -73,11 +82,44 @@ def fetch_model(repo: str, revision: str, files: tuple[str, ...], sums: dict[str
     return model_dir
 
 
+def openai_transcriber(model: str, key: str, language: str, prompt: str | None, timeout: float):
+    """Blocking call to OpenAI's /v1/audio/transcriptions with the audio as 16 kHz mono WAV."""
+
+    def transcribe(pcm: bytes) -> str:
+        wav = io.BytesIO()
+        with wave.open(wav, "wb") as out:
+            out.setnchannels(1)
+            out.setsampwidth(2)
+            out.setframerate(SAMPLE_RATE)
+            out.writeframes(pcm)
+        boundary = uuid.uuid4().hex
+        fields = {"model": model, "language": language, "response_format": "json"}
+        if prompt:
+            fields["prompt"] = prompt
+        body = b"".join(
+            f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode()
+            for name, value in fields.items()
+        )
+        body += (
+            f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="audio.wav"\r\n'
+            "Content-Type: audio/wav\r\n\r\n"
+        ).encode() + wav.getvalue() + f"\r\n--{boundary}--\r\n".encode()
+        request = urllib.request.Request(
+            "https://api.openai.com/v1/audio/transcriptions",
+            data=body,
+            headers={"Authorization": f"Bearer {key}", "Content-Type": f"multipart/form-data; boundary={boundary}"},
+        )
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return json.load(response)["text"]
+    return transcribe
+
+
 class Handler(AsyncEventHandler):
-    def __init__(self, info: Info, decode, lock: asyncio.Lock, prefix: re.Pattern | None, *args, **kwargs):
+    def __init__(self, info: Info, decode, cloud, lock: asyncio.Lock, prefix: re.Pattern | None, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.info = info
         self.decode = decode
+        self.cloud = cloud
         self.lock = lock
         self.prefix = prefix
         self.converter = AudioChunkConverter(rate=SAMPLE_RATE, width=2, channels=1)
@@ -106,15 +148,24 @@ class Handler(AsyncEventHandler):
             _LOGGER.warning("Audio longer than %d s, ignoring the rest", MAX_AUDIO_BYTES // (2 * SAMPLE_RATE))
 
     async def finish(self) -> str:
-        samples = np.frombuffer(bytes(self.audio), dtype=np.int16).astype(np.float32) / 32768
+        pcm = bytes(self.audio)
         self.audio.clear()
+        samples = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768
         if not samples.size:
             _LOGGER.warning("No audio received, sending an empty transcript")
             return ""
+        loop = asyncio.get_running_loop()
         start = time.monotonic()
-        async with self.lock:
-            text = tidy(await asyncio.get_running_loop().run_in_executor(None, self.decode, samples))
-        _LOGGER.info("%.2f s audio in %.2f s: %s", samples.size / SAMPLE_RATE, time.monotonic() - start, text)
+        text, source = None, "local"
+        if self.cloud:
+            try:
+                text, source = tidy(await loop.run_in_executor(None, self.cloud, pcm)), "openai"
+            except Exception as error:  # noqa: BLE001 - any failure falls back to the local model
+                _LOGGER.warning("OpenAI failed after %.2f s, using the local model: %r", time.monotonic() - start, error)
+        if text is None:
+            async with self.lock:
+                text = tidy(await loop.run_in_executor(None, self.decode, samples))
+        _LOGGER.info("%.2f s audio in %.2f s (%s): %s", samples.size / SAMPLE_RATE, time.monotonic() - start, source, text)
         if self.prefix:
             text = self.prefix.sub("", text, count=1)
         return text
@@ -159,6 +210,8 @@ async def main() -> None:
         "--strip-prefix", action="append", default=[], metavar="WORD",
         help="Word removed from the start of a transcript, such as the wake word the satellite sends along",
     )
+    parser.add_argument("--openai-model", help="Transcribe with this OpenAI model first; key in OPENAI_API_KEY")
+    parser.add_argument("--openai-timeout", type=float, default=4.0, help="Seconds before the local model takes over")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
@@ -199,7 +252,11 @@ async def main() -> None:
         asr=[
             AsrProgram(
                 name="parakeet-wyoming",
-                description=f"{args.model_type} speech-to-text",
+                description=(
+                    f"OpenAI {args.openai_model}, {args.model_type} as fallback"
+                    if args.openai_model
+                    else f"{args.model_type} speech-to-text"
+                ),
                 attribution=engine,
                 installed=True,
                 version=version("faster-whisper" if whisper else "sherpa-onnx"),
@@ -216,9 +273,15 @@ async def main() -> None:
             )
         ]
     )
+    cloud = None
+    if args.openai_model:
+        if not (key := os.environ.get("OPENAI_API_KEY")):
+            raise SystemExit("--openai-model needs OPENAI_API_KEY")
+        cloud = openai_transcriber(args.openai_model, key, args.language, args.prompt, args.openai_timeout)
+        _LOGGER.info("OpenAI %s first, %s as fallback", args.openai_model, args.model_type)
     _LOGGER.info("Ready on %s", args.uri)
     server = AsyncServer.from_uri(args.uri)
-    await server.run(partial(Handler, info, decode, asyncio.Lock(), prefix_pattern(args.strip_prefix)))
+    await server.run(partial(Handler, info, decode, cloud, asyncio.Lock(), prefix_pattern(args.strip_prefix)))
 
 
 if __name__ == "__main__":

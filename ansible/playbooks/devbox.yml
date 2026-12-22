@@ -9,6 +9,6 @@
     - dev_tools
     - tailscale
     - coredns_lan
-    - parakeet_stt
+    - {role: parakeet_stt, tags: [parakeet_stt]}
     - dotctl
     - admin_password  # last: removes passwordless sudo
