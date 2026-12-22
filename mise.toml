@@ -52,7 +52,8 @@ run = [
   "ansible-galaxy collection install -r requirements.yml >/dev/null",
   "ansible-playbook -i inventory/hosts.yml --syntax-check playbooks/devbox.yml",
   "ansible-playbook -i inventory/k3s.yml --syntax-check playbooks/k3s.yml",
-  "ansible-lint playbooks/devbox.yml playbooks/k3s.yml",
+  "ansible-playbook -i inventory/unifi.yml --syntax-check playbooks/unifi.yml",
+  "ansible-lint playbooks/devbox.yml playbooks/k3s.yml playbooks/unifi.yml",
 ]
 
 [tasks."check:executor-apps"]

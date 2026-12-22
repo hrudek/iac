@@ -1,0 +1,6 @@
+---
+- name: UniFi controller on OCI
+  hosts: unifi_controller
+  become: true
+  roles:
+    - role: unifi_backup_nas

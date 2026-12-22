@@ -1,0 +1,7 @@
+---
+unifi_backup_nas_server: hp-prodesk-600
+unifi_backup_nas_export: /mnt/tank/backup/unifi
+unifi_backup_nas_mountpoint: /mnt/nasbackup
+unifi_backup_nas_source: /home/uosserver/.local/share/containers/storage/volumes/uosserver_data/_data/unifi/data/backup/autobackup/
+unifi_backup_nas_group_gid: 3000
+unifi_backup_nas_schedule: "*-*-* 02:00:00"
