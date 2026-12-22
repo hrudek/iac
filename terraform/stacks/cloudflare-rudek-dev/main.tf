@@ -14,9 +14,6 @@ data "terraform_remote_state" "unifi" {
   }
 }
 
-# Proxied so API clients get a valid edge cert; the origin cert is self-signed (SSL "full" for this host only).
-# Device traffic (inform, STUN) must keep using the unproxied unifi.beary.cloud.
-
 resource "cloudflare_dns_record" "unifi_api" {
   zone_id = data.cloudflare_zone.this.id
   name    = var.unifi_api_record_name
@@ -26,8 +23,6 @@ resource "cloudflare_dns_record" "unifi_api" {
   proxied = true
   comment = "terraform managed (global/rudek-dev-zone); UniFi API via Cloudflare edge TLS"
 }
-
-# Owns the zone's single http_config_settings entrypoint: add every further rudek.dev config rule here.
 
 resource "cloudflare_ruleset" "config_rules" {
   zone_id     = data.cloudflare_zone.this.id

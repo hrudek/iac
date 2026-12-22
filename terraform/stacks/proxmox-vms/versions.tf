@@ -18,7 +18,6 @@ terraform {
   }
 }
 
-# SSH (root via ssh-agent) is needed to upload the cloud-init snippet.
 provider "proxmox" {
   endpoint = var.proxmox_endpoint
   insecure = true
