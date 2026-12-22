@@ -51,6 +51,7 @@ The footer shows `sensor.love_note`, a UI template helper. Its lines are private
 - Page: edit `manifests/site/`; test with `?now=2026-12-11T15:10`. Calendar event times are wrong; the page parses them from the title (`Spät 13:00 - 20:30 Uhr`).
 - Waste pickups: nginx proxies the public ENNI feed (`abfallkalender.enni.de/ics-kalender/drosselstrasse`, no login) as `/abfall.ics`; the page loads it hourly, keeps only Gelber Sack, Papier ("Blaue Tonne") and Restabfall (`WASTE` in `app.js`) and lists the next pickup day under "Demnächst" until noon on that day.
 - Alexa timers: the page polls the Alexa Devices sensors `sensor.*_nachster_timer` (`TIMERS` in `app.js`, allowlisted in `values.yaml`) every 10 s and counts down each running timer to the second. Only the next timer per device exists; a new Echo needs an entry in both places.
+- Echo Dot timers (voice satellite): `ECHO_DOT` in `app.js` reads `sensor.echo_dot_3_9c7387_next_timer`, `_next_timer_name` and `_ringing_timers`. `next_timer` is in UTC and `unknown` when no timer runs; a past value is ignored. "abgelaufen" stays only while `ringing_timers` is non-empty.
 
 ### Swipe-close module
 

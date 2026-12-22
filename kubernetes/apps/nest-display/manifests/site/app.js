@@ -20,6 +20,12 @@ const TIMERS = {
   "sensor.firetv_garage_nachster_timer": "Garage",
   "sensor.fire_tv_stick_ina_nachster_timer": "Ina",
 };
+const ECHO_DOT = {
+  room: "Echo Dot",
+  next: "sensor.echo_dot_3_9c7387_next_timer",
+  name: "sensor.echo_dot_3_9c7387_next_timer_name",
+  ringing: "sensor.echo_dot_3_9c7387_ringing_timers",
+};
 const TIMER_POLL_MS = 10000;
 const CALENDAR = "calendar.familie_partner";
 const DAYS_AHEAD = 21;
@@ -154,10 +160,23 @@ function countdown(ms) {
   return h ? h + ":" + String(mm).padStart(2, "0") + ":" + ss : mm + ":" + ss;
 }
 
+async function loadEchoDotTimers() {
+  const [next, name, ringing] = await Promise.all([ECHO_DOT.next, ECHO_DOT.name, ECHO_DOT.ringing]
+    .map(async (id) => (await getJson("/api/states/" + id)).state));
+  const text = (s) => (s === "unknown" || s === "unavailable" ? "" : s);
+  const list = [];
+  if (text(ringing)) list.push({ room: ECHO_DOT.room, label: ringing, end: new Date(0) });
+  const end = new Date(next);
+  if (end > now()) list.push({ room: ECHO_DOT.room, label: text(name), end });
+  return list;
+}
+
 async function loadTimers() {
   const ids = Object.keys(TIMERS);
-  const results = await Promise.allSettled(ids.map((id) => getJson("/api/states/" + id)));
-  const next = [];
+  const [next, results] = await Promise.all([
+    loadEchoDotTimers().catch(() => []),
+    Promise.allSettled(ids.map((id) => getJson("/api/states/" + id))),
+  ]);
   results.forEach((r, i) => {
     if (r.status !== "fulfilled") return;
     const end = new Date(r.value.state);
