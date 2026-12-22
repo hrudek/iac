@@ -26,15 +26,17 @@ To roll back a cutover, open a new PR with the wanted address; never revert the 
 
 | What | Where |
 |---|---|
-| Network autobackups (`.unf`, monthly on the 1st, settings only) | on the instance: volume `uosserver_data`, `_data/unifi/data/backup/autobackup/`, newest 7 |
+| Network autobackups (`.unf`, daily 00:30 UTC, settings only) | on the instance: volume `uosserver_data`, `_data/unifi/data/backup/autobackup/`, newest 7 |
 | Copies of the autobackups | NAS `tank/backup/unifi` (SMB share `backup`, folder `unifi`), all of them; rsync without delete, daily 02:00 UTC |
 | Cold copies from 2026-12-07, UniFi OS Server 5.1.42: full host tar, volume tar, image, `.unf`, installer | NAS `tank/backup/unifi-rebuild-2026-12` (snapshots `@pre-oci-rebuild`, `@post-cutover`) |
 
 Cold copies are not scheduled. Before risky work, take one as in step 1 below.
 
+The schedule is the controller-wide setting `super_mgmt` (`autobackup_cron_expr` `30 0 * * *`, `autobackup_max_files` 7, timezone UTC), set in Network → Settings → System → Backups; it is live-only.
+
 ### NAS copy
 
-The Ansible role `unifi_backup_nas` ([`playbooks/unifi.yml`](../../ansible/playbooks/unifi.yml)) mounts `hp-prodesk-600:/mnt/tank/backup/unifi` (NFSv4, `/mnt/nasbackup`, fstab `noauto`, mounted by the service) and runs `unifi-backup-nas.timer`, which copies the autobackup folder with `rsync -rt` (no `--delete`, files `root:hrudek 0640`). The tank snapshots cover the dataset.
+The Ansible role `unifi_backup_nas` ([`playbooks/unifi.yml`](../../ansible/playbooks/unifi.yml)) mounts `hp-prodesk-600:/mnt/tank/backup/unifi` (NFSv4, `/mnt/nasbackup`, fstab `noauto`, mounted for each run and unmounted afterwards) and runs `unifi-backup-nas.timer`, which copies the autobackup folder with `rsync -rtog --chown=0:3000 --chmod=D750,F640` (no `--delete`, so the NAS keeps every backup; files `root:hrudek 0640`). The tank snapshots cover the dataset.
 
 ```sh
 cd ansible && ansible-playbook -i inventory/unifi.yml playbooks/unifi.yml

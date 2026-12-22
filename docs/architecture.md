@@ -90,7 +90,7 @@ Deadbolt only: one vault `personal`, items tagged "Dev Keys" (Terraform, AWS, OC
 | Home Assistant backups | HA "local" agent in `/config/backups` (in the `local-path` archive); mirrored to NAS `tank/backup/home-assistant` (NFS) | daily between 04:45 and 05:45, NAS mirror 06:15 |
 | NAS datasets | ZFS snapshots (TrueNAS periodic snapshot task on `tank`, recursive), except `tank/backup/proxmox` | daily 03:15, keep 14 |
 | VMs on `pve` (devbox, VM 210; scsi1 with the iOS simulator data is excluded) | NAS `tank/backup/proxmox`, Proxmox storage `tank-backup` (vzdump, snapshot, zstd) | nightly 05:30, keep-daily 1, keep-weekly 1 |
-| UniFi Network (controller on `unifi`) | `.unf` autobackups on the instance ([unifi.md](runbooks/unifi.md#backups)); copied to NAS `tank/backup/unifi` (NFS over Tailscale), never deleted there; no scheduled cold copy | monthly, NAS copy daily 02:00 UTC |
+| UniFi Network (controller on `unifi`) | `.unf` autobackups on the instance ([unifi.md](runbooks/unifi.md#backups)); copied to NAS `tank/backup/unifi` (NFS over Tailscale), never deleted there; no scheduled cold copy | daily 00:30 UTC, NAS copy daily 02:00 UTC |
 | Terraform state | S3 `bearylabs-platform-tfstate-euc1` (versioned) | on every apply |
 
 There is no off-site copy. The `local-path` archive copies SQLite databases while they are in use; for Home Assistant, prefer its own backups.
