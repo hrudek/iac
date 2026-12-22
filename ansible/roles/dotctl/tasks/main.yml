@@ -32,7 +32,6 @@
       changed_when: false
       failed_when: false
 
-    # gh refuses to store a token while GH_TOKEN is set, so it goes in on stdin.
     - name: Log gh in for later dotctl runs
       ansible.builtin.command:
         cmd: gh auth login --hostname github.com --with-token
@@ -48,7 +47,6 @@
         version: main
         update: false
 
-    # Without a TTY, dotctl's github_auth only passes with a token.
     - name: Run dotctl init (headless)
       ansible.builtin.command:
         cmd: "bash {{ dotctl_home }}/dotfiles/dotctl --yes init"

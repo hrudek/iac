@@ -1,5 +1,4 @@
 ---
-# Same line limit as ansible-lint's built-in yamllint rules.
 extends: default
 rules:
   line-length:
@@ -7,9 +6,7 @@ rules:
   truthy:
     check-keys: false
   comments:
-    # Renovate writes "uses: action@<sha> # vX" with one space.
     min-spaces-from-content: 1
 ignore: |
   .cache/
-  # Jinja/cookiecutter sources, not YAML until rendered.
   templates/

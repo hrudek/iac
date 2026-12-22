@@ -1,5 +1,4 @@
 ---
-# ansible_host is the SSH alias, so the inventory works before and after the netip change.
 all:
   children:
     k3s_server:

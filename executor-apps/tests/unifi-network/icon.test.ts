@@ -12,7 +12,6 @@ describe("icons", () => {
   it("are base64 SVG data URIs that decode back to the SVG source", () => {
     for (const icon of icons) {
       assert.equal(icon.mimeType, "image/svg+xml");
-      // Executor's own check (appIconSource in the apps package).
       assert.match(icon.src, /^data:image\/svg\+xml;base64,[A-Za-z0-9+/]*={0,2}$/);
       assert.equal(Buffer.from(icon.src.slice(PREFIX.length), "base64").toString("latin1"), svg);
     }

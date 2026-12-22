@@ -5,8 +5,6 @@
 override.tf
 override.tf.json
 
-*.retry
-
 *.pem
 *.key
 **/.vault_pass
@@ -17,6 +15,5 @@ node_modules/
 .envrc
 .cache/
 
-# Lock files belong to the root stacks only.
 terraform/modules/**/.terraform.lock.hcl
 __pycache__/

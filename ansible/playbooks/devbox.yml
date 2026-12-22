@@ -11,4 +11,4 @@
     - coredns_lan
     - {role: parakeet_stt, tags: [parakeet_stt]}
     - dotctl
-    - admin_password  # last: removes passwordless sudo
+    - admin_password

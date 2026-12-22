@@ -26,7 +26,6 @@ const SITES = [
   { _id: "2", name: "4z1flmdf", desc: "Dachsberg" },
 ];
 
-/** A fake controller: `routes` maps "METHOD /path" (after /proxy/network) to a handler. */
 function fakeFetch(routes: Record<string, (call: Call) => Response>) {
   const calls: Call[] = [];
   const fetch: Fetch = async (input, init) => {

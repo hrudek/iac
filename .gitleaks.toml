@@ -1,7 +1,6 @@
 [extend]
 useDefault = true
 
-# SealedSecret ciphertext still in git history; not plaintext secrets.
 [[allowlists]]
 description = "SealedSecret ciphertext"
 paths = ['''(^|/)[^/]*sealed[^/]*\.yaml$''']

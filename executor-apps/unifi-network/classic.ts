@@ -1,4 +1,3 @@
-// No `apps` import here, so the client can be unit-tested with a fake fetch.
 import { HOME, HOST, NETWORK, ORIGIN, SiteGuardError, WRITABLE_SITES, assertWritableSite, guardRequest } from "./sites.js";
 
 export { HOST, NETWORK, ORIGIN };
@@ -28,7 +27,6 @@ function base64UrlDecode(value: string): string {
   return atob(base64 + "=".repeat((4 - (base64.length % 4)) % 4));
 }
 
-/** Fallback for responses without the X-CSRF-Token header. */
 export function csrfFromToken(cookie: string): string | undefined {
   const token = /(?:^|;\s*)TOKEN=([^;]+)/.exec(cookie)?.[1];
   const payload = token?.split(".")[1];
@@ -49,7 +47,6 @@ function setCookies(response: Response): string[] {
   return single ? [single] : [];
 }
 
-/** `username`/`password` may be Executor credential handles, substituted only on the way to the declared host. */
 export async function login(
   fetch: Fetch,
   credentials: { username: string; password: string },
@@ -107,7 +104,6 @@ export class ClassicClient {
     const verb = method.toUpperCase();
     const write = verb !== "GET";
     for (let attempt = 0; ; attempt++) {
-      // Guard the exact URL sent, on every attempt.
       const url = guardRequest(verb, `${NETWORK}${path}`);
       const session = await this.options.session();
       const headers: Record<string, string> = { accept: "application/json", cookie: session.cookie };
@@ -231,7 +227,6 @@ export function checkCollection(collection: string): string {
   return collection;
 }
 
-// Site-scoped only: `setting` holds controller-wide `super_*` objects; admin/account collections stay out.
 export const WRITABLE_COLLECTIONS: readonly string[] = [
   "user",
   "usergroup",

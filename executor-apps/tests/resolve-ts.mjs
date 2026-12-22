@@ -1,4 +1,3 @@
-// App code imports "./x.js" (NodeNext, as Executor's build wants) but the file on disk is "./x.ts".
 import { registerHooks } from "node:module";
 
 registerHooks({

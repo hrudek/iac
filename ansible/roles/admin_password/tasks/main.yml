@@ -65,7 +65,6 @@
             - name: Flush pending handlers while sudo needs no password
               ansible.builtin.meta: flush_handlers
 
-            # Last task with become: sudo needs the password from here on.
             - name: Remove the passwordless sudo rule from cloud-init
               ansible.builtin.file:
                 path: "{{ admin_password_nopasswd_file }}"

@@ -1,11 +1,6 @@
-// Every write is checked against WRITABLE_SITES before sending. Keep this module import-free so it can be unit-tested alone.
-
 export interface Site {
-  /** "desc" in the classic API. */
   readonly name: string;
-  /** Integration API site UUID. */
   readonly id: string;
-  /** Classic API short name (/api/s/{internalReference}). */
   readonly internalReference: string;
 }
 
@@ -32,7 +27,6 @@ export class SiteGuardError extends Error {
 
 const SHORT_NAME = /^[a-z0-9]{1,32}$/;
 
-/** Unknown short names pass through for reads; anything else unknown is rejected. */
 export function resolveSite(input: string): string {
   const value = input.trim();
   const lower = value.toLowerCase();
@@ -46,16 +40,6 @@ export function resolveSite(input: string): string {
     `Unknown site "${input}". Pass the site's internalReference (such as "${HOME.internalReference}"), ` +
       `its Integration API id or its name; sites.list shows them.`,
   );
-}
-
-export function isWritableSite(input: string): boolean {
-  let reference: string;
-  try {
-    reference = resolveSite(input);
-  } catch {
-    return false;
-  }
-  return WRITABLE_SITES.some((site) => site.internalReference === reference);
 }
 
 function readOnlyError(site: string): SiteGuardError {
@@ -102,15 +86,10 @@ function decodeSegment(segment: string): string {
   }
 }
 
-/** Escaped ".", "/", "\\" or "%" (double encoding): servers and proxies may decode them into dot segments or separators. */
 const DANGEROUS_ESCAPE = /%2e|%2f|%5c|%25/i;
 
 const INTEGRATION_SEGMENT = /^(?:[A-Za-z][A-Za-z0-9_-]*|[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}|[0-9A-Fa-f]{24}|(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}|[0-9A-Fa-f]{12}|\d{1,10})$/;
 
-/**
- * Single choke point for every outgoing controller request; sign-in and the health check bypass it.
- * Returns the normalized URL: send exactly this, never the original.
- */
 export function guardRequest(method: string, url: string): string {
   const verb = method.toUpperCase();
   const raw = /^[a-z][a-z0-9+.-]*:/i.test(url) || url.startsWith("//") ? url : `${NETWORK}${url.startsWith("/") ? "" : "/"}${url}`;
@@ -129,13 +108,12 @@ export function guardRequest(method: string, url: string): string {
   const tricky = DANGEROUS_ESCAPE.test(rawPath) || DANGEROUS_ESCAPE.test(pathname) || rawPath.includes("\\");
   const integration = pathname.startsWith(`${NETWORK_PREFIX}/integration/`);
   if (integration) {
-    // The OpenAPI client never produces these: an id that holds them is an injection attempt.
     if (tricky)
       throw new SiteGuardError(`Refusing ${verb} ${pathname}: escaped ".", "/" or "\\" in an Integration API path. Nothing was sent.`);
     checkIntegrationPath(verb, pathname);
   }
   if (READ_METHODS.has(verb)) {
-    siteOfPath(pathname); // still rejects dot segments and malformed escapes
+    siteOfPath(pathname);
     return u.href;
   }
   if (tricky)
@@ -145,7 +123,6 @@ export function guardRequest(method: string, url: string): string {
     const decoded = decodeSegment(segment);
     if (decoded === "" || decoded === "." || decoded === ".." || decoded.includes("/") || decoded.includes("\\"))
       throw new SiteGuardError(`Refusing ${verb} ${pathname}: empty, dot or separator segment in a write path. Nothing was sent.`);
-    // Only plain segments: no ";" path parameters (a Java backend strips ";..." and could resolve "..;" upwards).
     if (!/^[A-Za-z0-9_.:-]+$/.test(decoded))
       throw new SiteGuardError(`Refusing ${verb} ${pathname}: unexpected character in a write path segment. Nothing was sent.`);
   }
@@ -185,17 +162,11 @@ function checkIntegrationPath(verb: string, pathname: string): void {
       );
 }
 
-export function isIdLike(value: string): boolean {
-  return ID_LIKE.test(value);
-}
-
 export const ID_PATTERN =
   "^(?:[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}|[0-9A-Fa-f]{24}|(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}|[0-9A-Fa-f]{12})$";
-const ID_LIKE = new RegExp(ID_PATTERN);
 
 type Json = unknown;
 
-/** Rejects path-traversal ids like "..%2F..%2F<site>%2Fdevices" at input validation, before any URL is built. */
 export function constrainIdPathParameters<T>(document: T): T {
   const copy = JSON.parse(JSON.stringify(document)) as Json;
   const patch = (parameter: Json) => {

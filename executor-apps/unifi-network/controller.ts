@@ -1,4 +1,3 @@
-// Every write tool must need approval, go through mutate() and return `before`/`after`.
 import {
   array,
   boolean,
@@ -188,7 +187,6 @@ async function checkReservation(client: ClassicClient, ref: string, address: str
   return network;
 }
 
-/** group/user nests errors as [{meta: {rc, msg}, data: [user]}]. */
 function createdUser(response: unknown): unknown {
   const first = Array.isArray(response) ? (response[0] as Obj | undefined) : undefined;
   const meta = first?.meta as { rc?: unknown; msg?: unknown } | undefined;

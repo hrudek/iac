@@ -12,7 +12,7 @@ while IFS= read -r d; do lint_dirs+=("$d"); done < <(
 for d in "${lint_dirs[@]}"; do
   echo "--- validate $d"
   lock=(-lockfile=readonly)
-  [[ $d == terraform/modules/* ]] && lock=() # modules have no lock file
+  [[ $d == terraform/modules/* ]] && lock=()
   terraform -chdir="$d" init -backend=false -input=false "${lock[@]}" >/dev/null
   terraform -chdir="$d" validate -no-color
 done

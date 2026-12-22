@@ -1,9 +1,3 @@
-"""Wyoming speech-to-text server: NeMo models on sherpa-onnx (Parakeet, Canary) or Whisper on CTranslate2.
-
-With --openai-model, the audio goes to OpenAI's transcription API first (key in OPENAI_API_KEY); the local
-model answers when that fails or takes longer than --openai-timeout.
-"""
-
 import argparse
 import asyncio
 import hashlib
@@ -52,14 +46,12 @@ def sha256(path: Path) -> str:
 
 
 def tidy(text: str) -> str:
-    """Canary spaces out punctuation ("aus . . ."); join it and drop repeats."""
     text = re.sub(r"\s+([.,!?;:])", r"\1", text)
     text = re.sub(r"([.,!?;:])(?:[\s.,!?;:])*$", r"\1", text)
     return re.sub(r"([.,!?;:])\1+", r"\1", text).strip()
 
 
 def prefix_pattern(words: list[str]) -> re.Pattern | None:
-    """Matches one of the words at the start, with the punctuation and space after it."""
     if not words:
         return None
     return re.compile(rf"^\s*(?:{'|'.join(map(re.escape, words))})\b[\s.,!?;:]*", re.IGNORECASE)
@@ -83,8 +75,6 @@ def fetch_model(repo: str, revision: str, files: tuple[str, ...], sums: dict[str
 
 
 def openai_transcriber(model: str, key: str, language: str, prompt: str | None, timeout: float):
-    """Blocking call to OpenAI's /v1/audio/transcriptions with the audio as 16 kHz mono WAV."""
-
     def transcribe(pcm: bytes) -> str:
         wav = io.BytesIO()
         with wave.open(wav, "wb") as out:
@@ -160,7 +150,7 @@ class Handler(AsyncEventHandler):
         if self.cloud:
             try:
                 text, source = tidy(await loop.run_in_executor(None, self.cloud, pcm)), "openai"
-            except Exception as error:  # noqa: BLE001 - any failure falls back to the local model
+            except Exception as error:  # noqa: BLE001
                 _LOGGER.warning("OpenAI failed after %.2f s, using the local model: %r", time.monotonic() - start, error)
         if text is None:
             async with self.lock:
@@ -188,7 +178,6 @@ def whisper_decoder(model_dir: Path, language: str, prompt: str | None, threads:
     def decode(samples: np.ndarray) -> str:
         segments, _ = model.transcribe(
             samples, language=language, beam_size=1, initial_prompt=prompt, condition_on_previous_text=False,
-            # One pass: the retries at higher temperatures took up to 10 s on unclear commands.
             temperature=0.0,
         )
         return " ".join(segment.text.strip() for segment in segments)
