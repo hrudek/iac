@@ -87,7 +87,7 @@ Deadbolt only: one vault `personal`, items tagged "Dev Keys" (Terraform, AWS, OC
 | What | Where | How often |
 |---|---|---|
 | `local-path` volumes (HA, Mosquitto, Z2M, Whisper/Piper model caches) | homebase `/var/backups/k3s-prod`, 7 archives; second copy NAS `tank/backup/k3s-prod` (NFS), 7 archives | nightly 03:30 (`local-path-backup`), NAS copy 06:15 (`local-path-backup-nas`); NAS copies are 0600 (plaintext app secrets) |
-| Home Assistant backups | HA "local" agent in `/config/backups` (in the `local-path` archive); mirrored to NAS `tank/backup/home-assistant` (NFS) | daily between 05:00 and 06:00, NAS mirror 06:15 |
+| Home Assistant backups | HA "local" agent in `/config/backups` (in the `local-path` archive); mirrored to NAS `tank/backup/home-assistant` (NFS) | daily between 04:45 and 05:45, NAS mirror 06:15 |
 | NAS datasets | ZFS snapshots (`tank` recursive) | daily 03:15, keep 14 |
 | VMs on `pve` (devbox, VM 210; scsi1 with the iOS simulator data is excluded) | NAS `tank/backup/proxmox`, Proxmox storage `tank-backup` (vzdump, snapshot, zstd) | nightly 05:30, keep-daily 7, keep-weekly 4 |
 | UniFi Network (controller on `unifi`) | `.unf` autobackups on the instance ([unifi.md](runbooks/unifi.md#backups)); no scheduled cold copy | monthly |
@@ -95,7 +95,7 @@ Deadbolt only: one vault `personal`, items tagged "Dev Keys" (Terraform, AWS, OC
 
 There is no off-site copy. The `local-path` archive copies SQLite databases while they are in use; for Home Assistant, prefer its own backups.
 
-**NAS pool.** `tank` (single USB WD Elements 1 TB, lz4, atime off, weekly scrub) holds `tank/backup/{k3s-prod,home-assistant,proxmox,unifi-rebuild-2026-12}`, the archive `tank/archive/wd-elements` (recordsize 1M) and `tank/files` (SMB share `files`). Pruned vzdumps stay in the daily snapshots for 14 days, so `tank/backup/proxmox` takes about twice the size of the dumps it lists; check `zpool list tank` before adding data. The owner reads `tank/archive` (read/write) and `tank/backup` (read-only) over SMB as user `hrudek`, on the LAN and over Tailscale (`hp-prodesk-600`).
+**NAS pool.** `tank` (single USB WD Elements 1 TB, lz4, atime off, weekly scrub) holds `tank/backup/{k3s-prod,home-assistant,proxmox,unifi-rebuild-2026-12}`, the archive `tank/archive/wd-elements` (recordsize 1M) and `tank/files` (SMB share `files`). The owner reads `tank/archive` (read/write) and `tank/backup` (read-only) over SMB as user `hrudek`, on the LAN and over Tailscale (`hp-prodesk-600`).
 
 ## Terraform state
 
@@ -106,5 +106,7 @@ S3 `bearylabs-platform-tfstate-euc1` (eu-central-1), key `<stack>/terraform.tfst
 All need the owner:
 
 1. Delete the `terraform-state` access key created 2026-05-12, which is not in Deadbolt ([aws.md](runbooks/aws.md#rotating-the-terraform-state-key)).
-2. Delete, bound or protect the IAM role `HomeAssintantAlexaIntegration` ([aws.md](runbooks/aws.md#iam-audits)).
-3. Remove 1Password from homebase: `~/.config/op/service-account.env` and the user service `dotctl-op-ssh-agent`, then revoke the service account "dotctl homebase".
+2. Erase or dispose of the removed NAS SSD (Crucial MX100, pool `nas-01`): it holds a k3s datastore and the Sealed Secrets keys in plaintext.
+3. Revoke the 1Password service accounts "agent: rebuild 2026-12", "agent: rebuild infra 2026-12", "dotctl homebase" and "k8s: prod", and delete the env files holding their tokens (`~/.config/op/service-account.env` on homebase). Disable the user service `dotctl-op-ssh-agent` on homebase.
+4. End the AWS root session.
+5. Store the Anthropic API key of Home Assistant in Deadbolt as "Anthropic API key (Home Assistant)", tag "Infra" ([homeassistant.md](runbooks/homeassistant.md#conversation-agent)).

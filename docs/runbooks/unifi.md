@@ -20,6 +20,8 @@ Devices inform to **`http://unifi.beary.cloud:8080/inform`**, never an IP, so mo
 ssh <device-user>@<device-ip> 'set-inform http://unifi.beary.cloud:8080/inform'
 ```
 
+To roll back a cutover, open a new PR with the wanted address; never revert the merged one.
+
 ## Backups
 
 | What | Where |

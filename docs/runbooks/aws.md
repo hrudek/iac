@@ -95,7 +95,7 @@ aws iam get-account-authorization-details --filter Role User --output json | jq 
   (.UserDetailList[] | select(.PermissionsBoundary == null) | "user \(.Arn)")'
 ```
 
-Expected: `role/agent-admin`, `user/agent`, `user/terraform-state` (plus `user/bootstrap-admin` until step 4 of the bootstrap). `role/HomeAssintantAlexaIntegration` (execution role of the Lambda `HA_Alexa` in `eu-west-1`) also shows up and is still untreated. Every other entry must be one of:
+Expected: `role/agent-admin`, `user/agent`, `user/terraform-state` (plus `user/bootstrap-admin` until step 4 of the bootstrap). Every other entry must be one of:
 
 - **deleted** (`aws iam delete-role` / `delete-user` after removing its policies, instance profiles, keys);
 - **bounded**: `aws iam put-role-permissions-boundary --role-name <name> --permissions-boundary arn:aws:iam::872096535821:policy/agent-boundary` (or `put-user-permissions-boundary --user-name`). Run this from the owner's session: agents cannot attach the boundary to identities outside `/agent/`;
