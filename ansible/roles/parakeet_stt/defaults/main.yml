@@ -3,7 +3,6 @@ parakeet_stt_dir: /opt/parakeet-stt
 parakeet_stt_listen: "{{ ansible_host }}"
 parakeet_stt_threads: 4
 parakeet_stt_memory: 2g
-parakeet_stt_model_type: whisper
 parakeet_stt_language: de
 parakeet_stt_strip_prefixes: [Alexa]
 parakeet_stt_prompt: >-

@@ -15,22 +15,14 @@ from importlib.metadata import version
 from pathlib import Path
 
 import numpy as np
-import sherpa_onnx
+from faster_whisper import WhisperModel
 from wyoming.asr import Transcribe, Transcript
 from wyoming.audio import AudioChunk, AudioChunkConverter, AudioStart, AudioStop
 from wyoming.event import Event
 from wyoming.info import AsrModel, AsrProgram, Attribution, Describe, Info
 from wyoming.server import AsyncEventHandler, AsyncServer
 
-MODEL_FILES = {
-    "transducer": ("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"),
-    "canary": ("encoder.int8.onnx", "decoder.int8.onnx", "tokens.txt"),
-    "whisper": ("config.json", "model.bin", "tokenizer.json", "vocabulary.txt"),
-}
-LANGUAGES = [
-    "bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "hr", "hu", "it",
-    "lt", "lv", "mt", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "uk",
-]
+MODEL_FILES = ("config.json", "model.bin", "tokenizer.json", "vocabulary.txt")
 SAMPLE_RATE = 16000
 MAX_AUDIO_BYTES = 60 * SAMPLE_RATE * 2
 
@@ -57,10 +49,10 @@ def prefix_pattern(words: list[str]) -> re.Pattern | None:
     return re.compile(rf"^\s*(?:{'|'.join(map(re.escape, words))})\b[\s.,!?;:]*", re.IGNORECASE)
 
 
-def fetch_model(repo: str, revision: str, files: tuple[str, ...], sums: dict[str, str], data_dir: Path) -> Path:
+def fetch_model(repo: str, revision: str, sums: dict[str, str], data_dir: Path) -> Path:
     model_dir = data_dir / repo.replace("/", "--") / revision
     model_dir.mkdir(parents=True, exist_ok=True)
-    for name in files:
+    for name in MODEL_FILES:
         path = model_dir / name
         if not path.exists():
             url = f"https://huggingface.co/{repo}/resolve/{revision}/{name}"
@@ -150,7 +142,7 @@ class Handler(AsyncEventHandler):
         if self.cloud:
             try:
                 text, source = tidy(await loop.run_in_executor(None, self.cloud, pcm)), "openai"
-            except Exception as error:  # noqa: BLE001
+            except Exception as error:
                 _LOGGER.warning("OpenAI failed after %.2f s, using the local model: %r", time.monotonic() - start, error)
         if text is None:
             async with self.lock:
@@ -161,18 +153,7 @@ class Handler(AsyncEventHandler):
         return text
 
 
-def sherpa_decoder(recognizer):
-    def decode(samples: np.ndarray) -> str:
-        stream = recognizer.create_stream()
-        stream.accept_waveform(SAMPLE_RATE, samples)
-        recognizer.decode_stream(stream)
-        return stream.result.text
-    return decode
-
-
 def whisper_decoder(model_dir: Path, language: str, prompt: str | None, threads: int):
-    from faster_whisper import WhisperModel
-
     model = WhisperModel(str(model_dir), device="cpu", compute_type="int8", cpu_threads=threads)
 
     def decode(samples: np.ndarray) -> str:
@@ -192,9 +173,8 @@ async def main() -> None:
     parser.add_argument("--revision", required=True, help="Hugging Face commit")
     parser.add_argument("--sha256", action="append", required=True, metavar="FILE=HASH")
     parser.add_argument("--threads", type=int, default=4)
-    parser.add_argument("--model-type", choices=sorted(MODEL_FILES), default="transducer")
-    parser.add_argument("--language", default="de", help="Language for Canary and Whisper; ignored by the transducer")
-    parser.add_argument("--prompt", help="Whisper only: text that steers it towards these words (rooms, devices)")
+    parser.add_argument("--language", default="de")
+    parser.add_argument("--prompt", help="Text that steers recognition towards these words (rooms, devices)")
     parser.add_argument(
         "--strip-prefix", action="append", default=[], metavar="WORD",
         help="Word removed from the start of a transcript, such as the wake word the satellite sends along",
@@ -205,57 +185,28 @@ async def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
     sums = dict(item.split("=", 1) for item in args.sha256)
-    model_dir = fetch_model(args.repo, args.revision, MODEL_FILES[args.model_type], sums, args.data_dir)
-    if args.model_type == "canary":
-        decode = sherpa_decoder(sherpa_onnx.OfflineRecognizer.from_nemo_canary(
-            encoder=str(model_dir / "encoder.int8.onnx"),
-            decoder=str(model_dir / "decoder.int8.onnx"),
-            tokens=str(model_dir / "tokens.txt"),
-            src_lang=args.language,
-            tgt_lang=args.language,
-            num_threads=args.threads,
-        ))
-        languages = [args.language]
-    elif args.model_type == "whisper":
-        decode = whisper_decoder(model_dir, args.language, args.prompt, args.threads)
-        languages = [args.language]
-    else:
-        decode = sherpa_decoder(sherpa_onnx.OfflineRecognizer.from_transducer(
-            encoder=str(model_dir / "encoder.int8.onnx"),
-            decoder=str(model_dir / "decoder.int8.onnx"),
-            joiner=str(model_dir / "joiner.int8.onnx"),
-            tokens=str(model_dir / "tokens.txt"),
-            model_type="nemo_transducer",
-            num_threads=args.threads,
-        ))
-        languages = LANGUAGES
+    model_dir = fetch_model(args.repo, args.revision, sums, args.data_dir)
+    decode = whisper_decoder(model_dir, args.language, args.prompt, args.threads)
 
-    whisper = args.model_type == "whisper"
-    attribution = Attribution(name="OpenAI" if whisper else "NVIDIA", url=f"https://huggingface.co/{args.repo}")
-    engine = (
-        Attribution(name="SYSTRAN", url="https://github.com/SYSTRAN/faster-whisper")
-        if whisper
-        else Attribution(name="k2-fsa", url="https://github.com/k2-fsa/sherpa-onnx")
-    )
     info = Info(
         asr=[
             AsrProgram(
                 name="parakeet-wyoming",
                 description=(
-                    f"OpenAI {args.openai_model}, {args.model_type} as fallback"
+                    f"OpenAI {args.openai_model}, whisper as fallback"
                     if args.openai_model
-                    else f"{args.model_type} speech-to-text"
+                    else "whisper speech-to-text"
                 ),
-                attribution=engine,
+                attribution=Attribution(name="SYSTRAN", url="https://github.com/SYSTRAN/faster-whisper"),
                 installed=True,
-                version=version("faster-whisper" if whisper else "sherpa-onnx"),
+                version=version("faster-whisper"),
                 models=[
                     AsrModel(
                         name=args.repo,
                         description=f"{args.repo}@{args.revision[:7]}",
-                        attribution=attribution,
+                        attribution=Attribution(name="OpenAI", url=f"https://huggingface.co/{args.repo}"),
                         installed=True,
-                        languages=languages,
+                        languages=[args.language],
                         version=args.revision,
                     )
                 ],
@@ -267,7 +218,7 @@ async def main() -> None:
         if not (key := os.environ.get("OPENAI_API_KEY")):
             raise SystemExit("--openai-model needs OPENAI_API_KEY")
         cloud = openai_transcriber(args.openai_model, key, args.language, args.prompt, args.openai_timeout)
-        _LOGGER.info("OpenAI %s first, %s as fallback", args.openai_model, args.model_type)
+        _LOGGER.info("OpenAI %s first, whisper as fallback", args.openai_model)
     _LOGGER.info("Ready on %s", args.uri)
     server = AsyncServer.from_uri(args.uri)
     await server.run(partial(Handler, info, decode, cloud, asyncio.Lock(), prefix_pattern(args.strip_prefix)))

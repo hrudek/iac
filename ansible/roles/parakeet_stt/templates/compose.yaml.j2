@@ -3,9 +3,8 @@ services:
     build: .
     image: parakeet-stt:local
     command:
-      - --model-type={{ parakeet_stt_model_type }}
       - --language={{ parakeet_stt_language }}
-{% if (parakeet_stt_model_type == 'whisper' or parakeet_stt_openai_model) and parakeet_stt_prompt %}
+{% if parakeet_stt_prompt %}
       - {{ ('--prompt=' ~ parakeet_stt_prompt) | to_json }}
 {% endif %}
       - --repo={{ parakeet_stt_repo }}

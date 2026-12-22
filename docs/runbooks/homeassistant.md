@@ -103,7 +103,7 @@ deadbolt run --env OPENAI_API_KEY="deadbolt://OpenAI API key/credential" -- \
 
 - **OpenAI**: the audio of every command after the wake word goes to OpenAI. The server uses the local model when the call fails or takes longer than `parakeet_stt_openai_timeout` (4 s); each log line says `(openai)` or `(local)`. The role writes the key to `/opt/parakeet-stt/openai.env` (root, 0600). Local only: `parakeet_stt_openai_model: ''`.
 - **Vocabulary**: `parakeet_stt_prompt` lists the areas, exposed device names and timer words for both engines. Add new rooms and devices there. Keep it a word list: with example sentences Whisper writes them out on noise.
-- **Local model**: repo, commit and checksums are the role defaults. The server downloads the files into the volume `parakeet-stt_models` on first start and refuses files whose checksum differs. To change the model, edit the defaults, deploy the role and delete the old model folder from the volume. `parakeet_stt_model_type` also accepts `canary` and `transducer` (Parakeet TDT) for sherpa-onnx models.
+- **Local model**: repo, commit and checksums are the role defaults. The server downloads the files into the volume `parakeet-stt_models` on first start and refuses files whose checksum differs. To change the model, edit the defaults, deploy the role and delete the old model folder from the volume.
 - **Wake word**: the Echo Dot sends "Alexa" along; the server strips it (`parakeet_stt_strip_prefixes`) so HA's local sentences match.
 - Judge changes on real recordings from `/config/voice_debug/recordings/`.
 
