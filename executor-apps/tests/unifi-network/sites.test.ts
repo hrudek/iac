@@ -115,10 +115,10 @@ describe("guardRequest", () => {
       "/api/s/s9humrm0/%2e./4z1flmdf/rest/user",
       "/api/s/s9humrm0/%2E%2E/4z1flmdf/rest/user",
       "/api/s/s9humrm0/%2E%2e/4z1flmdf/rest/user",
-      "/api/s/s9humrm0/x/%2e%2e/rest/user", // stays in the site, still refused
+      "/api/s/s9humrm0/x/%2e%2e/rest/user",
       "/api/s/s9humrm0/rest/user/%2e",
       "/api/s/s9humrm0/rest/a%2Eb",
-      "/api/s/s9humrm0/%252e%252e/4z1flmdf/rest/user", // double encoding
+      "/api/s/s9humrm0/%252e%252e/4z1flmdf/rest/user",
     ])
       for (const method of WRITES) assert.throws(() => guardRequest(method, path), SiteGuardError, `${method} ${path}`);
   });
@@ -177,7 +177,6 @@ describe("guardRequest", () => {
           SiteGuardError,
           `${method} ${id}`,
         );
-    // MAC addresses arrive with encoded colons from the OpenAPI client.
     guardRequest("POST", `${N}/integration/v1/sites/${HOME.id}/devices/aa%3Abb%3Acc%3Add%3Aee%3Aff/actions`);
   });
 });

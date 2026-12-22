@@ -1,4 +1,3 @@
-// Changing a provider's name, labels, fields or `request` changes its identity; linked accounts must reconnect.
 import { ProviderError, decodeJson, defineProvider, header, object, plain, secrets, string } from "apps";
 import { HOST, LOGIN_URL, LOGOUT_URL, NETWORK, UnifiApiError, login } from "./classic.js";
 
@@ -80,5 +79,4 @@ export const controller = defineProvider({
   },
 });
 
-// A collection slot so Integration API tools work before the controller account is linked; link exactly one.
 export const requirements = { app: { accounts: { unifi, controller: controller.many() } } };

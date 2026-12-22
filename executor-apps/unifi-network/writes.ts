@@ -1,5 +1,3 @@
-// Keep import-free so it can be unit-tested alone.
-
 type Obj = Record<string, unknown>;
 
 function forbiddenKey(key: string): boolean {
@@ -7,7 +5,6 @@ function forbiddenKey(key: string): boolean {
   return lower === "_id" || lower === "site_id" || lower.startsWith("attr_");
 }
 
-/** `_id`, `site_id` and `attr_*` would move the object to another site or past the controller's protections. */
 export function sanitize(changes: Obj): Obj {
   if (typeof changes !== "object" || changes === null || Array.isArray(changes))
     throw new Error("changes must be an object of fields.");
@@ -17,7 +14,6 @@ export function sanitize(changes: Obj): Obj {
   return { ...changes };
 }
 
-/** `_id` and `site_id` always come from the path and the read-before object, never from the body. */
 export function withIdentity(body: Obj, id: string, before: unknown): Obj {
   const result: Obj = { ...body, _id: id };
   const siteId = (before as Obj | null | undefined)?.site_id;
@@ -33,7 +29,6 @@ export function isGatewayDevice(device: Obj): boolean {
   return GATEWAY_TYPES.has(type) || device.is_gateway === true || (typeof device.wan1 === "object" && device.wan1 !== null);
 }
 
-/** A gateway's addressing is the network config, so changing it needs `force`. */
 export function checkIpConfigTarget(device: Obj, force: boolean): void {
   if (isGatewayDevice(device) && !force)
     throw new Error(

@@ -9,7 +9,6 @@ for dir in */; do
   echo "== $app"
   (
     cd "$app"
-    # node_modules is gitignored and never uploaded by `executor apps deploy`.
     npm install --no-package-lock --no-audit --no-fund --silent
     npx -y -p "typescript@$typescript" tsc --ignoreConfig --noEmit --strict --skipLibCheck \
       --module nodenext --moduleResolution nodenext --target es2022 index.ts

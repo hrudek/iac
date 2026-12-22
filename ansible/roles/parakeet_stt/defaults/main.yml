@@ -5,19 +5,12 @@ parakeet_stt_threads: 4
 parakeet_stt_memory: 2g
 parakeet_stt_model_type: whisper
 parakeet_stt_language: de
-# The Echo Dot sends the wake word along ("Wake word in request"); HA's local
-# sentences only match without it.
 parakeet_stt_strip_prefixes: [Alexa]
-# Whisper only. Names Whisper should expect: HA areas, exposed devices and timer words
-# (without "Timer" it heard "Treppenleimer", "Teilant" or a list of room names).
 parakeet_stt_prompt: >-
   Alexa, Wohnzimmer, Küche, Büro, Schlafzimmer, Esszimmer, Eingang, Garten, Garage,
   Galerie, Treppenhaus, Ankleidezimmer, Hauswirtschaftsraum, Gäste-WC, Waschraum,
   Badezimmer, Lichterkette, Deckenlicht, Stehlampe, Wandleuchte, Treppenlicht,
   Esstisch, Rollo, Heizung, Klimaanlage, Staubsauger, Timer, Minuten an, aus.
-# Transcribe with OpenAI first, the local model only when that fails or takes longer than the
-# timeout; empty: local only. The key comes from the environment: run the playbook under
-# deadbolt run --env OPENAI_API_KEY="deadbolt://OpenAI API key/credential" (docs/runbooks/homeassistant.md).
 parakeet_stt_openai_model: gpt-transcribe
 parakeet_stt_openai_timeout: 4
 parakeet_stt_openai_key: "{{ lookup('ansible.builtin.env', 'OPENAI_API_KEY') }}"

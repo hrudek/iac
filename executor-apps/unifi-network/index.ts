@@ -1,4 +1,3 @@
-// The stock Executor "UniFi" catalog app only covers the cloud Site Manager API, not a local controller.
 import { decodeJson, defineApp, json, record, router, withApprovals } from "apps";
 import { always } from "apps/operations/approval";
 import { liveOpenapiRouter } from "apps/openapi";
