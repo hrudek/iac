@@ -5,8 +5,6 @@
 override.tf
 override.tf.json
 
-*.retry
-
 *.pem
 *.key
 **/.vault_pass

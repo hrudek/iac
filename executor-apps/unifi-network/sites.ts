@@ -48,16 +48,6 @@ export function resolveSite(input: string): string {
   );
 }
 
-export function isWritableSite(input: string): boolean {
-  let reference: string;
-  try {
-    reference = resolveSite(input);
-  } catch {
-    return false;
-  }
-  return WRITABLE_SITES.some((site) => site.internalReference === reference);
-}
-
 function readOnlyError(site: string): SiteGuardError {
   const known = KNOWN_SITES.find((s) => s.internalReference === site || s.id === site);
   const label = known ? `"${known.name}" (${site})` : `"${site}"`;
@@ -185,13 +175,8 @@ function checkIntegrationPath(verb: string, pathname: string): void {
       );
 }
 
-export function isIdLike(value: string): boolean {
-  return ID_LIKE.test(value);
-}
-
 export const ID_PATTERN =
   "^(?:[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}|[0-9A-Fa-f]{24}|(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}|[0-9A-Fa-f]{12})$";
-const ID_LIKE = new RegExp(ID_PATTERN);
 
 type Json = unknown;
 

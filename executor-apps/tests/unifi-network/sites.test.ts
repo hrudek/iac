@@ -9,12 +9,11 @@ import {
   constrainIdPathParameters,
   guardRequest,
   guardedFetch,
-  isIdLike,
-  isWritableSite,
   resolveSite,
   siteOfPath,
 } from "../../unifi-network/sites.ts";
 
+const idPattern = new RegExp(ID_PATTERN);
 const DACHSBERG = { id: "d5538e3d-46f2-3fbc-9146-5d386a13984b", ref: "4z1flmdf", name: "Dachsberg" };
 const DEFAULT = { id: "88f7af54-98f8-306a-a1c7-c9349722b1f6", ref: "default", name: "Default" };
 
@@ -43,7 +42,6 @@ describe("resolveSite", () => {
 describe("assertWritableSite", () => {
   it("allows the home site under every identifier", () => {
     for (const input of ["s9humrm0", HOME.id, HOME.name]) assert.equal(assertWritableSite(input), "s9humrm0");
-    assert.equal(isWritableSite(HOME.name), true);
   });
   it("rejects Dachsberg, Default and unknown sites with a clear error", () => {
     for (const input of [DACHSBERG.ref, DACHSBERG.id, DACHSBERG.name, DEFAULT.ref, DEFAULT.id, DEFAULT.name, "zzz999"]) {
@@ -53,7 +51,6 @@ describe("assertWritableSite", () => {
         assert.match(error.message, /Drosselstr\. 17a/);
         return true;
       });
-      assert.equal(isWritableSite(input), false);
     }
   });
 });
@@ -235,9 +232,9 @@ describe("constrainIdPathParameters", () => {
   });
   it("accepts UUIDs, 24-hex ids and MACs and nothing else", () => {
     for (const ok of [HOME.id, "0123456789abcdef01234567", "aa:bb:cc:dd:ee:ff", "AA-BB-CC-DD-EE-FF", "aabbccddeeff"])
-      assert.equal(isIdLike(ok), true, ok);
+      assert.equal(idPattern.test(ok), true, ok);
     for (const bad of [`../../${DACHSBERG.id}/devices`, `..%2F..%2F${DACHSBERG.id}%2Fdevices`, "", "abc", `${HOME.id}/x`, `${HOME.id}\n`])
-      assert.equal(isIdLike(bad), false, bad);
+      assert.equal(idPattern.test(bad), false, bad);
   });
 });
 
