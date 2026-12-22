@@ -93,7 +93,7 @@ Deadbolt only: one vault `personal`, items tagged "Dev Keys" (Terraform, AWS, OC
 | UniFi Network (controller on `unifi`) | `.unf` autobackups on the instance ([unifi.md](runbooks/unifi.md#backups)); no scheduled cold copy | monthly |
 | Terraform state | S3 `bearylabs-platform-tfstate-euc1` (versioned) | on every apply |
 
-There is no off-site copy.
+There is no off-site copy. The `local-path` archive copies SQLite databases while they are in use; for Home Assistant, prefer its own backups.
 
 **NAS pool.** `tank` (single USB WD Elements 1 TB, lz4, atime off, weekly scrub) holds `tank/backup/{k3s-prod,home-assistant,proxmox,unifi-rebuild-2026-12}`, the archive `tank/archive/wd-elements` (recordsize 1M) and `tank/files` (SMB share `files`). Pruned vzdumps stay in the daily snapshots for 14 days, so `tank/backup/proxmox` takes about twice the size of the dumps it lists; check `zpool list tank` before adding data. The owner reads `tank/archive` (read/write) and `tank/backup` (read-only) over SMB as user `hrudek`, on the LAN and over Tailscale (`hp-prodesk-600`).
 
