@@ -33,7 +33,7 @@ hosts:
       local-lvm (thin). NAS backup storage "tank-backup" (nightly vzdump of VM 210).
       Storage "usb-ssd": LVM (thick) VG usb-ssd on a USB SSD (Samsung 850 EVO
       250 GB in an Inateck enclosure, by-id ata-Samsung_SSD_850_EVO_250GB_S2R6NXAH284255W),
-      made by hand (pvcreate, vgcreate usb-ssd, pvesm add lvm usb-ssd); holds
+      not managed by Terraform; holds
       only devbox scsi1.
 
   devbox:
@@ -50,8 +50,8 @@ hosts:
     status: active
     managed_by: [terraform/stacks/proxmox-vms, ansible/playbooks/devbox.yml]
     notes: >-
-      Rakazo prod+test, t3code, coding agents, CoreDNS on :53, Parakeet
-      speech-to-text (Wyoming) on :10300. sudo needs a password. Second disk
+      Rakazo prod+test, t3code, coding agents, CoreDNS on :53, parakeet-stt
+      (speech-to-text, Wyoming) on :10300. sudo needs a password. Second disk
       scsi1 (232 GB, pve storage usb-ssd, no backup) is ext4 LABEL=ios-sim on
       /srv/ios-sim; the iOS simulator folders in ~hrudek (x86sim, x86sim-dev,
       simbox, swiftly, omarchy-apple-dev, .cache/x86sim, .cache/ios-sim,
@@ -70,8 +70,8 @@ hosts:
     notes: >-
       Pool tank on one USB disk (WD Elements 1 TB, WDC WD10SMZW,
       SMART via -d sat): lz4, atime off, daily recursive snapshots (keep 14), weekly
-      scrub. Datasets: tank/archive/wd-elements (owner's former USB disk contents,
-      recordsize 1M), tank/backup/{k3s-prod,home-assistant,proxmox} and tank/files;
+      scrub. Datasets: tank/archive/wd-elements (recordsize 1M),
+      tank/backup/{k3s-prod,home-assistant,proxmox,unifi-rebuild-2026-12} and tank/files;
       NFS export
       tank/backup/proxmox to pve only (Proxmox storage tank-backup, nightly vzdump);
       NFS exports tank/backup/k3s-prod and tank/backup/home-assistant to homebase
@@ -88,7 +88,7 @@ hosts:
 
   hp-elitebook:
     kind: hardware
-    model: HP EliteBook
+    model: HP EliteBook 645 14 inch G9
     os: Omarchy (Arch)
     ip: 10.8.20.77
     network: vlan2-trusted
@@ -100,12 +100,12 @@ hosts:
     kind: cloud
     provider: oci
     model: OCI VM.Standard.A1.Flex, 2 OCPU / 4 GB, Ubuntu 24.04 aarch64 (eu-frankfurt-1)
-    os: UniFi OS Server 5.1.42 (Network 10.6.109)
+    os: UniFi OS Server 6.0.24 (Network 10.6.109), updates itself
     ip: 130.61.226.121
     roles: [unifi-controller]
     status: active
     managed_by: [terraform/stacks/oci-network, terraform/stacks/oci-unifi]
     notes: >-
       Public IP behind unifi.beary.cloud (unproxied) and unifi-api.rudek.dev (proxied).
-      Tailscale unifi.tail22a17.ts.net (tag:server, SSH as ubuntu). Restored
-      from the old controller. Runbook: docs/runbooks/unifi.md.
+      Tailscale unifi.tail22a17.ts.net (tag:server, SSH as ubuntu).
+      Runbook: docs/runbooks/unifi.md.

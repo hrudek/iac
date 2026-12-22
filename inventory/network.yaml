@@ -30,20 +30,20 @@ vlans:
     subnet: 10.8.20.0/24
     gateway: 10.8.20.1
     dhcp: {start: 10.8.20.10, stop: 10.8.20.99, dns: [10.8.10.92, 10.8.10.20]}
-    notes: Pool predates the IP plan; left as is.
+    notes: Pool is outside the IP plan.
   - name: vlan3-iot
     vlan_id: 3
     subnet: 10.8.30.0/24
     gateway: 10.8.30.1
     dhcp: {start: 10.8.30.100, stop: 10.8.30.254, dns: [1.1.1.1]}
-    notes: Existing devices keep their reservations below .100.
+    notes: Reservations are below .100, except the Echo Dot (.103).
 
 devices:
   - {name: USG 3P, ip: 10.8.10.1, role: gateway}
-  - {name: USW Lite 16 PoE, ip: 10.8.10.2, role: switch}
-  - {name: USW Flex, ip: 10.8.10.3, role: switch}
+  - {name: USW-Lite-16-PoE, ip: 10.8.10.2, role: switch}
+  - {name: USW-Flex, ip: 10.8.10.3, role: switch}
   - {name: AC LR, ip: 10.8.10.4, role: access-point}
-  - {name: AC Mesh, ip: 10.8.10.5, role: access-point}
+  - {name: UAP-AC-M, ip: 10.8.10.5, role: access-point}
   - {name: U7 Lite, ip: 10.8.10.6, role: access-point}
 
 metallb:
