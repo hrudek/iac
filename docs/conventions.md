@@ -4,26 +4,24 @@
 
 | Layer | Pattern | Examples |
 |-------|---------|----------|
-| Hardware | model/platform | `hp-elitebook`, `mac-mini-2018`, `rpi5` |
-| VMs and cloud instances | function | `devbox`, `lab`, `unifi` |
-| Kubernetes clusters | environment | `prod`, `lab` |
+| Hardware | model/platform | `hp-elitebook`, `hp-prodesk-600` |
+| VMs and cloud instances | function | `devbox`, `unifi` |
+| Kubernetes clusters | environment | `prod` |
 | Network gear | type + place | `gw`, `sw-rack`, `ap-flur` |
-| Services | `<service>.rudek.dev` | `home`, `mqtt`, `zigbee`, `nas` |
+| Services | `<service>.rudek.dev` | `home`, `nas`, `unifi-api` |
 
 1. Lowercase `a-z0-9-`, ≈12 chars max.
 2. No environment, site or role in hostnames; use Tailscale tags, Proxmox tags or Kubernetes labels.
-3. Numeric suffix only when there are several (`lab-1`, `lab-2`).
-4. Devices and configs point to service names (`mqtt.rudek.dev`), never to hostnames.
-5. `*.prod.rudek.dev` / `*.lab.rudek.dev` are for internal routing and testing only.
+3. Numeric suffix only when there are several (`name-1`, `name-2`).
+4. Devices and configs point to service names (`nas.rudek.dev`), never to hostnames.
+5. `*.prod.beary.cloud` is for internal routing only.
 6. Kubernetes node name = hostname.
 7. Reach hosts via Tailscale MagicDNS short names (`ssh homebase`), never `.local`.
-8. Grandfathered: `homebase`, `pve`, `fluiddpi`. Do not rename running systems in place; rename on rebuild.
-
-Still to rename on rebuild: the switches (`.2`, `.3` → `sw-<place>`), APs (`.4`–`.6` → `ap-<place>`) and the USG 3P (→ `gw`).
+8. Do not rename running systems in place; rename on rebuild. `homebase`, `pve`, `fluiddpi` and the UniFi devices do not follow the pattern.
 
 ### Domains
 
-`rudek.dev` for every new name. `beary.cloud` is legacy: existing records keep working, add none. Move a service to `rudek.dev` when it is rebuilt and keep the old name as an alias until nothing references it. Both zones are on Cloudflare.
+`rudek.dev` for every new name. `beary.cloud` is legacy: add no records. Move a service to `rudek.dev` when it is rebuilt and keep the old name as an alias until nothing references it. Both zones are on Cloudflare.
 
 ## IP plan
 
@@ -42,7 +40,7 @@ Same layout in every VLAN; current pools and reservations are in [`inventory/net
 | `.200–.254` | DHCP |
 
 - Every fixed address gets a UniFi reservation, even when configured statically.
-- Existing reservations outside the plan stay (IoT `10.8.30.6–.35`, Zigbee dongle `10.8.10.230`). Do not renumber devices Home Assistant references by IP.
+- Outside the plan: the vlan2 DHCP pool, the vlan3 pool start, IoT reservations `10.8.30.6–.36` and the Zigbee dongle `10.8.10.230`. Do not renumber devices Home Assistant references by IP.
 
 ## Secrets
 

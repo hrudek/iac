@@ -4,7 +4,7 @@ Custom [Executor](https://executor.sh) apps (organization `hrudek`). Tests: `mis
 
 ## unifi-network
 
-App ID `app_aa1d64b1-5dff-40c2-9e0c-37bd705ec1d8`. UniFi OS Server via `unifi-api.rudek.dev`: Integration API (`integration.*`) and classic API (`controller.*`). Reads reach every site; writes only reach `WRITABLE_SITES` in `sites.ts` and need approval. `devices.setIpConfig` refuses gateways unless `force: true`; pass it only when the user asks.
+App ID `app_aa1d64b1-5dff-40c2-9e0c-37bd705ec1d8`. UniFi OS Server via `unifi-api.rudek.dev`: Integration API (`integration.*`) and classic API (`controller.*`). The Integration API reads every site; the `controller` account only has access to Drosselstr. 17a. Writes only reach `WRITABLE_SITES` in `sites.ts` and need approval. `devices.setIpConfig` refuses gateways unless `force: true`; pass it only when the user asks.
 
 ### Accounts
 

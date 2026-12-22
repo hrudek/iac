@@ -21,7 +21,7 @@ The PVC belongs to `app-volumes` (wave 4), never to the app: keep `Prune=false,D
 
 ## 4. LAN DNS
 
-No wildcard for `rudek.dev`: add `10.8.10.90  <subdomain>.rudek.dev` to **both** `kubernetes/platform/coredns/values.yaml` and `kubernetes/platform/coredns/Corefile.lan` (devbox secondary), then re-run the devbox playbook. `*.prod.beary.cloud` already points at `.90`.
+No wildcard for `rudek.dev`: add `10.8.10.90  <subdomain>.rudek.dev` to **both** `kubernetes/platform/coredns/values.yaml` and `kubernetes/platform/coredns/Corefile.lan` (devbox secondary), then re-run the devbox playbook ([ansible/README.md](../../ansible/README.md)). `*.prod.beary.cloud` already points at `.90`.
 
 ## 5. Enable it
 

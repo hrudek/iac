@@ -6,8 +6,8 @@ LAN DNS for vlan1 and vlan2: CoreDNS at `10.8.10.92` (prod) and an identical sec
 LAN client → 10.8.10.92 or 10.8.10.20
   home.beary.cloud, *.prod.beary.cloud → 10.8.10.90 (Traefik)
   mqtt.beary.cloud                     → 10.8.10.91
-  nas.beary.cloud                      → 10.8.10.40
-  home.rudek.dev                       → 10.8.10.90 (LAN only, no public record)
+  nas.beary.cloud, nas.rudek.dev       → 10.8.10.40
+  home.rudek.dev                       → 10.8.10.90
   everything else                      → 1.1.1.1 / 1.0.0.1
 
 Pod → cluster DNS 10.43.0.10
@@ -28,7 +28,8 @@ k3s must never depend on a DNS pod, or image pulls deadlock after a reboot.
 ## Public access and TLS
 
 - `home.beary.cloud` is public through the Cloudflare tunnel; LAN clients go to Traefik directly.
-- `home.rudek.dev` is LAN only; its certificate still comes from DNS-01 in the public zone.
+- `home.rudek.dev`, `nas.rudek.dev`, `nas.beary.cloud` and `mqtt.beary.cloud` have no public record. `*.prod.beary.cloud` has one, pointing to the private `10.8.10.90`.
+- Certificates for LAN-only names come from DNS-01 in the public zones.
 - cert-manager verifies DNS-01 via `1.1.1.1`/`8.8.8.8` only (`--dns01-recursive-nameservers-only`) to bypass the private overrides.
 - `home-edge1.beary.cloud` belongs to [`hrudek/iac-managed`](https://github.com/hrudek/iac-managed).
 

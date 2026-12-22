@@ -44,7 +44,7 @@ kubectl apply --server-side --force-conflicts -k kubernetes/bootstrap/argocd
 kubectl -n argocd rollout status deploy/argocd-repo-server deploy/argocd-server --timeout=5m
 ```
 
-No operator syncs Secrets: these three are made by hand from Deadbolt (after `deadbolt unlock`), before `root.yaml`.
+These three Secrets are made by hand from Deadbolt (after `deadbolt unlock`), before `root.yaml`.
 
 | Secret | Key | Deadbolt item, field | Used by |
 |---|---|---|---|
