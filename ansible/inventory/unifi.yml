@@ -1,0 +1,9 @@
+---
+all:
+  children:
+    unifi_controller:
+      hosts:
+        unifi:
+          ansible_host: unifi.tail22a17.ts.net
+          ansible_user: ubuntu
+          ansible_python_interpreter: /usr/bin/python3

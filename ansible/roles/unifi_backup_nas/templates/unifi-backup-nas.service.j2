@@ -1,0 +1,10 @@
+[Unit]
+Description=Copy the UniFi Network autobackups to the NAS
+Wants=network-online.target
+After=network-online.target tailscaled.service
+RequiresMountsFor={{ unifi_backup_nas_mountpoint }}
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/rsync -rtog --chown=0:{{ unifi_backup_nas_group_gid }} --chmod=D750,F640 {{ unifi_backup_nas_source }} {{ unifi_backup_nas_mountpoint }}/
+TimeoutStartSec=10min

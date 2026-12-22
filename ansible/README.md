@@ -4,6 +4,7 @@
 cd ansible
 ansible-galaxy collection install -r requirements.yml
 ansible-playbook -i inventory/hosts.yml playbooks/devbox.yml
+ansible-playbook -i inventory/unifi.yml playbooks/unifi.yml   # UniFi controller (NAS copy of the autobackups)
 ```
 
 The first run uses cloud-init's passwordless sudo; the last role, `admin_password`, sets the password and removes the NOPASSWD rule; keep it last in `devbox.yml`. Later runs need `--become-password-file <file>`.

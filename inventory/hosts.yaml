@@ -73,11 +73,13 @@ hosts:
       SMART via -d sat): lz4, atime off, daily recursive snapshots (TrueNAS periodic
       snapshot task, 03:15, keep 14, excludes tank/backup/proxmox), weekly
       scrub. Datasets: tank/archive/wd-elements (recordsize 1M),
-      tank/backup/{k3s-prod,home-assistant,proxmox,unifi-rebuild-2026-12} and tank/files;
+      tank/backup/{k3s-prod,home-assistant,proxmox,unifi,unifi-rebuild-2026-12} and tank/files;
       NFS export
       tank/backup/proxmox to pve only (Proxmox storage tank-backup, nightly vzdump);
       NFS exports tank/backup/k3s-prod and tank/backup/home-assistant to homebase
-      (10.8.10.71) only, maproot root (CronJob local-path-backup-nas). SMB (local
+      (10.8.10.71) only, maproot root (CronJob local-path-backup-nas); NFS export
+      tank/backup/unifi (root:hrudek 0750) to unifi's Tailscale IP 100.117.52.8 only,
+      maproot root (Tailscale grant unifi -> hp-prodesk-600 tcp:2049). SMB (local
       user hrudek, no guest, shadow copies from the tank snapshots): share
       "archive" -> /mnt/tank/archive (read/write, owned by hrudek), share "backup"
       -> /mnt/tank/backup (read-only; k3s-prod and home-assistant are setgid
@@ -106,8 +108,10 @@ hosts:
     ip: 130.61.226.121
     roles: [unifi-controller]
     status: active
-    managed_by: [terraform/stacks/oci-network, terraform/stacks/oci-unifi]
+    managed_by: [terraform/stacks/oci-network, terraform/stacks/oci-unifi, ansible/playbooks/unifi.yml]
     notes: >-
       Public IP behind unifi.beary.cloud (unproxied) and unifi-api.rudek.dev (proxied).
-      Tailscale unifi.tail22a17.ts.net (tag:server, SSH as ubuntu).
+      Tailscale unifi.tail22a17.ts.net (tag:server, SSH as ubuntu, 100.117.52.8).
+      Ansible playbooks/unifi.yml (role unifi_backup_nas): daily copy of the
+      Network autobackups to NAS tank/backup/unifi over NFS.
       Runbook: docs/runbooks/unifi.md.

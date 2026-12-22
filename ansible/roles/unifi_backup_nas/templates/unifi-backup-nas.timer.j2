@@ -1,0 +1,10 @@
+[Unit]
+Description=Copy the UniFi Network autobackups to the NAS daily
+
+[Timer]
+OnCalendar={{ unifi_backup_nas_schedule }}
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
