@@ -57,7 +57,7 @@ configMaps:
           location = / { try_files /index.html =404; }
           location ~ ^/(app\.css|app\.js)$ { }
 
-          location ~ ^/api/states/(weather\.forecast_home|sensor\.living_area_temperature|binary_sensor\.(living_area|sleeping_area|bathroom)_openings|cover\.garagentor|input_boolean\.wasche_wartet|sensor\.waschraum_waschmaschine_(maschinenzustand|fertigstellungszeit)|sensor\.love_note|sensor\.(echo_plus|echo_dot_schlafzimmer|fire_tv_stick_ina|firetv_(wohnzimmer|schlafzimmer|garage))_nachster_timer)$ {
+          location ~ ^/api/states/(weather\.forecast_home|sensor\.living_area_temperature|binary_sensor\.(living_area|sleeping_area|bathroom)_openings|cover\.garagentor|input_boolean\.wasche_wartet|sensor\.waschraum_waschmaschine_(maschinenzustand|fertigstellungszeit)|sensor\.love_note|sensor\.(echo_plus|echo_dot_schlafzimmer|fire_tv_stick_ina|firetv_(wohnzimmer|schlafzimmer|garage))_nachster_timer|sensor\.echo_dot_3_9c7387_(next_timer(_name)?|ringing_timers))$ {
             limit_except GET { deny all; }
             include /etc/nginx/conf.d/ha-proxy.inc;
           }
