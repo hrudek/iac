@@ -18,7 +18,8 @@ services:
       integration, read/write; Alexa Devices integration (Amazon login with
       authenticator OTP) for Echo/Fire TV timers (docs/runbooks/homeassistant.md).
       Anthropic integration "Claude" (conversation.claude_conversation) for
-      Assist; Echo Dot voice satellite via ESPHome at 10.8.30.103; voice
+      Assist; Echo Dot voice satellite via ESPHome at 10.8.30.103; OpenAI integration
+      "ChatGPT" for TTS only (tts.openai_tts, voice marin); voice
       commands, answers and audio kept up to 1 GB in /config/voice_debug. Samsung washer
       local via LocalThings (custom integration, 10.8.30.34), SmartThings entry
       disabled. Custom
@@ -62,7 +63,7 @@ services:
   parakeet-stt:
     description: >-
       Wyoming speech-to-text for HA Assist, OpenAI gpt-transcribe (cloud, key from Deadbolt
-      "OpenAI API key") with Whisper small int8 (faster-whisper) as local fallback; German,
+      "OpenAI API key (home assistant)") with Whisper small int8 (faster-whisper) as local fallback; German,
       vocabulary prompt
     runs_on: devbox
     source: ansible/roles/parakeet_stt

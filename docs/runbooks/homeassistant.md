@@ -89,7 +89,9 @@ Speech services, added in HA as Wyoming Protocol integrations:
 | Whisper (STT, not used by a pipeline) | `whisper.whisper.svc.cluster.local:10300` | `base-int8`, German, beam size 1 (`kubernetes/apps/whisper/values.yaml`) |
 | Piper (TTS, not used by a pipeline) | `piper.piper.svc.cluster.local:10200` | `de_DE-kerstin-medium` |
 
-Pipeline "Claude (de)" (preferred, selected on the Echo Dot): STT `stt.parakeet_wyoming`, `prefer_local_intents` on (HA handles simple commands itself, the rest goes to Claude), TTS Google Translate (`google_translate`, cloud).
+Text-to-speech is the core OpenAI integration "ChatGPT" (`openai_conversation`, key from Deadbolt item `21f3` "OpenAI API key (home assistant)", added through the config flow). It keeps only its TTS subentry "OpenAI TTS" (`tts.openai_tts`, model `gpt-4o-mini-tts`, speed 1, prompt: natural, warm standard German); the conversation, AI task and STT subentries were deleted. The voice is set per pipeline (`tts_voice`).
+
+Pipeline "Claude (de)" (preferred, selected on the Echo Dot): STT `stt.parakeet_wyoming`, `prefer_local_intents` on (HA handles simple commands itself, the rest goes to Claude), TTS `tts.openai_tts`, voice `marin`, language `de-DE` (cloud, roughly 1–3 € a month). To go back, set the pipeline's TTS to Google Translate (`google_translate`, `de`), which the pipeline "Home Assistant" still uses.
 
 ### Speech-to-text
 
@@ -97,7 +99,7 @@ Pipeline "Claude (de)" (preferred, selected on the Echo Dot): STT `stt.parakeet_
 
 ```sh
 cd ansible
-deadbolt run --env OPENAI_API_KEY="deadbolt://OpenAI API key/credential" -- \
+deadbolt run --env OPENAI_API_KEY="deadbolt://21f3/credential" -- \
   ansible-playbook playbooks/devbox.yml --tags parakeet_stt -c local -K
 ```
 
