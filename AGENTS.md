@@ -1,6 +1,6 @@
 # Agent notes for this repo
 
-Infrastructure for the home network: k3s `prod` on `homebase`, VMs on `pve`, NAS, Cloudflare DNS, UniFi on OCI. Public repo: never commit secrets. Start with [docs/architecture.md](docs/architecture.md) (open items at its end), [docs/conventions.md](docs/conventions.md) and [inventory/](inventory/); `mise run check` runs what CI runs.
+Infrastructure for the home network: k3s `prod` on `homebase`, VMs on `pve`, NAS, Cloudflare DNS, UniFi on OCI. Public repo: never commit secrets. Start with [docs/architecture.md](docs/architecture.md), [docs/conventions.md](docs/conventions.md) and [inventory/](inventory/); `mise run check` runs what CI runs.
 
 ## Rules
 

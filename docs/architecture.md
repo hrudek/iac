@@ -100,13 +100,3 @@ There is no off-site copy. The `local-path` archive copies SQLite databases whil
 ## Terraform state
 
 S3 `bearylabs-platform-tfstate-euc1` (eu-central-1), key `<stack>/terraform.tfstate`, IAM user `terraform-state`. AWS: [runbooks/aws.md](runbooks/aws.md).
-
-## Open items
-
-All need the owner:
-
-1. Delete the `terraform-state` access key created 2026-05-12, which is not in Deadbolt ([aws.md](runbooks/aws.md#rotating-the-terraform-state-key)).
-2. Erase or dispose of the removed NAS SSD (Crucial MX100, pool `nas-01`): it holds a k3s datastore and the Sealed Secrets keys in plaintext.
-3. Revoke the 1Password service accounts "agent: rebuild 2026-12", "agent: rebuild infra 2026-12", "dotctl homebase" and "k8s: prod", and delete the env files holding their tokens (`~/.config/op/service-account.env` on homebase). Disable the user service `dotctl-op-ssh-agent` on homebase.
-4. End the AWS root session.
-5. Store the Anthropic API key of Home Assistant in Deadbolt as "Anthropic API key (Home Assistant)", tag "Infra" ([homeassistant.md](runbooks/homeassistant.md#conversation-agent)).
