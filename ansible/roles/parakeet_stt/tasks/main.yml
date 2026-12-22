@@ -17,6 +17,23 @@
   loop: [Dockerfile, server.py]
   notify: Rebuild parakeet-stt
 
+- name: Check that the OpenAI key was passed in
+  ansible.builtin.assert:
+    that: parakeet_stt_openai_key | length > 0
+    fail_msg: Run the playbook under deadbolt run --env OPENAI_API_KEY=… or set parakeet_stt_openai_model to ''.
+    quiet: true
+  when: parakeet_stt_openai_model | length > 0
+
+- name: Write the OpenAI key
+  ansible.builtin.copy:
+    content: "OPENAI_API_KEY={{ parakeet_stt_openai_key }}\n"
+    dest: "{{ parakeet_stt_dir }}/openai.env"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  when: parakeet_stt_openai_model | length > 0
+
 - name: Render the compose file
   ansible.builtin.template:
     src: compose.yaml.j2
