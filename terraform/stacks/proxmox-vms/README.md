@@ -10,4 +10,6 @@ Before the first apply:
 - The snippet upload uses SSH as root via `SSH_AUTH_SOCK` only (the provider ignores `IdentityAgent`); point it at an agent holding the `pve` root key.
 - `local-lvm` is thin (192 GB); when it fills, Proxmox pauses the VMs. Check `lvs pve/data` before adding or growing disks.
 
+devbox `scsi1` is the volume `vm-210-disk-0` on `usb-ssd`, attached by hand; Terraform does not create it, so it must exist before a rebuild. A new image URL does not recreate the VM (`ignore_changes`).
+
 Keep the user password out of cloud-init (the state is in S3); Ansible sets it. After apply, `terraform output devbox_mac_address` feeds the UniFi reservation, then run the playbook ([ansible/README.md](../../../ansible/README.md)).
