@@ -12,7 +12,6 @@ resource "proxmox_download_file" "ubuntu_2604" {
   overwrite    = false
 }
 
-# Requires `snippets` in the content types of `local`.
 resource "proxmox_virtual_environment_file" "devbox_user_data" {
   node_name    = var.proxmox_node
   datastore_id = "local"
@@ -59,7 +58,7 @@ resource "proxmox_virtual_environment_vm" "devbox" {
 
   disk {
     datastore_id      = "usb-ssd"
-    path_in_datastore = "vm-210-disk-0" # attached by hand; keeps the existing volume
+    path_in_datastore = "vm-210-disk-0"
     interface         = "scsi1"
     file_format       = "raw"
     size              = 232
@@ -102,7 +101,6 @@ resource "proxmox_virtual_environment_vm" "devbox" {
   }
 
   lifecycle {
-    # A new image URL must not recreate the VM.
     ignore_changes = [disk[0].import_from]
   }
 }

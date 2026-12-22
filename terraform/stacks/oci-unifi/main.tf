@@ -125,6 +125,6 @@ resource "cloudflare_dns_record" "unifi" {
   type    = "A"
   content = module.unifi.public_ip
   ttl     = 1
-  proxied = false # UniFi devices must reach the real IP for inform + STUN
+  proxied = false
   comment = "terraform managed"
 }
