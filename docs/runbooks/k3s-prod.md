@@ -104,3 +104,11 @@ kubectl -n local-path-backup create job --from=cronjob/local-path-backup-nas nas
 kubectl -n local-path-backup logs -f job/nas-copy-test
 kubectl -n local-path-backup delete job manual-1 nas-copy-test
 ```
+
+## Operating notes
+
+- **NAS copy** (`local-path-backup-nas`): writes with direct I/O (`dd oflag=direct`); keep that flag, buffered copies exceed the pod's 256 Mi limit. The NFS mounts are `soft`. The job is separate from `local-path-backup`, so a NAS outage does not stop the local archive.
+- **Zigbee2MQTT**: the dongle accepts a single client. Keep `strategy: Recreate`. The liveness probe checks the web UI on `:8080`, which closes when Zigbee2MQTT loses the adapter; it does not check MQTT.
+- **Home Assistant**: the CoIoT Service needs `externalTrafficPolicy: Local` to keep the device source IP. `home.rudek.dev` has its own certificate, separate from the `beary.cloud` names.
+- **MetalLB**: `.90`–`.93` are never assigned automatically; a Service requests one with `metallb.io/loadBalancerIPs`. The L2Advertisement covers every pool.
+- **k3s upgrade**: set `kube_version` in `scripts/check-kubernetes.sh` to the same minor version.
