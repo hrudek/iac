@@ -1,6 +1,6 @@
 # Home Assistant
 
-Git holds the sources of the files under `kubernetes/apps/homeassistant/config/`; HA keeps the live copies in `/config` (`.storage`, `automations.yaml`). Copy UI edits of these back to Git. Automations, scripts and helpers without a file there exist only in HA and its backups.
+Git holds the sources of the files under `kubernetes/apps/homeassistant/config/`; HA keeps the live copies in `/config` (`.storage`, `automations.yaml`). Copy UI edits of these back to Git. These exist only in HA and its backups, not in Git: `/config/pyscript/bedroom_ac_soft_wind.py`, `/config/pyscript/test_mcp_access.py`, `/config/pyscript/requirements.txt`, most automations, and scripts and helpers.
 
 - Never run heavy commands inside the HA pod (recursive `grep`/`find`, loading the database or large `.storage` files): the 2 GiB limit OOM-kills HA. `kubectl cp` files out instead.
 - After an HA restart, check that the four Versatile Thermostat `climate.*_heating` entities are `heat` with their usual preset; they can come back `off`.
@@ -47,6 +47,7 @@ The footer shows `sensor.love_note`, a UI template helper. Its lines are private
 [`nest-hub-v2.yaml`](../../kubernetes/apps/homeassistant/config/dashboards/nest-hub-v2.yaml) is a full-screen webpage card for `https://nest.prod.beary.cloud/`, served by [`kubernetes/apps/nest-display`](../../kubernetes/apps/nest-display). The cast receiver is cross-origin and cannot use the HA session, so nginx proxies only the needed `GET`s and adds the token itself.
 
 - Token: HA user "Nest Display" (`system-read-only`), Deadbolt item `nest-display-ha-token` (tag "Infra", field `notes`). The pod reads it from the hand-made Secret `nest-display/nest-display` (key `HA_TOKEN`): after rotating, update the Deadbolt item and recreate the Secret with its line in [k3s-prod.md](k3s-prod.md#4-argo-cd-and-the-app-secrets), which also says how to restart the pod. Revoke by deleting the user.
+- nginx forwards only the paths allowlisted in `values.yaml`: a new entity on the page needs an entry there.
 - Page: edit `manifests/site/`; test with `?now=2026-12-11T15:10`. Calendar event times are wrong; the page parses them from the title (`Spät 13:00 - 20:30 Uhr`).
 - Waste pickups: nginx proxies the public ENNI feed (`abfallkalender.enni.de/ics-kalender/drosselstrasse`, no login) as `/abfall.ics`; the page loads it hourly, keeps only Gelber Sack, Papier ("Blaue Tonne") and Restabfall (`WASTE` in `app.js`) and lists the next pickup day under "Demnächst" until noon on that day.
 - Alexa timers: the page polls the Alexa Devices sensors `sensor.*_nachster_timer` (`TIMERS` in `app.js`, allowlisted in `values.yaml`) every 10 s and counts down each running timer to the second. Only the next timer per device exists; a new Echo needs an entry in both places.
