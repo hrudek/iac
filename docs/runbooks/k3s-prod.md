@@ -111,4 +111,5 @@ kubectl -n local-path-backup delete job manual-1 nas-copy-test
 - **Zigbee2MQTT**: the dongle accepts a single client. Keep `strategy: Recreate`. The liveness probe checks the web UI on `:8080`, which closes when Zigbee2MQTT loses the adapter; it does not check MQTT.
 - **Home Assistant**: the CoIoT Service needs `externalTrafficPolicy: Local` to keep the device source IP. `home.rudek.dev` has its own certificate, separate from the `beary.cloud` names.
 - **MetalLB**: `.90`–`.93` are never assigned automatically; a Service requests one with `metallb.io/loadBalancerIPs`. The L2Advertisement covers every pool.
-- **k3s upgrade**: set `kube_version` in `scripts/check-kubernetes.sh` to the same minor version.
+- **DNS on homebase**: the node (`homebase_network_nameservers`) and external lookups from pods (`k3s_upstream_nameservers`) use public resolvers. Keep both independent of the LAN DNS running in the cluster and of MagicDNS.
+- **k3s upgrade**: set `kube_version` in `scripts/check-kubernetes.sh` and `-kubernetes-version` in `scripts/check-template.sh` to the same minor version.

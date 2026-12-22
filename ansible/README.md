@@ -6,7 +6,7 @@ ansible-galaxy collection install -r requirements.yml
 ansible-playbook -i inventory/hosts.yml playbooks/devbox.yml
 ```
 
-The first run uses cloud-init's passwordless sudo; the last role, `admin_password`, sets the password and removes the NOPASSWD rule. Later runs need `--become-password-file <file>`.
+The first run uses cloud-init's passwordless sudo; the last role, `admin_password`, sets the password and removes the NOPASSWD rule; keep it last in `devbox.yml`. Later runs need `--become-password-file <file>`.
 
 | Variable | Effect when set |
 |---|---|
@@ -16,3 +16,5 @@ The first run uses cloud-init's passwordless sudo; the last role, `admin_passwor
 | `TAILSCALE_AUTHKEY` | joins the tailnet as `devbox` |
 
 dotctl needs sudo, so the NOPASSWD rule is only removed once dotctl has succeeded (`~/.local/state/dotctl-bootstrap.done`) or was skipped. If sudo got locked before dotctl ran, run `dotctl --yes init` on the devbox by hand.
+
+`ios_sim_storage` bind-mounts the folders in `ios_sim_storage_binds` from the simulator disk over the home folder. Before its first run, move existing data in those folders to the disk (`/srv/ios-sim/<path with / as _>`); the mount hides whatever stays behind.
