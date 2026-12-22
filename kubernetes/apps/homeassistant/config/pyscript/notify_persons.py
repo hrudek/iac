@@ -1,13 +1,3 @@
-"""Push a notification to every mobile app device of the given persons.
-
-A device counts when the Companion app is logged in with the person's HA user and has push
-enabled; it is looked up at send time, so a newly logged-in phone or tablet gets pushes without
-any change here or in the automations. Sends through each device's legacy service
-`notify.mobile_app_<device name>`, which passes `data` (actions, sound, image) to the app.
-Needs pyscript `allow_all_imports: true` and `hass_is_global: true`.
-Install and verify: docs/runbooks/homeassistant.md ("Push notifications")
-"""
-
 from homeassistant.components.mobile_app.const import (
     ATTR_DEVICE_NAME,
     DATA_CONFIG_ENTRIES,
@@ -18,7 +8,6 @@ from homeassistant.util import slugify
 
 
 def _user_ids(persons):
-    """HA user ids of the given person entities; all persons when none are given."""
     if not persons:
         persons = state.names(domain="person")
     elif isinstance(persons, str):
@@ -34,7 +23,6 @@ def _user_ids(persons):
 
 
 def _devices(user_ids):
-    """Device name of every push-capable app logged in as one of the users."""
     entries = hass.data[MOBILE_APP][DATA_CONFIG_ENTRIES]
     return sorted([
         entries[webhook_id].data[ATTR_DEVICE_NAME]

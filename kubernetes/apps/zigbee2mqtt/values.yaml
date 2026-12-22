@@ -1,8 +1,6 @@
 ---
-# configuration.yaml on the PVC is seeded once, then holds device names and network keys: back up the PVC.
 controllers:
   zigbee2mqtt:
-    # Only one client may hold the coordinator connection.
     strategy: Recreate
     initContainers:
       seed-config:
@@ -29,7 +27,6 @@ controllers:
           ZIGBEE2MQTT_CONFIG_FRONTEND_ENABLED: "true"
           ZIGBEE2MQTT_CONFIG_FRONTEND_PORT: "8080"
           ZIGBEE2MQTT_CONFIG_ADVANCED_LOG_OUTPUT: '["console"]'
-        # On adapter loss Z2M closes :8080 but hangs without exiting. Not MQTT-based: a broker blip must not restart Z2M.
         probes:
           startup:
             enabled: true
@@ -40,7 +37,7 @@ controllers:
                 port: 8080
               periodSeconds: 10
               timeoutSeconds: 5
-              failureThreshold: 30  # up to 5 min for adapter init
+              failureThreshold: 30
           liveness:
             enabled: true
             custom: true
@@ -50,7 +47,7 @@ controllers:
                 port: 8080
               periodSeconds: 30
               timeoutSeconds: 5
-              failureThreshold: 4  # ~2 min of a closed port before restart
+              failureThreshold: 4
           readiness:
             enabled: false
         resources:

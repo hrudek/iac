@@ -1,16 +1,3 @@
-"""Work around firebase-messaging 0.4.5 failing on Ring pushes ("binascii.Error: Incorrect padding").
-
-Since early December 2026 FCM sends the Web Push headers as `crypto-key: dh=<key>;p256ecdsa=<key>`
-and unpadded base64url. FcmPushClient strips only the `dh=` / `salt=` prefix, so decoding fails,
-the client shuts down and Ring ding/motion events never reach Home Assistant.
-Upstream: sdb9696/firebase-messaging#50 (fix PRs #51, #52), home-assistant/core#198093.
-Remove this file once Home Assistant ships a firebase-messaging release with the fix.
-
-Install: copy to /config/pyscript/ (docs/runbooks/homeassistant.md, "Ring push fix"); needs pyscript
-`allow_all_imports: true` and `hass_is_global: true`. Only patches the version it was written for
-(FIXED_VERSION); any other version is left alone with a warning, so remove or re-check this file then.
-"""
-
 RING_ENTRY_DOMAIN = "ring"
 FIXED_VERSION = "0.4.5"
 
@@ -30,7 +17,6 @@ def _patch_fcm():
         return False
     original = FcmPushClient._decrypt_raw_data
 
-    # The caller has already cut off "dh=" / "salt="; drop trailing params and restore the padding.
     def _clean(value):
         value = value.split(";")[0].strip()
         return value + "=" * (-len(value) % 4)
@@ -45,7 +31,6 @@ def _patch_fcm():
 
 @time_trigger("startup")
 def ring_fcm_padding_fix():
-    """Patch FcmPushClient, then reload Ring so its push listener starts with the fix."""
     installed = _installed_version()
     if installed != FIXED_VERSION:
         log.warning(

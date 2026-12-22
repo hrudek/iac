@@ -17,12 +17,10 @@ controllers:
 service:
   app:
     controller: homeassistant
-    # Without primary, app-template suffixes this Service name once a second Service exists.
     primary: true
     ports:
       http:
         port: 8123
-  # Shelly CoIoT push; Local keeps the device source IP, which HA uses as a fallback match.
   coiot:
     controller: homeassistant
     type: LoadBalancer
@@ -68,7 +66,6 @@ ingress:
           - home.prod.beary.cloud
           - home.beary.cloud
         secretName: homeassistant-tls
-      # Separate certificate so a missing rudek.dev token scope cannot break the beary.cloud names.
       - hosts:
           - home.rudek.dev
         secretName: homeassistant-rudek-dev-tls

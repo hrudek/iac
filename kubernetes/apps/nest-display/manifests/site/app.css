@@ -1,4 +1,3 @@
-/* Catppuccin Latte palette; the screen is fixed at 1024x600 and scaled to the viewport. */
 :root {
   --base: #eff1f5; --mantle: #e6e9ef; --crust: #dce0e8; --text: #4c4f69; --sub: #6c6f85;
   --pink: #ea76cb;

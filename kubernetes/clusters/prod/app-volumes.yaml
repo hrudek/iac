@@ -1,6 +1,4 @@
 ---
-# Created ahead of the workloads so data can be restored first. Unmounted PVCs stay Pending
-# (WaitForFirstConsumer); argocd-cm reports that as Healthy, so this wave never waits for the apps.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

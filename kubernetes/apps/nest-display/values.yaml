@@ -38,7 +38,6 @@ controllers:
         runAsGroup: 101
         seccompProfile: {type: RuntimeDefault}
 
-# envsubst fills only ${HA_UPSTREAM} and ${HA_TOKEN}; nginx's own $variables stay.
 # yamllint disable rule:line-length
 configMaps:
   nginx:
@@ -58,7 +57,6 @@ configMaps:
           location = / { try_files /index.html =404; }
           location ~ ^/(app\.css|app\.js)$ { }
 
-          # Read-only allowlist: the token here must not reach any other HA path.
           location ~ ^/api/states/(weather\.forecast_home|sensor\.living_area_temperature|binary_sensor\.(living_area|sleeping_area|bathroom)_openings|cover\.garagentor|input_boolean\.wasche_wartet|sensor\.waschraum_waschmaschine_(maschinenzustand|fertigstellungszeit)|sensor\.love_note|sensor\.(echo_plus|echo_dot_schlafzimmer|fire_tv_stick_ina|firetv_(wohnzimmer|schlafzimmer|garage))_nachster_timer)$ {
             limit_except GET { deny all; }
             include /etc/nginx/conf.d/ha-proxy.inc;
@@ -68,7 +66,6 @@ configMaps:
             include /etc/nginx/conf.d/ha-proxy.inc;
           }
 
-          # ENNI waste calendar (public, no login). Variable + resolver: DNS is looked up per request, not at start.
           location = /abfall.ics {
             limit_except GET { deny all; }
             resolver 10.43.0.10 valid=300s;
@@ -88,7 +85,6 @@ configMaps:
           location / { return 404; }
         }
       ha-proxy.inc.template: |
-        # No client headers (cookies, X-Forwarded-*) reach Home Assistant.
         proxy_pass_request_headers off;
         proxy_pass_request_body off;
         proxy_set_header Accept application/json;
@@ -124,7 +120,6 @@ service:
       http:
         port: 8080
 
-# Public DNS resolves this too because the hub may ignore the LAN resolvers. LAN only: no cloudflared route.
 ingress:
   app:
     className: traefik

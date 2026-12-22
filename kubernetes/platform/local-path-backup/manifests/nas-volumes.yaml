@@ -1,5 +1,4 @@
 ---
-# soft mount: an unreachable NAS fails the copy instead of hanging the node.
 apiVersion: v1
 kind: PersistentVolume
 metadata:

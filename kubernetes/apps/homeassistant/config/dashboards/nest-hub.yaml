@@ -1,6 +1,4 @@
 ---
-# Home Assistant storage dashboard, not a Kubernetes manifest. Install: docs/runbooks/homeassistant.md
-# Nothing may open a dialog or navigate.
 kiosk_mode:
   hide_header: true
   hide_sidebar: true
@@ -26,7 +24,6 @@ views:
             time_format: '24'
             date_format: [weekday-long, day-numeric, month-long]
             grid_options: {columns: 12, rows: 2}
-          # A tile without an explicit action opens the more-info dialog.
           - type: tile
             entity: sensor.grid_power
             name: Netz

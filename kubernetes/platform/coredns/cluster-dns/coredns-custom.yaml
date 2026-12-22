@@ -1,5 +1,4 @@
 ---
-# Picked up by the k3s-bundled cluster CoreDNS (import /etc/coredns/custom/*.server).
 apiVersion: v1
 kind: ConfigMap
 metadata:

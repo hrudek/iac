@@ -1,6 +1,4 @@
 ---
-# Same disk as the data; the NAS copy is a separate CronJob so an unreachable NAS never blocks this.
-# SQLite files are copied live; Home Assistant's own backups are the consistent copy.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -28,7 +26,6 @@ spec:
                 - /bin/sh
                 - -euc
                 - |
-                  # Archives hold HA secrets and the Z2M network key: root-only.
                   umask 077
                   chmod 700 /backup
                   chmod 600 /backup/k3s-storage-*.tar.gz 2>/dev/null || true
@@ -61,7 +58,6 @@ spec:
             - name: storage
               hostPath:
                 path: /var/lib/rancher/k3s/storage
-                # Created by local-path only when the first PVC binds.
                 type: DirectoryOrCreate
             - name: backup
               hostPath:
