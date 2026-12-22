@@ -34,7 +34,7 @@ spec:
                   copy() {
                     n=$(basename "$1")
                     if [ -e "$2/$n" ] && [ "$(stat -c %s "$1")" = "$(stat -c %s "$2/$n")" ]; then return 0; fi
-                    cp "$1" "$2/$n.partial" || return 1
+                    dd if="$1" of="$2/$n.partial" bs=1M oflag=direct || return 1
                     if [ "$(stat -c %s "$1")" != "$(stat -c %s "$2/$n.partial")" ]; then
                       rm -f "$2/$n.partial"; echo "size mismatch for $n"; return 1
                     fi
