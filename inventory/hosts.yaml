@@ -69,7 +69,8 @@ hosts:
     status: active
     notes: >-
       Pool tank on one USB disk (WD Elements 1 TB, WDC WD10SMZW,
-      SMART via -d sat): lz4, atime off, daily recursive snapshots (keep 14), weekly
+      SMART via -d sat): lz4, atime off, daily recursive snapshots (TrueNAS periodic
+      snapshot task, 03:15, keep 14, excludes tank/backup/proxmox), weekly
       scrub. Datasets: tank/archive/wd-elements (recordsize 1M),
       tank/backup/{k3s-prod,home-assistant,proxmox,unifi-rebuild-2026-12} and tank/files;
       NFS export
