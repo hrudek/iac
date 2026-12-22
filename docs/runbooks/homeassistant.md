@@ -1,6 +1,6 @@
 # Home Assistant
 
-Git holds the sources of the files under `kubernetes/apps/homeassistant/config/`; HA keeps the live copies in `/config` (`.storage`, `automations.yaml`). Copy UI edits of these back to Git. These exist only in HA and its backups, not in Git: `/config/pyscript/bedroom_ac_soft_wind.py`, `/config/pyscript/test_mcp_access.py`, `/config/pyscript/requirements.txt`, most automations, and scripts and helpers.
+Git holds the sources of the files under `kubernetes/apps/homeassistant/config/`; HA keeps the live copies in `/config` (`.storage`, `automations.yaml`). Copy UI edits of these back to Git. These exist only in HA and its backups, not in Git: `/config/pyscript/bedroom_ac_soft_wind.py`, `/config/pyscript/test_mcp_access.py`, `/config/pyscript/requirements.txt`, `/config/configuration.yaml` (template sensors, `alexa:`), the `modern-home` dashboard, most automations, and scripts and helpers.
 
 - Never run heavy commands inside the HA pod (recursive `grep`/`find`, loading the database or large `.storage` files): the 2 GiB limit OOM-kills HA. `kubectl cp` files out instead.
 - After an HA restart, check that the four Versatile Thermostat `climate.*_heating` entities are `heat` with their usual preset; they can come back `off`.
