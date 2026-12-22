@@ -1,8 +1,4 @@
 ---
-# Home Assistant custom sentences for /config/custom_sentences/de/. Install: docs/runbooks/homeassistant.md
-# "Klimaanlage auf 20 Grad" sets the air conditioner from any room. The built-in
-# sentences treat "Klimaanlage" as a word for heating and set the climate
-# entity of the satellite's area instead.
 language: de
 expansion_rules:
   ac: "[(die|der)] (Klimaanlage|Klima|Klimatisierung)"

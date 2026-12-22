@@ -1,5 +1,4 @@
 ---
-# Fixed service IPs .90-.93. Never let a second MetalLB announce them.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

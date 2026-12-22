@@ -1,6 +1,4 @@
 "use strict";
-// The nginx proxy only forwards an allowlist of GET paths; keep requests in sync with values.yaml.
-// ?now=2026-12-11T15:10 shifts the clock for testing.
 
 const ENTITIES = {
   weather: "weather.forecast_home",
@@ -14,7 +12,6 @@ const ENTITIES = {
   washerDone: "input_boolean.wasche_wartet",
   love: "sensor.love_note",
 };
-// Alexa Devices "next timer" sensors (timestamp, unavailable without a timer) and the name shown for each Echo.
 const TIMERS = {
   "sensor.echo_plus_nachster_timer": "Echo Plus",
   "sensor.echo_dot_schlafzimmer_nachster_timer": "Schlafzimmer",
@@ -27,7 +24,6 @@ const TIMER_POLL_MS = 10000;
 const CALENDAR = "calendar.familie_partner";
 const DAYS_AHEAD = 21;
 const POLL_MS = 60000;
-// ENNI waste pickups via nginx (/abfall.ics); only these types, keyed by the ICS SUMMARY.
 const WASTE = {
   "Gelber Sack": { title: "Gelber Sack", color: "#df8e1d" },
   Papier: { title: "Blaue Tonne", color: "#1e66f5" },
@@ -43,7 +39,6 @@ const WEATHER = {
   pouring: ["🌧️", "Starkregen"], rainy: ["🌦️", "Regen"], snowy: ["❄️", "Schnee"], "snowy-rainy": ["🌨️", "Schneeregen"],
   sunny: ["☀️", "Sonnig"], windy: ["💨", "Windig"], "windy-variant": ["💨", "Windig"],
 };
-// Shift types by the first word of the title. Unknown types (T4P, S3P, ...) use "other".
 const SHIFTS = {
   Früh: { name: "Frühdienst", color: "#df8e1d", g: ["#df8e1d", "#fe640b"], sym: "☀︎" },
   Spät: { name: "Spätdienst", color: "#fe640b", g: ["#fe640b", "#e64553"], sym: "☀︎" },
@@ -91,7 +86,6 @@ function duration(ms) {
   return h ? h + " h " + (min % 60) + " min" : min + " min";
 }
 
-// The calendar's own times are wrong: only the date of the start and the title count.
 function parseEvent(ev) {
   const title = (ev.summary || "").trim();
   const day = dayFromIso(ev.start.date || ev.start.dateTime);
@@ -107,7 +101,7 @@ function parseEvent(ev) {
     return { shift: true, allDay: true, type: SHIFTS.Bereitschaft, start: day, end: addDays(day, 1) };
   }
   let last = day;
-  if (ev.end.date) last = addDays(dayFromIso(ev.end.date), -1); // all-day end is exclusive
+  if (ev.end.date) last = addDays(dayFromIso(ev.end.date), -1);
   else if (ev.end.dateTime) last = dayFromIso(ev.end.dateTime);
   if (last < day) last = day;
   if (/^urlaub$/i.test(title)) {
@@ -124,7 +118,6 @@ async function getJson(path) {
   return r.json();
 }
 
-// All-day events only: DTSTART;VALUE=DATE:YYYYMMDD and SUMMARY are all we need.
 function parseWaste(ics) {
   return ics.replace(/\r?\n[ \t]/g, "").split("BEGIN:VEVENT").slice(1).map((v) => {
     const sum = (v.match(/^SUMMARY[^:]*:(.*)$/m) || [])[1];
@@ -136,8 +129,6 @@ function parseWaste(ics) {
   }).filter(Boolean);
 }
 
-// Only the next pickup day (types on the same day in one row), so the two slots keep room for appointments.
-// It drops at noon on the day: the bins are out by then.
 function nextWaste(t) {
   const from = t.getHours() < 12 ? midnight(t) : addDays(midnight(t), 1);
   const next = waste.filter((w) => w.day >= from).sort((a, b) => a.day - b.day)[0];
@@ -155,7 +146,6 @@ async function loadWaste() {
   wasteAt = Date.now();
 }
 
-// Remaining time as m:ss or h:mm:ss; the page ticks these every second.
 function countdown(ms) {
   const sec = Math.max(0, Math.ceil(ms / 1000));
   const h = Math.floor(sec / 3600);
@@ -171,7 +161,7 @@ async function loadTimers() {
   results.forEach((r, i) => {
     if (r.status !== "fulfilled") return;
     const end = new Date(r.value.state);
-    if (isNaN(end)) return; // unavailable: no timer on this Echo
+    if (isNaN(end)) return;
     const a = r.value.attributes || {};
     next.push({ room: TIMERS[ids[i]], label: a.label || a.timer_label || "", end });
   });
@@ -212,7 +202,7 @@ function renderWeather() {
 function renderEvents(t) {
   const today = midnight(t);
   const list = events.concat(nextWaste(t))
-    .filter((e) => !e.shift && e.last >= today && !(e.time && t - e.time > 3600000)) // drop timed ones an hour after they start
+    .filter((e) => !e.shift && e.last >= today && !(e.time && t - e.time > 3600000))
     .sort((a, b) => (a.time || a.day) - (b.time || b.day))
     .slice(0, 2);
   if (!list.length) return '<div class="empty">Nichts geplant</div>';
@@ -284,8 +274,6 @@ function renderAlerts(t) {
   if (st("bathroom") === "on") pills.push(["", "🪟 Bad offen"]);
   const garage = { open: "🚗 Garage offen", opening: "🚗 Garage öffnet", closing: "🚗 Garage schließt" }[st("garage")];
   if (garage) pills.push(["", garage]);
-  // "Wäsche fertig" comes only from the HA automation waesche_wartet (cleared when the washer is switched on, at most one hour);
-  // vorgangsstatus stays "finish" after the washer powers off, so it is not used here.
   if (st("washer") === "run") {
     const end = new Date(st("washerEnd"));
     pills.push(["info", "🧺 Wäsche läuft" + (end > t ? " · bis " + hm(end) : "")]);

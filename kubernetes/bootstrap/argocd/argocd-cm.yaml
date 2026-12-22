@@ -4,7 +4,6 @@ kind: ConfigMap
 metadata:
   name: argocd-cm
 data:
-  # Needed so app-of-apps sync-waves wait for each wave to be Healthy.
   resource.customizations.health.argoproj.io_Application: |
     hs = {}
     hs.status = "Progressing"
@@ -16,7 +15,6 @@ data:
       end
     end
     return hs
-  # Argo counts Pending as Progressing; a WaitForFirstConsumer PVC with no selected node is just unmounted.
   resource.customizations.health.PersistentVolumeClaim: |
     hs = {}
     if obj.status ~= nil and obj.status.phase == "Bound" then

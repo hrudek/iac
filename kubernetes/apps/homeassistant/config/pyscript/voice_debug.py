@@ -1,19 +1,3 @@
-"""Keep recent Assist voice commands for troubleshooting and benchmarks, by size, not age.
-
-Text goes to /config/voice_debug/assist.log, rotated at 5 MB, 9 old files kept (~50 kB a day):
-- the assist_pipeline logger at DEBUG: STT transcript ("speech-to-text result"), VAD and timing lines.
-  Records at the logger's previous level or higher still reach home-assistant.log; the debug lines do not.
-- every chat log entry (`voice_debug.chat`): what the user said, the agent's answer and its tool
-  calls and results, as JSON. System prompts are left out.
-Audio: configuration.yaml sets `assist_pipeline: debug_recording_dir: /config/voice_debug/recordings`;
-HA writes one directory per run with a WAV per stage (~160 kB per command). This file deletes the
-oldest run directories while the recordings exceed 1 GB, so real recordings stay available even after
-days without a command.
-
-Install: copy to /config/pyscript/ and call `pyscript.reload` (docs/runbooks/homeassistant.md, "Voice").
-Needs pyscript `allow_all_imports: true` and `hass_is_global: true`.
-"""
-
 LOG_DIR = "/config/voice_debug"
 RECORDINGS_DIR = "/config/voice_debug/recordings"
 MAX_RECORDINGS_BYTES = 1024 * 1024 * 1024
@@ -26,7 +10,6 @@ MAX_CHAT_ENTRY_CHARS = 4000
 
 @pyscript_compile
 def _install_log(log_dir, max_bytes, backup_count):
-    """Send both loggers to assist.log; replaces the handlers of an earlier load."""
     import logging
     import logging.handlers
     import os
@@ -56,8 +39,6 @@ def _install_log(log_dir, max_bytes, backup_count):
     forward_level = pipeline._iac_forward_level
 
     class _ToRoot(logging.Handler):
-        """Pass records the logger would have logged anyway on to HA's own log."""
-
         _iac_to_root = True
 
         def emit(self, record):
@@ -79,7 +60,6 @@ def _install_log(log_dir, max_bytes, backup_count):
 
 @pyscript_compile
 def _subscribe_chat_log(hass):
-    """Log each chat log entry; replaces the subscription of an earlier load."""
     import json
     import logging
 
@@ -104,11 +84,6 @@ def _subscribe_chat_log(hass):
 
 @pyscript_compile
 def _clean_recordings(root, max_bytes):
-    """Delete run directories (files, no subdirectories) under root, oldest first, while above max_bytes.
-
-    Empty parent directories go once they are an hour old: a new run directory is empty for a moment.
-    Returns the deleted paths.
-    """
     import os
     import shutil
     import time
@@ -141,14 +116,12 @@ def _clean_recordings(root, max_bytes):
 
 @time_trigger("startup")
 def voice_debug_log():
-    """Start assist.log; opening the file blocks, so that part runs in the executor."""
     task.executor(_install_log, LOG_DIR, LOG_MAX_BYTES, LOG_BACKUP_COUNT)
     _subscribe_chat_log(hass)
 
 
 @time_trigger("startup", "cron(17 * * * *)")
 def voice_debug_cleanup():
-    """Prune voice recordings to the newest 1 GB."""
     deleted = task.executor(_clean_recordings, RECORDINGS_DIR, MAX_RECORDINGS_BYTES)
     if deleted:
         log.info(f"voice_debug: deleted {len(deleted)} recording runs")

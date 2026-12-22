@@ -12,7 +12,7 @@ resources:
   - ../../apps/mosquitto
   - ../../apps/homeassistant
   - ../../apps/cloudflared
-  - ../../apps/zigbee2mqtt  # one client per dongle: never run a second Zigbee2MQTT
+  - ../../apps/zigbee2mqtt
   - ../../apps/nest-display
   - ../../apps/whisper
   - ../../apps/piper

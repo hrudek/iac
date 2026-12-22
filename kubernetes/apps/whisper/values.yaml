@@ -6,7 +6,6 @@ controllers:
         image:
           repository: rhasspy/wyoming-whisper
           tag: "3.13.0"
-        # The image entrypoint already sets --uri tcp://0.0.0.0:10300 and --data-dir /data.
         args:
           - --model
           - base-int8

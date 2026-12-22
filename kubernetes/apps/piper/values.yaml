@@ -6,7 +6,6 @@ controllers:
         image:
           repository: rhasspy/wyoming-piper
           tag: "2.5.7"
-        # The image entrypoint already sets --uri tcp://0.0.0.0:10200 and --data-dir /data.
         args:
           - --voice
           - de_DE-kerstin-medium

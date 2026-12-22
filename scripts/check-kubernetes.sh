@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-kube_version=1.35.0 # keep in step with k3s on homebase
+kube_version=1.35.0
 kubeconform_args=(
   -strict -summary -output text
   -kubernetes-version "$kube_version"

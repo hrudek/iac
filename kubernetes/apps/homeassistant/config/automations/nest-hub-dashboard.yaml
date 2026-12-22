@@ -1,5 +1,4 @@
 ---
-# Home Assistant automation for /config/automations.yaml, not a Kubernetes manifest. Install: docs/runbooks/homeassistant.md
 - id: nest_hub_wohnzimmer_dashboard
   alias: 'Nest Hub Wohnzimmer: show dashboard'
   description: >-
@@ -26,7 +25,6 @@
            and state_attr('media_player.wohnzimmer', 'media_title') in [none, ''] }}
       for:
         seconds: 30
-    # The home screen and ambient mode report `off` without an app_id.
     - trigger: template
       value_template: &other_app >-
         {{ states('media_player.wohnzimmer') not in ['off', 'unavailable', 'unknown']
@@ -50,7 +48,6 @@
               continue_on_error: true
             - wait_template: "{{ is_state('media_player.wohnzimmer', 'off') }}"
               timeout: 30
-            # HA's own quit times out while its Cast connection waits for this receiver.
             - if:
                 - condition: template
                   value_template: "{{ not wait.completed }}"
@@ -66,7 +63,6 @@
               continue_on_error: true
             - wait_template: "{{ is_state('media_player.wohnzimmer', 'off') }}"
               timeout: 15
-            # Casting launches the HA cast app over whatever still runs.
             - action: cast.show_lovelace_view
               data:
                 entity_id: media_player.wohnzimmer
