@@ -12,9 +12,8 @@ services:
     notes: >-
       .93 is the Shelly CoIoT listener; the UI goes through Traefik (.90) and
       cloudflared (home.beary.cloud). home.rudek.dev is LAN-only (CoreDNS
-      answer .90, no public record); its certificate needs the cert-manager
-      token to cover rudek.dev. Cast integration with known host 10.8.30.36
-      (Nest Hub Wohnzimmer, shows only dashboard nest-hub-v2 and stops other cast apps, V1 nest-hub kept; docs/runbooks/homeassistant.md);
+      answer .90, no public record). Cast integration with known host 10.8.30.36
+      (Nest Hub Wohnzimmer, shows dashboard nest-hub-v2; docs/runbooks/homeassistant.md);
       internal and external URL https://home.beary.cloud. Google Calendar
       integration, read/write; Alexa Devices integration (Amazon login with
       authenticator OTP) for Echo/Fire TV timers (docs/runbooks/homeassistant.md).
@@ -22,7 +21,7 @@ services:
       Assist; Echo Dot voice satellite via ESPHome at 10.8.30.103; voice
       commands, answers and audio kept up to 1 GB in /config/voice_debug. Samsung washer
       local via LocalThings (custom integration, 10.8.30.34), SmartThings entry
-      disabled (paid API plan). Custom
+      disabled. Custom
       sentences in config/custom_sentences/de/ (room lights, room heating, air conditioner); area and
       entity naming in docs/runbooks/homeassistant.md.
 
@@ -71,13 +70,12 @@ services:
     ip: 10.8.10.20
     ports: [10300/tcp]
     notes: >-
-      Model Systran/faster-whisper-small at a pinned commit (weights MIT, OpenAI;
-      Canary and Parakeet TDT v3 are the alternatives, see runbook), checked by SHA-256, cached in the
-      Docker volume parakeet-stt_models. Image built on devbox from the role's
-      Dockerfile. ~1.7 s per short German command, 0.7 GB RAM. docs/runbooks/homeassistant.md
+      Local model Systran/faster-whisper-small at a pinned commit, checked by SHA-256,
+      cached in the Docker volume parakeet-stt_models. Image built on devbox from the
+      role's Dockerfile. docs/runbooks/homeassistant.md
 
   whisper:
-    description: Wyoming Faster Whisper speech-to-text (German, base-int8) for HA Assist, fallback for parakeet-stt
+    description: Wyoming Faster Whisper speech-to-text (German, base-int8) for HA Assist; not used by the active pipeline
     runs_on: prod
     namespace: whisper
     source: kubernetes/apps/whisper

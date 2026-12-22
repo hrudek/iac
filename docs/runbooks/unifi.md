@@ -26,25 +26,25 @@ To roll back a cutover, open a new PR with the wanted address; never revert the 
 
 | What | Where |
 |---|---|
-| Network autobackups (`.unf`, monthly on the 1st, settings only) | on the instance: volume `uosserver_var_lib_unifi`, `backup/autobackup/` |
-| Cold copies of the old controller (2026-12-07): full host tar, volume tar, image, all `.unf`, installer | NAS `tank/backup/unifi-rebuild-2026-12` (snapshots `@pre-oci-rebuild`, `@post-cutover`); `final-old-host/` holds the last copy after the cutover |
+| Network autobackups (`.unf`, monthly on the 1st, settings only) | on the instance: volume `uosserver_data`, `_data/unifi/data/backup/autobackup/`, newest 7 |
+| Cold copies from 2026-12-07, UniFi OS Server 5.1.42: full host tar, volume tar, image, `.unf`, installer | NAS `tank/backup/unifi-rebuild-2026-12` (snapshots `@pre-oci-rebuild`, `@post-cutover`) |
 
-Before risky work, take a cold copy as in step 1 below.
+Cold copies are not scheduled. Before risky work, take one as in step 1 below.
 
 ## Layout on the host
 
 - systemd units `uosserver.service` (runs as user `uosserver`, uid/gid 1002) and `uosserver-updater.service` (root; auto-updates UniFi OS Server).
 - Rootless podman, storage in `/home/uosserver/.local/share/containers/storage`; subuid/subgid `uosserver:231072:65536`. Container uid 0 is host 1002, container uid N is host 231072+N−1 (files owned by 232068 are container uid 997).
-- Seven named volumes under `storage/volumes/`: `uosserver_persistent`, `uosserver_var_log`, `uosserver_data` (unifi-core, PostgreSQL), `uosserver_srv`, `uosserver_etc_rabbitmq_ssl`, `uosserver_var_lib_mongodb`, `uosserver_var_lib_unifi` (Network app, MongoDB on 127.0.0.1:27117, autobackups).
-- `/var/lib/uosserver/server.conf` holds the installed version and the console UUID; a restore keeps the old UUID so devices and the UniFi account stay paired.
+- Seven named volumes under `storage/volumes/`: `uosserver_persistent`, `uosserver_var_log`, `uosserver_data` (unifi-core, PostgreSQL; the Network app with its MongoDB and autobackups in `unifi/data/`), `uosserver_srv`, `uosserver_etc_rabbitmq_ssl`, `uosserver_var_lib_mongodb`, `uosserver_var_lib_unifi`. The Network app's MongoDB listens on 127.0.0.1:27117 inside the container.
+- `/var/lib/uosserver/server.conf` holds the installed version and the console UUID; a restore keeps the UUID, so devices and the UniFi account stay paired.
 
 ## Restore onto a new host
 
 ### Version rule
 
-The installer version must equal the version of the data. `uosserver-updater` auto-updates UniFi OS Server on the host, so the running version can be newer than `unifi_deb_url` in `oci-unifi/main.tf` and the inventory. A downgrade does not start. Read `APP_VERSION` from the backup's `var/lib/uosserver/server.conf` (or the backup notes), download that installer from ui.com, verify its sha256, and set `unifi_deb_url` in the repo to it (PR) before building the new instance.
+The installer version must equal the version of the data. `uosserver-updater` updates UniFi OS Server on the host, so the running version (6.0.24) is newer than `unifi_deb_url` in `oci-unifi/main.tf` (5.1.42, the version of the NAS copies). A downgrade does not start. Read `APP_VERSION` from the backup's `var/lib/uosserver/server.conf` (or the backup notes), download that installer from ui.com, verify its sha256, and set `unifi_deb_url` in the repo to it (PR) before building the new instance.
 
-Keep the old controller running until step 6 succeeds. Devices follow `unifi.beary.cloud`, so the DNS change is the switch.
+Keep the source controller running until step 6 succeeds. Devices follow `unifi.beary.cloud`, so the DNS change is the switch.
 
 ### 1. Cold backup of the source
 
@@ -63,7 +63,7 @@ sha256sum *.tar.zst > SHA256SUMS
 sudo systemctl start uosserver-updater.service uosserver.service   # keeps serving devices until the DNS switch
 ```
 
-Copy the files to the NAS, run `sha256sum -c` there and snapshot the dataset. Changes made on the old controller after this point are not in the backup, so avoid configuration changes until the cutover.
+Copy the files to the NAS, run `sha256sum -c` there and snapshot the dataset. Changes made on the source after this point are not in the backup, so avoid configuration changes until the cutover.
 
 ### 2. Install the same version on the new host and check the IDs
 
@@ -91,10 +91,10 @@ The NAS dataset `tank/backup/unifi-rebuild-2026-12` holds two layouts:
 
 | Layout | Folder | Files | Restore path |
 |---|---|---|---|
-| (a) full host | `unifi-backup-20261207/` (before the cutover; top-level `MANIFEST.sha256` covers this folder, `installer/`, `notes/` and `tfstate/`; `final-old-host/` has its own `SHA256SUMS`) | `uosserver-full-host.tar.zst` (container storage, image, volumes and `/var/lib/uosserver`), `uosserver-volumes.tar.zst`, `SHA256SUMS` | 5a |
-| (b) volumes only | `final-old-host/` (newest, after the cutover) | `uosserver-volumes.tar.zst`, `var-lib-uosserver.tar.zst`, `SHA256SUMS` | 5b |
+| (a) full host | `unifi-backup-20261207/` | `uosserver-full-host.tar.zst` (container storage, image, volumes and `/var/lib/uosserver`), `uosserver-volumes.tar.zst`, `SHA256SUMS` | 5a |
+| (b) volumes only | `final-old-host/` (newest) | `uosserver-volumes.tar.zst`, `var-lib-uosserver.tar.zst`, `SHA256SUMS` | 5b |
 
-Use the newest backup. From a machine that can read the dataset (SMB share `backup`, or the NAS shell), with `D=<dataset mount>`:
+Use the newest backup. A copy made with step 1 has layout (a). The 5.1.42 installer is in `installer/`. From a machine that can read the dataset (SMB share `backup`, or the NAS shell), with `D=<dataset mount>`:
 
 ```sh
 ssh ubuntu@unifi mkdir -p /tmp/restore
@@ -140,7 +140,7 @@ cd / && sudo tar --numeric-owner --xattrs --xattrs-include='*' --acls -I zstd -x
   home/uosserver var/lib/uosserver
 ```
 
-**5b. Volumes only** (layout b, or when 5a does not start): keep the fresh container storage and image, swap in the data and the old `/var/lib/uosserver` (same version, so its binaries and `server.conf` fit), then remove the container so the service recreates it with the old UUID.
+**5b. Volumes only** (layout b, or when 5a does not start): keep the fresh container storage and image, swap in the data and the backed-up `/var/lib/uosserver` (same version, so its binaries and `server.conf` fit), then remove the container so the service recreates it with the backed-up UUID.
 
 ```sh
 sudo rm -rf /home/uosserver/.local/share/containers
@@ -156,7 +156,7 @@ sudo -u uosserver XDG_RUNTIME_DIR=/run/user/1002 podman rm uosserver
 Check either way:
 
 ```sh
-sudo ls -ln /home/uosserver/.local/share/containers/storage/volumes/uosserver_var_lib_unifi/_data   # owner 232068
+sudo ls -ln /home/uosserver/.local/share/containers/storage/volumes/uosserver_var_lib_unifi   # _data: owner 232068
 sudo grep -E '^(UOS_UUID|APP_VERSION)=' /var/lib/uosserver/server.conf   # same values as read from the backup in step 3
 ```
 
@@ -169,7 +169,7 @@ sudo systemctl start user@1002.service
 sudo systemctl start uosserver-updater.service uosserver.service
 sudo -u uosserver XDG_RUNTIME_DIR=/run/user/1002 podman ps      # (healthy) after 5–10 min
 curl -sk https://127.0.0.1:11443/api/system | jq '.name, .deviceState'
-sudo iptables -S INPUT | grep -E 'dport (443|8080|11443|3478|10001)'   # ports as in the oci-unifi README
+sudo iptables -S INPUT | grep -E 'dport (443|8080|11443|3478|10001)'   # ACCEPT for each
 ```
 
 Then log in at `https://<new public IP>:11443` with the owner account, check the sites (Default, Drosselstr. 17a, Dachsberg) and the Network version, point `unifi.beary.cloud` at the new IP (PR to `oci-unifi`) and watch the devices reconnect. The Executor app `unifi-network` (`/api/s/s9humrm0/stat/device`) should list all of them with `state` 1 and `last_seen` under 2 minutes. Afterwards remove the leftovers:

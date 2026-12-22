@@ -1,6 +1,6 @@
 # AWS account 872096535821
 
-Identities, guardrails, CloudTrail and the 10 USD budget live in `terraform/stacks/aws-bootstrap`. Only the owner applies it, from an admin session; `agent-admin` can plan it but the guardrails deny the apply. Access keys are created with the CLI, never `aws_iam_access_key`, so no secret lands in the state.
+Identities, guardrails, CloudTrail (trail `account`) and the 10 USD budget `monthly-total` live in `terraform/stacks/aws-bootstrap`. Only the owner applies it, from an admin session; `agent-admin` can plan it but the guardrails deny the apply. Access keys are created with the CLI, never `aws_iam_access_key`, so no secret lands in the state.
 
 | Identity | Rights | Used for |
 |---|---|---|
@@ -9,7 +9,9 @@ Identities, guardrails, CloudTrail and the 10 USD budget live in `terraform/stac
 | role `agent-admin` | `AdministratorAccess` minus guardrails, 1 h sessions | everything agents build (Terraform provider, AWS CLI) |
 | owner admin session | full | `aws-bootstrap` applies and `agent` key rotation only |
 
-## Profiles on hosts (devbox, hp-elitebook)
+## Profiles on hosts
+
+The devbox has all three profiles, hp-elitebook only `terraform-state`.
 
 `~/.aws/credentials` (static keys from the Deadbolt items `AWS agent` and `AWS terraform-state`, tag "Dev Keys": `username` is the access key ID, `credential` the secret access key). `deadbolt inject` resolves the references inside its own process, so no secret appears as a command-line argument (`ps`, shell history). This overwrites the file: add any other profiles the host needs to the template first.
 
@@ -75,7 +77,7 @@ AWS_PROFILE=agent-admin aws sts get-caller-identity  # .../assumed-role/agent-ad
   }
   ```
 
-- Roles and users without the boundary (the owner's and any that existed before) are off limits: no policy changes, trust changes, credentials or `iam:PassRole`.
+- Roles and users without the boundary are off limits: no policy changes, trust changes, credentials or `iam:PassRole`.
 - IAM groups are not available: `iam:AddUserToGroup`, `iam:AttachGroupPolicy` and `iam:PutGroupPolicy` are denied on every group. Attach policies to roles (or, rarely, users) directly.
 - Also denied: anything but reads on the log bucket and on the state bucket itself (policy, versioning, lifecycle, ACLs, ...), deleting old state versions and changing state object ACLs, the budget `monthly-total`, and any Organizations, Account, IAM Identity Center (`sso`, `identitystore`) call. Full list: `terraform/stacks/aws-bootstrap/agent.tf`.
 - Who did what: `aws cloudtrail lookup-events --lookup-attributes AttributeKey=Username,AttributeValue=agent-devbox` (90 days), older events in `s3://bearylabs-platform-cloudtrail-euc1/AWSLogs/` (365 days).
@@ -115,9 +117,9 @@ aws iam list-open-id-connect-providers --output text
 aws iam list-saml-providers --output text
 ```
 
-## Bootstrap apply (owner, once)
+## Bootstrap apply (owner)
 
-Needs the temporary IAM user `bootstrap-admin` (`AdministratorAccess`, created by the owner) with an access key as profile `aws-bootstrap-admin`. It is deleted in step 4, **before** the `agent` key exists. Only needed to re-bootstrap the account.
+Only to re-bootstrap the account. Needs the temporary IAM user `bootstrap-admin` (`AdministratorAccess`, created by the owner) with an access key as profile `aws-bootstrap-admin`. It is deleted in step 4, **before** the `agent` key exists.
 
 ```sh
 cd terraform/stacks/aws-bootstrap
@@ -167,7 +169,7 @@ terraform apply tfplan && rm tfplan
    deadbolt read "deadbolt://AWS agent/username"   # check: the new key ID
    ```
 
-6. Set up the profiles above on the devbox and the EliteBook and run the checks. End the root session (`aws logout`).
+6. Set up the profiles above and run the checks. End the root session (`aws logout`).
 
 ## Rotating the `agent` key
 
@@ -185,7 +187,7 @@ printf '%s' "$key" | jq -r .AccessKey.SecretAccessKey \
 unset key
 ```
 
-Then update `~/.aws/credentials` on both hosts (`deadbolt inject` above), run the checks, and delete the old key: `aws iam delete-access-key --user-name agent --access-key-id "$old_id"`.
+Then update `~/.aws/credentials` on the devbox (`deadbolt inject` above), run the checks, and delete the old key: `aws iam delete-access-key --user-name agent --access-key-id "$old_id"`.
 
 Rotation only replaces the `agent` key. Users, access keys, roles and trusts (other accounts, OIDC/SAML providers) that agents created keep working. If the key may have leaked, run both [IAM audits](#iam-audits) and delete everything under `/agent/` you do not recognise, plus any unknown identity provider; check CloudTrail for the sessions that created them.
 
