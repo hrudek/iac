@@ -15,7 +15,6 @@
     group: root
     mode: "0644"
   loop: [Dockerfile, server.py]
-  notify: Rebuild parakeet-stt
 
 - name: Check that the OpenAI key was passed in
   ansible.builtin.assert:
@@ -42,8 +41,16 @@
     group: root
     mode: "0644"
 
+- name: Build the Parakeet image
+  community.docker.docker_image_build:
+    name: parakeet-stt:local
+    path: "{{ parakeet_stt_dir }}"
+    rebuild: always
+  environment:
+    BUILDX_NO_DEFAULT_ATTESTATIONS: "1"
+
 - name: Start the Parakeet server
   community.docker.docker_compose_v2:
     project_src: "{{ parakeet_stt_dir }}"
     state: present
-    build: policy
+    build: never
