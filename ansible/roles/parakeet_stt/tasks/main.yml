@@ -46,6 +46,8 @@
     name: parakeet-stt:local
     path: "{{ parakeet_stt_dir }}"
     rebuild: always
+  environment:
+    BUILDX_NO_DEFAULT_ATTESTATIONS: "1"
 
 - name: Start the Parakeet server
   community.docker.docker_compose_v2:
