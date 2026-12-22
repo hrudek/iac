@@ -71,9 +71,10 @@ hosts:
     notes: >-
       Pool tank on one USB disk (WD Elements 1 TB, WDC WD10SMZW,
       SMART via -d sat): lz4, atime off, daily recursive snapshots (TrueNAS periodic
-      snapshot task, 03:15, keep 14, excludes tank/backup/proxmox), weekly
+      snapshot task, 03:15, keep 14, excludes tank/backup/{proxmox,k3s-prod,home-assistant}, which rotate
+      their own archives), weekly
       scrub. Datasets: tank/archive/wd-elements (recordsize 1M),
-      tank/backup/{k3s-prod,home-assistant,proxmox,unifi,unifi-rebuild-2026-12} and tank/files;
+      tank/backup/{k3s-prod,home-assistant,proxmox,unifi} and tank/files (orbit-showcase video project);
       NFS export
       tank/backup/proxmox to pve only (Proxmox storage tank-backup, nightly vzdump);
       NFS exports tank/backup/k3s-prod and tank/backup/home-assistant to homebase

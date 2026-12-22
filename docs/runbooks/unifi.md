@@ -28,9 +28,9 @@ To roll back a cutover, open a new PR with the wanted address; never revert the 
 |---|---|
 | Network autobackups (`.unf`, daily 00:30 UTC, settings only) | on the instance: volume `uosserver_data`, `_data/unifi/data/backup/autobackup/`, newest 7 |
 | Copies of the autobackups | NAS `tank/backup/unifi` (SMB share `backup`, folder `unifi`), all of them; rsync without delete, daily 02:00 UTC |
-| Cold copies from 2026-12-07, UniFi OS Server 5.1.42: full host tar, volume tar, image, `.unf`, installer | NAS `tank/backup/unifi-rebuild-2026-12` (snapshots `@pre-oci-rebuild`, `@post-cutover`) |
+| Cold copies (full host tar, volume tar) | none kept; take one with step 1 below before risky work |
 
-Cold copies are not scheduled. Before risky work, take one as in step 1 below.
+Cold copies are not scheduled. Before risky work, take one as in step 1 below. The cold copies from the December 2026 rebuild (UniFi OS Server 5.1.42) were deleted on 2026-12-22.
 
 The schedule is the controller-wide setting `super_mgmt` (`autobackup_cron_expr` `30 0 * * *`, `autobackup_max_files` 7, timezone UTC), set in Network → Settings → System → Backups; it is live-only.
 
@@ -77,7 +77,7 @@ sha256sum *.tar.zst > SHA256SUMS
 sudo systemctl start uosserver-updater.service uosserver.service   # keeps serving devices until the DNS switch
 ```
 
-Copy the files to the NAS, run `sha256sum -c` there and snapshot the dataset. Changes made on the source after this point are not in the backup, so avoid configuration changes until the cutover.
+Create a NAS dataset `tank/backup/unifi-cold-<YYYYMMDD>` (TrueNAS UI), copy the files into it, run `sha256sum -c` there and snapshot the dataset; delete the dataset once the migration is done. Changes made on the source after this point are not in the backup, so avoid configuration changes until the cutover.
 
 ### 2. Install the same version on the new host and check the IDs
 
@@ -101,33 +101,20 @@ If the IDs differ, fix them before restoring (create `uosserver` with uid/gid 10
 
 ### 3. Copy the backup to the new host
 
-The NAS dataset `tank/backup/unifi-rebuild-2026-12` holds two layouts:
-
-| Layout | Folder | Files | Restore path |
-|---|---|---|---|
-| (a) full host | `unifi-backup-20261207/` | `uosserver-full-host.tar.zst` (container storage, image, volumes and `/var/lib/uosserver`), `uosserver-volumes.tar.zst`, `SHA256SUMS` | 5a |
-| (b) volumes only | `final-old-host/` (newest) | `uosserver-volumes.tar.zst`, `var-lib-uosserver.tar.zst`, `SHA256SUMS` | 5b |
-
-Use the newest backup. A copy made with step 1 has layout (a). The 5.1.42 installer is in `installer/`. From a machine that can read the dataset (SMB share `backup`, or the NAS shell), with `D=<dataset mount>`:
+Use the cold copy from step 1 (`uosserver-full-host.tar.zst`, `uosserver-volumes.tar.zst`, `SHA256SUMS`). From a machine that can read the dataset (SMB share `backup`, or the NAS shell), with `D=<dataset mount>`:
 
 ```sh
 ssh ubuntu@unifi mkdir -p /tmp/restore
-# (a) full host
-scp $D/unifi-backup-20261207/{uosserver-full-host.tar.zst,uosserver-volumes.tar.zst,SHA256SUMS} ubuntu@unifi:/tmp/restore/
-# (b) volumes only
-scp $D/final-old-host/{uosserver-volumes.tar.zst,var-lib-uosserver.tar.zst,SHA256SUMS} ubuntu@unifi:/tmp/restore/
+scp $D/{uosserver-full-host.tar.zst,uosserver-volumes.tar.zst,SHA256SUMS} ubuntu@unifi:/tmp/restore/
 ```
 
 On the new host, verify the copy, install zstd and read the version and console UUID from the backup itself. Note the UUID for step 5; never paste it into the repo or a ticket.
 
 ```sh
 cd /tmp/restore
-sha256sum -c --ignore-missing SHA256SUMS     # (a): the two copied tars OK; (b): all files OK
+sha256sum -c SHA256SUMS                      # both tars OK
 sudo apt-get install -y zstd
-# (a)
 tar -I zstd -xOf uosserver-full-host.tar.zst var/lib/uosserver/server.conf | grep -E '^(UOS_UUID|APP_VERSION|CONTAINER_VERSION)='
-# (b)
-tar -I zstd -xOf var-lib-uosserver.tar.zst var/lib/uosserver/server.conf | grep -E '^(UOS_UUID|APP_VERSION|CONTAINER_VERSION)='
 ```
 
 `APP_VERSION` and `CONTAINER_VERSION` must match the fresh install from step 2 (version rule).
@@ -147,21 +134,21 @@ sudo cp -a /var/lib/uosserver /var/lib/uosserver.fresh
 
 Do not restore `/etc/passwd`, `/etc/group`, `/etc/subuid` or `/etc/subgid` from a backup; the IDs were matched in step 2.
 
-**5a. Full host** (layout a): replaces container storage (image, libpod database, volumes) and `/var/lib/uosserver`, 1:1.
+**5a. Full host**: replaces container storage (image, libpod database, volumes) and `/var/lib/uosserver`, 1:1.
 
 ```sh
 cd / && sudo tar --numeric-owner --xattrs --xattrs-include='*' --acls -I zstd -xpf /tmp/restore/uosserver-full-host.tar.zst \
   home/uosserver var/lib/uosserver
 ```
 
-**5b. Volumes only** (layout b, or when 5a does not start): keep the fresh container storage and image, swap in the data and the backed-up `/var/lib/uosserver` (same version, so its binaries and `server.conf` fit), then remove the container so the service recreates it with the backed-up UUID.
+**5b. Volumes only** (when 5a does not start): keep the fresh container storage and image, swap in the data and the backed-up `/var/lib/uosserver` (same version, so its binaries and `server.conf` fit), then remove the container so the service recreates it with the backed-up UUID.
 
 ```sh
 sudo rm -rf /home/uosserver/.local/share/containers
 sudo cp -a /home/uosserver/.local/share/containers.fresh /home/uosserver/.local/share/containers
 sudo tar --numeric-owner --xattrs --xattrs-include='*' --acls -I zstd -xpf /tmp/restore/uosserver-volumes.tar.zst \
   -C /home/uosserver/.local/share/containers/storage          # overwrites volumes/*/_data
-cd / && sudo tar --numeric-owner --xattrs --xattrs-include='*' --acls -I zstd -xpf /tmp/restore/var-lib-uosserver.tar.zst \
+cd / && sudo tar --numeric-owner --xattrs --xattrs-include='*' --acls -I zstd -xpf /tmp/restore/uosserver-full-host.tar.zst \
   var/lib/uosserver
 sudo systemctl start user@1002.service
 sudo -u uosserver XDG_RUNTIME_DIR=/run/user/1002 podman rm uosserver
