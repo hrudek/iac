@@ -31,7 +31,7 @@ hosts:
       Terraform API token root@pam!terraform (privilege separation, role
       TerraformProv; terraform/stacks/proxmox-vms/README.md). VM storage
       local-lvm (thin). NAS backup storage "tank-backup" (backup job
-      nightly-nas-backup: vzdump of VM 210 at 05:30, keep-daily 7, keep-weekly 2).
+      nightly-nas-backup: vzdump of VM 210 at 05:30, keep-daily 1, keep-weekly 1).
       Storage "usb-ssd": LVM (thick) VG usb-ssd on a USB SSD (Samsung 850 EVO
       250 GB in an Inateck enclosure, by-id ata-Samsung_SSD_850_EVO_250GB_S2R6NXAH284255W),
       not managed by Terraform; holds
