@@ -95,7 +95,7 @@ Deadbolt only: one vault `personal`, items tagged "Dev Keys" (Terraform, AWS, OC
 
 There is no off-site copy. The `local-path` archive copies SQLite databases while they are in use; for Home Assistant, prefer its own backups.
 
-**NAS pool.** `tank` (single USB WD Elements 1 TB, lz4, atime off, weekly scrub) holds `tank/backup/{k3s-prod,home-assistant,proxmox,unifi-rebuild-2026-12}`, the archive `tank/archive/wd-elements` (recordsize 1M) and `tank/files` (SMB share `files`). The daily snapshots exclude `tank/backup/proxmox`, because they would pin archives that vzdump has pruned. The owner reads `tank/archive` (read/write) and `tank/backup` (read-only) over SMB as user `hrudek`, on the LAN and over Tailscale (`hp-prodesk-600`).
+**NAS pool.** `tank` (single USB WD Elements 1 TB, lz4, atime off, weekly scrub) holds `tank/backup/{k3s-prod,home-assistant,proxmox,unifi-rebuild-2026-12}`, the archive `tank/archive/wd-elements` (recordsize 1M) and `tank/files` (SMB share `files`). The owner reads `tank/archive` (read/write) and `tank/backup` (read-only) over SMB as user `hrudek`, on the LAN and over Tailscale (`hp-prodesk-600`).
 
 ## Terraform state
 
