@@ -13,6 +13,18 @@
   };
   const DOUBLE_CLICK_MS = 600;
   const ERR_CONNECTION_LOST = 3; // home-assistant-js-websocket
+  // Below voice_debug.chat, whose INFO records voice_debug.py writes to its own file.
+  const TIMING_LOGGER = 'voice_debug.chat.assist_hero';
+  const BLOCK_MS = 64;
+
+  // placeholder: text in the input; label: action of the button; status: for screen readers.
+  const STATES = {
+    idle: { placeholder: 'Was soll ich tun?', label: 'Sprachbefehl', status: '' },
+    send: { placeholder: '', label: 'Senden', status: '' },
+    pending: { placeholder: 'Einen Moment …', label: 'Aufnahme abbrechen', status: 'Mikrofon startet.' },
+    live: { placeholder: '', label: 'Aufnahme beenden und senden', status: 'Aufnahme läuft. Jetzt sprechen.' },
+    busy: { placeholder: 'Wird bearbeitet …', label: 'Sprachbefehl', status: 'Wird bearbeitet.' },
+  };
 
   const number = (state) => (state ? parseFloat(state.state) : NaN);
   const watts = (value, sign = '') => (isFinite(value) ? `${sign}${Math.round(value)} W` : NO_VALUE);
@@ -62,18 +74,96 @@
     },
   };
 
-  // Mono 16-bit PCM in blocks of 1024 samples.
+  const platform = () => {
+    const { userAgent, maxTouchPoints } = navigator;
+    let system = 'other';
+    // iOS can claim to be a Mac on large screens.
+    if (/iPhone|iPad/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1)) system = 'ios';
+    else if (/Android/.test(userAgent)) system = 'android';
+    return /Home ?Assistant/.test(userAgent) ? `${system}-app` : system;
+  };
+
+  // Mono 16-bit PCM in blocks of BLOCK_MS (1024 samples at 16 kHz).
   const WORKLET = `registerProcessor('assist-hero-recorder', class extends AudioWorkletProcessor {
-    constructor() { super(); this.block = new Int16Array(1024); this.size = 0; }
+    constructor() { super(); this.block = new Int16Array(Math.round(sampleRate * ${BLOCK_MS / 1000})); this.size = 0; }
     process([[samples]]) {
       for (const sample of samples || []) {
         const s = Math.max(-1, Math.min(1, sample));
         this.block[this.size++] = s < 0 ? s * 0x8000 : s * 0x7fff;
-        if (this.size === 1024) { this.port.postMessage(this.block.slice()); this.size = 0; }
+        if (this.size === this.block.length) { this.port.postMessage(this.block.slice()); this.size = 0; }
       }
       return true;
     }
   });`;
+
+  // The level of each audio block as a bar; bars move left as audio arrives and stop when it stops.
+  class LevelWave {
+    constructor(canvas) {
+      this._canvas = canvas;
+      this._context = canvas.getContext('2d');
+    }
+
+    start() {
+      if (this._frame) return;
+      this._levels = [];
+      this._count = 0;
+      this._position = 0;
+      this._time = performance.now();
+      this._still = matchMedia('(prefers-reduced-motion:reduce)').matches;
+      this._frame = requestAnimationFrame((now) => this._draw(now));
+    }
+
+    stop() {
+      cancelAnimationFrame(this._frame);
+      this._frame = null;
+    }
+
+    push(samples) {
+      let sum = 0;
+      for (const sample of samples) sum += sample * sample;
+      const decibels = 20 * Math.log10(Math.sqrt(sum / samples.length) / 0x8000);
+      this._levels.unshift(Math.max(0, Math.min(1, (decibels + 55) / 40)));
+      this._levels.length = Math.min(this._levels.length, 200);
+      this._count += 1;
+    }
+
+    _draw(now) {
+      this._frame = requestAnimationFrame((next) => this._draw(next));
+      const { _canvas: canvas, _context: context } = this;
+      const { clientWidth: width, clientHeight: height } = canvas;
+      const scale = window.devicePixelRatio || 1;
+      if (canvas.width !== Math.round(width * scale) || canvas.height !== Math.round(height * scale)) {
+        canvas.width = Math.round(width * scale);
+        canvas.height = Math.round(height * scale);
+      }
+      const steps = Math.max(0, now - this._time) / BLOCK_MS;
+      this._time = now;
+      // Even speed although the blocks arrive unevenly.
+      this._position = Math.min(this._count, this._position + steps + (this._count - this._position) * 0.06);
+
+      context.setTransform(scale, 0, 0, scale, 0, 0);
+      context.clearRect(0, 0, width, height);
+      context.fillStyle = getComputedStyle(canvas).color;
+      const pitch = 6;
+      const bars = Math.ceil(width / pitch) + 1;
+      const behind = this._count - this._position;
+      for (let i = 0; i < bars + behind; i++) {
+        let level = this._levels[i] || 0;
+        let x = width - 3 - (i - behind) * pitch;
+        if (this._still) {
+          // A meter that fills from the left instead of moving bars.
+          x = i * pitch;
+          level = 0.25;
+          context.globalAlpha = i === 0 || i / bars < (this._levels[0] || 0) ? 1 : 0.3;
+        }
+        const size = 3 + level * (height - 3);
+        context.beginPath();
+        context.roundRect(x, (height - size) / 2, 3, size, 1.5);
+        context.fill();
+      }
+      context.globalAlpha = 1;
+    }
+  }
 
   const TEMPLATE = `<style>
     :host{display:block;container-type:inline-size;color:var(--primary-text-color)}
@@ -86,22 +176,48 @@
     .date{font-size:16px;font-weight:500;margin:10px 0 26px}
     form{width:100%;height:60px;display:flex;align-items:center;gap:10px;padding:0 8px 0 17px;
       background:var(--card-background-color);border:1px solid var(--line);border-radius:20px;
-      box-shadow:0 0 44px color-mix(in srgb,var(--primary-color) 17%,transparent)}
-    form:focus-within,.listen form{border-color:var(--primary-color)}
+      box-shadow:0 0 44px color-mix(in srgb,var(--primary-color) 17%,transparent);
+      transition:background-color .15s,border-color .15s,box-shadow .15s}
+    form:focus-within{border-color:var(--primary-color)}
     form>ha-icon{color:var(--primary-color);--mdc-icon-size:22px}
-    input{flex:1;min-width:0;height:100%;padding:0;background:none;border:0;outline:0;color:inherit;font:inherit;font-size:16px}
+    .field{position:relative;flex:1;min-width:0;height:100%}
+    input{width:100%;height:100%;padding:0;background:none;border:0;outline:0;color:inherit;font:inherit;font-size:16px}
     input::placeholder{color:var(--secondary-text-color);opacity:1}
     button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
     button:focus-visible{outline:2px solid var(--primary-color);outline-offset:-2px}
     button:active{background:color-mix(in srgb,var(--primary-text-color) 16%,transparent)}
     @media (hover:hover){button:hover:not(:active){background:color-mix(in srgb,var(--primary-text-color) 8%,transparent)}}
-    .go{flex:none;width:44px;height:44px;padding:0;border-radius:14px;--mdc-icon-size:23px}
-    .send .go,.listen .go,.send .go:hover,.listen .go:hover{background:var(--primary-color)!important;color:var(--text-primary-color)}
-    .send .go:focus-visible,.listen .go:focus-visible{outline-color:var(--primary-text-color)}
+    .go{flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:14px;--mdc-icon-size:23px}
+    .go>*{grid-area:1/1}
+    [data-state=send] .go,[data-state=live] .go{background:var(--primary-color)!important;color:var(--text-primary-color)}
+    [data-state=send] .go:focus-visible,[data-state=live] .go:focus-visible{outline-color:var(--primary-text-color)}
     .go:active{transform:scale(.94)}
-    .go[aria-disabled=true]{opacity:.45;cursor:default}
-    .listen .go{animation:pulse 1.6s ease-in-out infinite}
-    @keyframes pulse{50%{box-shadow:0 0 0 7px color-mix(in srgb,var(--primary-color) 28%,transparent)}}
+    .go[aria-disabled=true]{cursor:default}
+    [data-state=send] .go[aria-disabled=true]{opacity:.45}
+    .ring,.stop,.dots,.voice{display:none}
+    [data-state=pending] form{border-color:var(--line);box-shadow:none}
+    [data-state=pending] :is(form>ha-icon,.go){color:var(--secondary-text-color)}
+    [data-state=pending] .go{--mdc-icon-size:18px}
+    [data-state=pending] .ring{display:block;width:36px;height:36px;border-radius:50%;
+      border:2.5px solid var(--line);border-top-color:currentColor;animation:spin .8s linear infinite}
+    @keyframes spin{to{transform:rotate(1turn)}}
+    [data-state=live] form{border-color:var(--primary-color);
+      background:color-mix(in srgb,var(--primary-color) 12%,var(--card-background-color));
+      box-shadow:0 0 0 1px var(--primary-color),0 0 44px color-mix(in srgb,var(--primary-color) 38%,transparent)}
+    [data-state=live] :is(.go ha-icon,input),[data-state=busy] .go ha-icon{opacity:0}
+    [data-state=live] .stop{display:block;width:16px;height:16px;border-radius:4px;background:currentColor}
+    [data-state=live] .voice{position:absolute;inset:0;display:flex;align-items:center;gap:14px;pointer-events:none;
+      font-size:16px;font-weight:600}
+    .prompt{display:grid;white-space:nowrap}
+    .prompt span{grid-area:1/1;transition:opacity .2s}
+    .prompt:not(.heard) span+span,.prompt.heard span:first-child{opacity:0}
+    canvas{flex:1;min-width:0;height:32px;color:var(--primary-color);
+      -webkit-mask-image:linear-gradient(90deg,transparent,#000 45% 92%,transparent);mask-image:linear-gradient(90deg,transparent,#000 45% 92%,transparent)}
+    [data-state=busy] .dots{display:flex;gap:4px;color:var(--primary-color)}
+    .dots i{width:5px;height:5px;border-radius:50%;background:currentColor;animation:wait 1.2s ease-in-out infinite}
+    .dots i:nth-child(2){animation-delay:.2s}
+    .dots i:nth-child(3){animation-delay:.4s}
+    .announce{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
     .log{width:100%;display:flex;flex-direction:column;gap:7px;font-size:14px;line-height:1.35}
     .log p{margin:0;padding:8px 13px;border-radius:16px;max-width:85%;overflow-wrap:anywhere;white-space:pre-line}
     .log p:first-child{margin-top:12px}
@@ -122,23 +238,37 @@
       .clock{font-size:124px;letter-spacing:-2px}
       .date{font-size:21px;margin:14px 0 32px}
       form{height:68px;border-radius:22px;padding-right:11px}
-      input{font-size:18px}
+      input,[data-state=live] .voice{font-size:18px}
       .log{font-size:16px}
       .status{display:flex;flex-wrap:wrap;justify-content:center;margin-top:28px;font-size:16px}
       .row{display:contents}
       .row button{padding:0 11px}
     }
     @container (min-width:640px) and (max-width:719px){.row button{padding:0 6px;gap:5px}}
-    @media (prefers-reduced-motion:reduce){*{animation:none!important}.go:active{transform:none}}
+    @media (prefers-reduced-motion:reduce){
+      *{animation:none!important;transition:none!important}
+      .go:active{transform:none}
+      canvas{-webkit-mask-image:none;mask-image:none}
+    }
   </style>
   <div class="hero">
     <div class="clock" role="timer" aria-label="Uhrzeit"></div>
     <div class="date"></div>
     <form>
       <ha-icon icon="mdi:creation" aria-hidden="true"></ha-icon>
-      <input aria-label="Befehl" autocomplete="off" enterkeyhint="send">
-      <button type="button" class="go"><ha-icon aria-hidden="true"></ha-icon></button>
+      <div class="field">
+        <input aria-label="Befehl" autocomplete="off" enterkeyhint="send">
+        <div class="voice" aria-hidden="true">
+          <div class="prompt"><span>Jetzt sprechen</span><span>Ich höre zu …</span></div>
+          <canvas></canvas>
+        </div>
+      </div>
+      <button type="button" class="go">
+        <ha-icon aria-hidden="true"></ha-icon>
+        <span class="ring"></span><span class="stop"></span><span class="dots"><i></i><i></i><i></i></span>
+      </button>
     </form>
+    <div class="announce" role="status" aria-live="polite"></div>
     <div class="log" role="log" aria-live="polite"><p class="question" hidden></p><p class="answer" hidden></p></div>
     <div class="status" role="group" aria-label="Status"></div>
   </div>`;
@@ -153,6 +283,9 @@
       this._date = find('.date');
       this._input = find('input');
       this._go = find('.go');
+      this._prompt = find('.prompt');
+      this._wave = new LevelWave(find('canvas'));
+      this._announce = find('.announce');
       this._question = find('.question');
       this._answer = find('.answer');
       this._status = find('.status');
@@ -170,7 +303,7 @@
         this._submit();
       });
       this._onHidden = () => {
-        // While the permission prompt is open there is no stream yet; _openMicrophone checks again.
+        // While the permission prompt is open there is no stream yet; _onAudio checks again.
         if (document.hidden && this._run?.recording && this._run.stream) this._finish(this._run);
         this._tick();
       };
@@ -188,6 +321,7 @@
         if (item.kind === 'lights' && !Array.isArray(item.entities)) throw new Error('entities fehlt (lights)');
       }
       this._timeout = (config.timeout || 60) * 1000;
+      this._echoCancellation = config.echo_cancellation === true;
       this._items = items.map((item) => this._createItem(item));
       const rows = [];
       for (let i = 0; i < this._items.length; i += 3) {
@@ -300,21 +434,22 @@
     _renderInput() {
       const run = this._run;
       const recording = !!run?.recording;
-      const listening = recording && !!run.live;
-      const send = !recording && !!this._input.value.trim();
-      let placeholder = 'Was soll ich tun?';
-      if (recording) placeholder = listening ? 'Ich höre zu …' : 'Mikrofon startet …';
-      else if (run) placeholder = 'Einen Moment …';
-      let label = send ? 'Senden' : 'Sprachbefehl';
-      if (recording) label = 'Aufnahme beenden';
+      let state = 'idle';
+      if (recording) state = run.live ? 'live' : 'pending';
+      else if (this._input.value.trim()) state = 'send';
+      else if (run) state = 'busy';
+      const { placeholder, label, status } = STATES[state];
 
-      this._hero.classList.toggle('listen', listening);
-      this._hero.classList.toggle('send', send);
+      this._hero.dataset.state = state;
       this._input.placeholder = placeholder;
       this._input.readOnly = recording;
+      this._prompt.classList.toggle('heard', !!run?.heard);
       this._go.setAttribute('aria-label', label);
       this._go.setAttribute('aria-disabled', String(!!run && !recording));
-      this._go.firstElementChild.setAttribute('icon', send ? 'mdi:arrow-up' : 'mdi:microphone');
+      this._go.firstElementChild.setAttribute('icon', state === 'send' ? 'mdi:arrow-up' : 'mdi:microphone');
+      if (this._announce.textContent !== status) this._announce.textContent = status;
+      if (state === 'live') this._wave.start();
+      else this._wave.stop();
     }
 
     _show(question, answer, error = false) {
@@ -361,6 +496,7 @@
       clearTimeout(run.timer);
       run.connection.removeEventListener('disconnected', run.onDisconnect);
       this._unsubscribe(run);
+      this._logTiming(run);
       this._renderInput();
     }
 
@@ -407,6 +543,11 @@
         run.streaming = true;
         for (const chunk of run.chunks.splice(0)) this._sendAudio(run, chunk);
         if (!run.recording) this._sendAudio(run, new Int16Array());
+        this._mark(run, 'stt_start');
+        this._logTiming(run);
+      } else if (type === 'stt-vad-start') {
+        run.heard = true;
+        this._renderInput();
       } else if (type === 'stt-vad-end') {
         run.streaming = false;
         this._stopRecording(run);
@@ -452,63 +593,106 @@
         this._show(null, ERRORS.connection, true);
         return;
       }
-      const run = this._begin({ recording: true, chunks: [] });
+      const run = this._begin({ recording: true, chunks: [], tappedAt: performance.now(), timing: {} });
       this._show(null, null);
       this._renderInput();
       try {
         await this._openMicrophone(run);
       } catch (error) {
+        if (run.live) return;
         this._release(run);
         this._fail(run, error?.name);
-        return;
       }
-      if (run !== this._run || document.hidden) {
-        this._finish(run);
-        return;
-      }
-      run.live = true;
-      this._keepAlive(run);
-      this._renderInput();
-      this._start(run, { start_stage: 'stt', input: { sample_rate: run.context.sampleRate } });
     }
 
     async _openMicrophone(run) {
       // Before the first await: iOS only starts audio from within the tap.
       run.context = new AudioContext({ sampleRate: 16000 });
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      run.stream = stream;
-      if (run !== this._run) return;
+      let recorderReady = this._loadRecorder(run);
+      run.stream = await navigator.mediaDevices.getUserMedia({
+        audio: this._echoCancellation || { echoCancellation: false, noiseSuppression: true, autoGainControl: true },
+      });
+      this._mark(run, 'mic');
+      if (run !== this._run) {
+        this._release(run);
+        return;
+      }
       let source;
       try {
-        source = run.context.createMediaStreamSource(stream);
+        source = run.context.createMediaStreamSource(run.stream);
       } catch {
         // Firefox cannot resample a microphone; HA converts other rates to 16 kHz.
         run.context.close();
         run.context = new AudioContext();
-        source = run.context.createMediaStreamSource(stream);
+        recorderReady = this._loadRecorder(run);
+        source = run.context.createMediaStreamSource(run.stream);
       }
-      const url = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }));
-      try {
-        await run.context.audioWorklet.addModule(url);
-      } finally {
-        URL.revokeObjectURL(url);
-      }
+      await recorderReady;
       if (run !== this._run) return;
       const recorder = new AudioWorkletNode(run.context, 'assist-hero-recorder');
-      recorder.port.onmessage = ({ data }) => {
-        if (!run.recording) return;
-        if (run.streaming) this._sendAudio(run, data);
-        else run.chunks.push(data);
-      };
+      recorder.port.onmessage = ({ data }) => this._onAudio(run, data);
       source.connect(recorder);
       await run.context.resume();
+    }
+
+    _loadRecorder(run) {
+      const url = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }));
+      const ready = run.context.audioWorklet
+        .addModule(url)
+        .then(() => this._mark(run, 'module'))
+        .finally(() => URL.revokeObjectURL(url));
+      // _openMicrophone awaits it only once the microphone is there, or never.
+      ready.catch(() => {});
+      return ready;
+    }
+
+    _onAudio(run, samples) {
+      if (!run.recording) return;
+      if (!run.live) {
+        if (document.hidden) {
+          this._finish(run);
+          return;
+        }
+        this._mark(run, 'audio');
+        run.live = true;
+        this._keepAlive(run);
+        this._renderInput();
+        window.dispatchEvent(new CustomEvent('haptic', { detail: 'medium' }));
+        this._start(run, { start_stage: 'stt', input: { sample_rate: run.context.sampleRate } });
+      }
+      this._wave.push(samples);
+      if (run.streaming) this._sendAudio(run, samples);
+      else run.chunks.push(samples);
+    }
+
+    _mark(run, step) {
+      run.timing[step] = Math.round(performance.now() - run.tappedAt);
+    }
+
+    // Milliseconds since the tap, once per recording; "-" is a step that was not reached.
+    async _logTiming(run) {
+      if (!run.timing || run.timingLogged) return;
+      run.timingLogged = true;
+      const steps = ['mic', 'module', 'audio', 'stt_start'].map((step) => `${step}=${run.timing[step] ?? '-'}`);
+      const message = [...steps, `echo_cancellation=${this._echoCancellation}`, `platform=${platform()}`].join(' ');
+      try {
+        await run.connection.sendMessagePromise({
+          type: 'call_service',
+          domain: 'system_log',
+          service: 'write',
+          service_data: { logger: TIMING_LOGGER, level: 'info', message },
+        });
+      } catch {
+        // Only a measurement: the recording goes on without it.
+      }
     }
 
     _release(run) {
       run.recording = false;
       run.stream?.getTracks().forEach((track) => track.stop());
       run.stream = null;
-      if (run.context && run.context.state !== 'closed') run.context.close();
+      run.context?.close();
+      run.context = null;
     }
 
     _stopRecording(run) {
