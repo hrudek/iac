@@ -306,7 +306,7 @@ Files in [`custom_sentences/de/`](../../kubernetes/apps/homeassistant/config/cus
 - `room_lights.yaml`: bare room sentences ("Wohnzimmer an", "mach die Küche aus") switch every exposed light of the area, never a cover or switch.
 - `heating.yaml`: "Thermostat/Heizung im <Raum> auf 20 Grad" sets the climate entity named "Heizung", also in the bedroom with its second climate entity.
 - `air_conditioner.yaml`: "Klimaanlage [im Schlafzimmer] auf 20 Grad" sets "Klimaanlage" from any room; the built-in sentences would set the satellite room's heating.
-- `front_door.yaml`: "Wer ist an der Tür?", "Zeig mir die Haustür" and similar run `script.nest_hub_show_front_door`. Without it the built-in sentence for door sensors answers "Wer ist an der Tür?" with "Keins", and Claude never gets the question.
+- `front_door.yaml`: "Wer ist an der Tür?", "Zeig mir die Haustür" and similar run `script.nest_hub_show_front_door`. Without it the built-in sentence for where people are answers "Wer ist an der Tür?" with "Keins", and Claude never gets the question.
 
 Test with Assist, agent "Home Assistant", so the sentence does not reach Claude.
 
