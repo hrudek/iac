@@ -91,7 +91,7 @@ Custom integration [ha-gemini-live](https://github.com/matt123p/ha-gemini-live) 
 - **Pipeline**: `stt.gemini_live`, `conversation.gemini_live` and `tts.gemini_live` only work together. `prefer_local_intents` must be off and no `tts_voice` set. The custom sentences below therefore do not apply, and there is no fallback without internet or when the Gemini API fails.
 - **Options** (Gemini Live → Configure): `speech_language` `de` (`de-DE` is rejected), voice `Sulafat`, thinking `minimal`, Google Search on, follow-up only after a question, response timeout 15 s, `transcribe_gemini` off, LLM API "Assist". The German system prompt is in the same dialog: short answers, only "Okay." after switching, a bare room means its lights, "Wie bitte?" when nothing was understood.
 - **Key**: Deadbolt item `7bf8` "Gemini API key (home assistant)", stored in HA's config entry. Billed per use to its Google AI Studio project.
-- **Fixed text**: `tts.gemini_live` cannot read a given text, so `assist_satellite.announce` with only a `message` stays silent. Pass a `media_id` spoken by Piper, as the [doorbell](#doorbell) does.
+- **Fixed text**: `tts.gemini_live` cannot read a given text, so `assist_satellite.announce` with only a `message` stays silent. Pass a `media_id` spoken by another TTS, as the [doorbell](#doorbell) does.
 - **Unclear requests**: when Gemini returns nothing, the request ends silently after the 15 s timeout.
 - **Install or update**: no HACS. Check out the tag, review the diff, copy `custom_components/gemini_live` to `/config/custom_components/`, set `requirements` in its `manifest.json` to `["google-genai>=2.25.0"]` and restart HA. The upstream list also has `aws-sdk-bedrock-runtime` (only for Amazon Nova) and `msgpack==1.1.2` (unused; would downgrade HA's own version).
 - **Back to Claude**: set `select.echo_dot_3_9c7387_assistent` to "Claude (de)".
@@ -104,7 +104,7 @@ Speech services, added in HA as Wyoming Protocol integrations:
 |---|---|---|
 | `parakeet-stt` (STT, `stt.parakeet_wyoming`) | `10.8.10.20:10300` (devbox, Docker) | OpenAI `gpt-transcribe` (cloud); local Whisper `small` int8 (faster-whisper) as fallback |
 | Whisper (STT, not used by a pipeline) | `whisper.whisper.svc.cluster.local:10300` | `base-int8`, German, beam size 1 (`kubernetes/apps/whisper/values.yaml`) |
-| Piper (TTS, `tts.piper`, doorbell announcement) | `piper.piper.svc.cluster.local:10200` | `de_DE-kerstin-medium` |
+| Piper (TTS, `tts.piper`, not used; local fallback) | `piper.piper.svc.cluster.local:10200` | `de_DE-kerstin-medium` |
 
 Text-to-speech is the core integration "Google Generative AI" (`google_generative_ai_conversation`, same key as Gemini Live: Deadbolt item `7bf8`). It keeps only TTS subentries; the conversation, AI task and STT subentries were deleted:
 
@@ -165,7 +165,7 @@ Test with Assist, agent "Home Assistant", so the sentence does not reach Claude.
 
 ### Doorbell
 
-[`haustuer-klingel.yaml`](../../kubernetes/apps/homeassistant/config/automations/haustuer-klingel.yaml) announces a Ring press on the Echo Dot: volume 90 % for the chime and announcement, then back to the previous level. Piper speaks the text (`media_id`), because the Gemini Live pipeline cannot. The trigger is the Ring push `event.haustur_klingeln`, at most one announcement per 30 s.
+[`haustuer-klingel.yaml`](../../kubernetes/apps/homeassistant/config/automations/haustuer-klingel.yaml) announces a Ring press on the Echo Dot: volume 90 % for the chime and announcement, then back to the previous level. `tts.google_ai_tts_lite` (voice `sulafat`) speaks the text (`media_id`), because the Gemini Live pipeline cannot. HA keeps the audio in `/config/tts/`, so only the first announcement after a text or voice change, or after that folder is cleared, needs Google. Local alternative: `tts.piper` with `language=de_DE` and no `tts_options`. The trigger is the Ring push `event.haustur_klingeln`, at most one announcement per 30 s.
 
 firebase-messaging 0.4.5, shipped with HA 2026.12, fails on Ring pushes (`binascii.Error: Incorrect padding`). [`ring_fcm_padding_fix.py`](../../kubernetes/apps/homeassistant/config/pyscript/ring_fcm_padding_fix.py) patches it at pyscript startup and reloads Ring. Install: copy it to `/config/pyscript/`, call `pyscript.reload` and check the log for `ring_fcm_padding_fix: patched`. Remove it once HA ships a fixed version (sdb9696/firebase-messaging#50, home-assistant/core#198093).
 
