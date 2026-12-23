@@ -187,14 +187,17 @@ def _lines(values, count, limit):
 
 @pyscript_compile
 def _host(url):
-    return (urlsplit(url).hostname or "").removeprefix("www.")
+    try:
+        return (urlsplit(url).hostname or "").removeprefix("www.")
+    except ValueError:
+        return ""
 
 
 @pyscript_compile
 def _chart(raw, block, results):
     found = {_host(url) for url in results}
     hosts = dict.fromkeys(_host(url) for url in _list(raw.get("pages")))
-    source = ", ".join([host for host in hosts if host in found][:3])
+    source = ", ".join([host for host in hosts if host and host in found][:3])
     if not source:
         return {"type": "text", "heading": block["heading"], "text": NO_NUMBERS}
     series = []
