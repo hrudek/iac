@@ -32,8 +32,9 @@
         entity_id: assist_satellite.echo_dot_3_9c7387_assist_satellit
       data:
         message: Haustür hat einen Besucher
-        # Spoken by Piper: the assistant's own voice (Gemini Live) cannot read fixed text.
-        media_id: media-source://tts/tts.piper?message=Haust%C3%BCr%20hat%20einen%20Besucher&language=de_DE
+        # Spoken by Google TTS: the assistant's own voice (Gemini Live) cannot read fixed text.
+        media_id: "media-source://tts/tts.google_ai_tts_lite?message=Haust%C3%BCr%20hat%20einen%20Besucher\
+          &language=de-DE&tts_options=%7B%22voice%22%3A%22sulafat%22%7D"
         preannounce: true
     - action: media_player.volume_set
       target:

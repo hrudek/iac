@@ -21,7 +21,8 @@ services:
       Gemini Live (gemini_live, model gemini-4-live, cloud, key from Deadbolt "Gemini API
       key (home assistant)"); Assist in the app and browser, and rollback for the Echo Dot: Anthropic
       integration "Claude" (conversation.claude_conversation) with "Google Generative AI"
-      for TTS only (tts.google_ai_tts_lite, voice sulafat, same key); voice
+      for TTS only (tts.google_ai_tts_lite, voice sulafat, same key; also speaks the
+      doorbell announcement); voice
       commands, answers and audio kept up to 1 GB in /config/voice_debug. Samsung washer
       local via LocalThings (custom integration, 10.8.30.34), SmartThings entry
       disabled. Custom
@@ -87,7 +88,7 @@ services:
     notes: ClusterIP only; the PVC holds the downloaded model. docs/runbooks/homeassistant.md
 
   piper:
-    description: Wyoming Piper text-to-speech (de_DE-kerstin-medium) for HA, speaks the doorbell announcement
+    description: Wyoming Piper text-to-speech (de_DE-kerstin-medium) for HA, not in use; local fallback
     runs_on: prod
     namespace: piper
     source: kubernetes/apps/piper
