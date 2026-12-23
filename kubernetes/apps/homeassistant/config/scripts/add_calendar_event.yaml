@@ -1,0 +1,231 @@
+---
+add_calendar_event:
+  alias: Termin eintragen
+  description: >-
+    Trägt einen Termin in den gemeinsamen Kalender ein. Immer in zwei Schritten:
+    Ruf das Werkzeug zuerst ohne confirmation auf; es trägt dann nichts ein,
+    prüft die Angaben und gibt eine Frage zurück. Stell diese Frage und warte
+    auf die Antwort. Erst nach einem Ja rufst du es mit denselben Angaben und
+    dem Code als confirmation noch einmal auf. Bei Nein trägst du nichts ein.
+    Bei einer Korrektur ("Nein, um 15 Uhr") rufst du es sofort mit den neuen
+    Angaben ohne confirmation auf und stellst die neue Frage. Nicht für "Erinnere mich ..." (Erinnerung hinzufügen) und
+    nicht für Timer. Wiederkehrende Termine ("jeden Montag") gehen nicht, und
+    du kannst keine Termine ändern, verschieben oder löschen. Sag das dann.
+  icon: mdi:calendar-plus
+  mode: queued
+  fields:
+    title:
+      name: Titel
+      description: >-
+        Kurzer Titel ohne Datum, Uhrzeit und Ort, zum Beispiel "Zahnarzt".
+      required: true
+      selector:
+        text:
+    date:
+      name: Datum
+      description: >-
+        Erster Tag als JJJJ-MM-TT, auch bei "heute" und "morgen". Ohne Jahr das
+        nächste kommende Datum. Fehlt der Tag, frag nach.
+      required: true
+      selector:
+        text:
+    start_time:
+      name: Beginn
+      description: >-
+        Beginn als HH:MM (24 Stunden). Bei ganztägigen Terminen weglassen. Nicht
+        raten: Wurde keine Uhrzeit genannt, ruf das Werkzeug trotzdem auf, ohne
+        start_time und ohne all_day.
+      selector:
+        text:
+    end_time:
+      name: Ende
+      description: >-
+        Ende als HH:MM. Weglassen, wenn keins genannt wurde; der Termin dauert
+        dann eine Stunde.
+      selector:
+        text:
+    end_date:
+      name: Letzter Tag
+      description: >-
+        Letzter Tag als JJJJ-MM-TT, einschließlich. Nur bei Terminen über
+        mehrere Tage.
+      selector:
+        text:
+    all_day:
+      name: Ganztägig
+      description: >-
+        true nur, wenn "ganztägig" gesagt wurde oder der Termin mehrere ganze
+        Tage dauert. Nie nur, weil die Uhrzeit fehlt.
+      selector:
+        boolean:
+    location:
+      name: Ort
+      description: Ort oder Adresse. Weglassen, wenn keiner genannt wurde.
+      selector:
+        text:
+    calendar:
+      name: Kalender
+      description: >-
+        "mein", wenn "in meinen Kalender" oder "in meinem Kalender" gesagt
+        wurde, zum Beispiel "Trag in meinen Kalender ein: Zahnarzt". Sonst
+        "gemeinsam". Frag nie nach dem Kalender.
+      selector:
+        select:
+          options:
+            - gemeinsam
+            - mein
+    confirmation:
+      name: Bestätigung
+      description: >-
+        Der Code aus dem ersten Aufruf. Nur angeben, wenn die Frage danach in
+        einer neuen Nachricht mit Ja beantwortet wurde. Nie raten.
+      selector:
+        text:
+  sequence:
+    - variables:
+        target: >-
+          {{ {'gemeinsam': 'calendar.familie_partner',
+              'mein': 'calendar.hendrik_rudek_googlemail_com'}
+             .get(calendar | default('gemeinsam', true), 'none') }}
+        event: >-
+          {% macro label(d) -%}
+            {{ ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag',
+                'Samstag', 'Sonntag'][d.weekday()] }}, {{ d.day }}. {{
+               ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli',
+                'August', 'September', 'Oktober', 'November',
+                'Dezember'][d.month - 1] }}
+            {%- if d.year != now().year %} {{ d.year }}{% endif %}
+          {%- endmacro %}
+          {% set current = now().replace(tzinfo=none) %}
+          {% set name = title | default('', true) | string | trim %}
+          {% set day = date | default('', true) | string | trim %}
+          {% set last = end_date | default('', true) | string | trim %}
+          {% set from = start_time | default('', true) | string | trim | regex_replace('^(\\d+:\\d+):00$', '\\1') %}
+          {% set to = end_time | default('', true) | string | trim | regex_replace('^(\\d+:\\d+):00$', '\\1') %}
+          {% set whole = all_day | default(false, true) | bool(false) %}
+          {% set first_day = strptime(day, '%Y-%m-%d', none) %}
+          {% set last_day = strptime(last or day, '%Y-%m-%d', none) %}
+          {% set error = '' %}
+          {% if target == 'none' %}
+            {% set error = 'Diesen Kalender gibt es hier nicht. Möglich sind "gemeinsam" und "mein".' %}
+          {% elif states(target) in ['unavailable', 'unknown'] %}
+            {% set error = 'Der Kalender ist gerade nicht erreichbar.' %}
+          {% elif not name %}
+            {% set error = 'Der Titel fehlt. Frag danach.' %}
+          {% elif first_day is none or last_day is none %}
+            {% set error = 'Das Datum ist ungültig. Frag nach dem richtigen Tag.' %}
+          {% elif last_day < first_day %}
+            {% set error = 'Das Ende liegt vor dem Beginn. Frag nach.' %}
+          {% elif whole and (from or to) %}
+            {% set error = 'Ein ganztägiger Termin hat keine Uhrzeit. Gib entweder all_day oder start_time an.' %}
+          {% elif whole and first_day.date() < current.date() %}
+            {% set error = 'Das Datum liegt in der Vergangenheit. Frag nach.' %}
+          {% elif whole %}
+            {% set start = first_day.strftime('%Y-%m-%d') %}
+            {% set end = (last_day + timedelta(days=1)).strftime('%Y-%m-%d') %}
+            {% if first_day == last_day %}
+              {% set when = 'am ' ~ label(first_day) ~ ', ganztägig' %}
+            {% else %}
+              {% set when = 'von ' ~ label(first_day) ~ ', bis ' ~ label(last_day) ~ ', ganztägig' %}
+            {% endif %}
+          {% elif not from %}
+            {% set error = 'Die Uhrzeit fehlt. Frag nach der Uhrzeit oder ob der Termin ganztägig ist.' %}
+          {% else %}
+            {% set begin = strptime(day ~ ' ' ~ from, '%Y-%m-%d %H:%M', none) %}
+            {% set finish = strptime((last or day) ~ ' ' ~ (to or from), '%Y-%m-%d %H:%M', none) %}
+            {% if begin is none or finish is none %}
+              {% set error = 'Die Uhrzeit ist ungültig. Frag nach.' %}
+            {% elif not to and last_day != first_day %}
+              {% set error = 'Die Uhrzeit am letzten Tag fehlt. Frag nach dem Ende oder ob der Termin ganztägig ist.' %}
+            {% elif begin <= current %}
+              {% set error = 'Der Beginn liegt in der Vergangenheit. Frag nach.' %}
+            {% else %}
+              {% if not to %}
+                {% set finish = begin + timedelta(hours=1) %}
+              {% elif not last and finish < begin and finish + timedelta(hours=12) <= begin %}
+                {% set finish = finish + timedelta(days=1) %}
+              {% endif %}
+              {% if finish <= begin %}
+                {% set error = 'Das Ende liegt nicht nach dem Beginn. Frag nach. Endet der Termin erst am nächsten Tag, gib end_date an.' %}
+              {% elif finish.date() == begin.date() %}
+                {% set when = 'am ' ~ label(begin) ~ ', von ' ~ begin.strftime('%H:%M') ~ ' bis ' ~ finish.strftime('%H:%M') ~ ' Uhr' %}
+              {% else %}
+                {% set when = 'von ' ~ label(begin) ~ ', ' ~ begin.strftime('%H:%M') ~ ' Uhr, bis '
+                                ~ label(finish) ~ ', ' ~ finish.strftime('%H:%M') ~ ' Uhr' %}
+              {% endif %}
+              {% set start = begin.strftime('%Y-%m-%dT%H:%M:%S') %}
+              {% set end = finish.strftime('%Y-%m-%dT%H:%M:%S') %}
+            {% endif %}
+          {% endif %}
+          {% if error %}
+            {{ {'error': error} }}
+          {% else %}
+            {% set place = location | default('', true) | string | trim %}
+            {{ {'title': name, 'start': start, 'end': end, 'location': place,
+                'all_day': whole,
+                'text': '"' ~ name ~ '" ' ~ when ~ (', Ort: ' ~ place if place else '')
+                        ~ (', in deinen eigenen Kalender' if target != 'calendar.familie_partner' else ''),
+                'code': 'K' ~ ((target ~ start ~ end ~ name ~ place) | lower | md5)[:5]} }}
+          {% endif %}
+    - if: "{{ event.error is defined }}"
+      then:
+        - variables:
+            result:
+              error: "Nicht eingetragen: {{ event.error }}"
+              instruction: >-
+                Fragst du nach und gibt es das Werkzeug keep_listening, ruf es
+                zuerst auf.
+        - stop: Invalid event
+          response_variable: result
+    - if: "{{ confirmation | default('', true) | string | trim != event.code }}"
+      then:
+        - variables:
+            result:
+              status: Noch nicht eingetragen
+              question: "Soll ich {{ event.text }} eintragen?"
+              confirmation: "{{ event.code }}"
+              instruction: >-
+                Gibt es das Werkzeug keep_listening, ruf es jetzt zuerst auf.
+                Stell dann nur diese Frage und warte auf die Antwort. Ruf dieses
+                Werkzeug vorher nicht noch einmal auf.
+        - stop: Waiting for confirmation
+          response_variable: result
+    - action: calendar.create_event
+      continue_on_error: true
+      target:
+        entity_id: "{{ target }}"
+      data: >-
+        {% set times = {'start_date': event.start, 'end_date': event.end}
+           if event.all_day else
+           {'start_date_time': event.start, 'end_date_time': event.end} %}
+        {% set place = {'location': event.location} if event.location else {} %}
+        {{ dict(times, summary=event.title, **place) }}
+    # An unavailable calendar is skipped without an error, so look for the event.
+    - action: calendar.get_events
+      continue_on_error: true
+      target:
+        entity_id: "{{ target }}"
+      data:
+        start_date_time: "{{ event.start[:10] }} 00:00:00"
+        end_date_time: "{{ event.end[:10] }} 23:59:59"
+      response_variable: found
+    - if: >-
+        {{ (found | default({}, true)).get(target, {}).get('events', [])
+           | selectattr('summary', 'eq', event.title)
+           | map(attribute='start') | map('truncate', 19, true, '', 0)
+           | select('eq', event.start) | list | count == 0 }}
+      then:
+        - variables:
+            result:
+              error: >-
+                Das Eintragen hat nicht geklappt oder ließ sich nicht prüfen.
+                Sag das, bitte darum, im Kalender nachzusehen, und versuch es
+                nicht von selbst noch einmal.
+        - stop: Event not found after creating it
+          response_variable: result
+    - variables:
+        result:
+          status: "Eingetragen: {{ event.text }}"
+          instruction: Antworte nur mit "Ist eingetragen."
+    - stop: Added
+      response_variable: result
