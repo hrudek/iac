@@ -19,9 +19,9 @@ services:
       authenticator OTP) for Echo/Fire TV timers (docs/runbooks/homeassistant.md).
       Echo Dot voice satellite via ESPHome at 10.8.30.103, on the custom integration
       Gemini Live (gemini_live, model gemini-4-live, cloud, key from Deadbolt "Gemini API
-      key (home assistant)"); previous Assist pipeline kept as rollback: Anthropic
-      integration "Claude" (conversation.claude_conversation) with OpenAI integration
-      "ChatGPT" for TTS only (tts.openai_tts, voice nova); voice
+      key (home assistant)"); Assist in the app and browser, and rollback for the Echo Dot: Anthropic
+      integration "Claude" (conversation.claude_conversation) with "Google Generative AI"
+      for TTS only (tts.google_ai_tts_lite, voice sulafat, same key); voice
       commands, answers and audio kept up to 1 GB in /config/voice_debug. Samsung washer
       local via LocalThings (custom integration, 10.8.30.34), SmartThings entry
       disabled. Custom

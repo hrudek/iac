@@ -94,7 +94,7 @@ Custom integration [ha-gemini-live](https://github.com/matt123p/ha-gemini-live) 
 - **Fixed text**: `tts.gemini_live` cannot read a given text, so `assist_satellite.announce` with only a `message` stays silent. Pass a `media_id` spoken by Piper, as the [doorbell](#doorbell) does.
 - **Unclear requests**: when Gemini returns nothing, the request ends silently after the 15 s timeout.
 - **Install or update**: no HACS. Check out the tag, review the diff, copy `custom_components/gemini_live` to `/config/custom_components/`, set `requirements` in its `manifest.json` to `["google-genai>=2.25.0"]` and restart HA. The upstream list also has `aws-sdk-bedrock-runtime` (only for Amazon Nova) and `msgpack==1.1.2` (unused; would downgrade HA's own version).
-- **Back to Claude**: set `select.echo_dot_3_9c7387_assistent` to "Claude (de)". OpenAI shuts down its voice model `gpt-4o-mini-tts` on 6 January 2027; from then on the pipeline needs another TTS, such as `tts.piper`.
+- **Back to Claude**: set `select.echo_dot_3_9c7387_assistent` to "Claude (de)".
 
 ### Pipeline "Claude (de)"
 
@@ -106,9 +106,14 @@ Speech services, added in HA as Wyoming Protocol integrations:
 | Whisper (STT, not used by a pipeline) | `whisper.whisper.svc.cluster.local:10300` | `base-int8`, German, beam size 1 (`kubernetes/apps/whisper/values.yaml`) |
 | Piper (TTS, `tts.piper`, doorbell announcement) | `piper.piper.svc.cluster.local:10200` | `de_DE-kerstin-medium` |
 
-Text-to-speech is the core OpenAI integration "ChatGPT" (`openai_conversation`, key from Deadbolt item `21f3` "OpenAI API key (home assistant)", added through the config flow). It keeps only its TTS subentry "OpenAI TTS" (`tts.openai_tts`, model `gpt-4o-mini-tts`, speed 1, prompt: natural, warm standard German); the conversation, AI task and STT subentries were deleted. The voice is set per pipeline (`tts_voice`).
+Text-to-speech is the core integration "Google Generative AI" (`google_generative_ai_conversation`, same key as Gemini Live: Deadbolt item `7bf8`). It keeps only TTS subentries; the conversation, AI task and STT subentries were deleted:
 
-Pipeline "Claude (de)" (preferred, not selected on the Echo Dot): STT `stt.parakeet_wyoming`, `prefer_local_intents` on (HA handles simple commands itself, the rest goes to Claude), TTS `tts.openai_tts`, voice `nova`, language `de-DE` (cloud, roughly 1–3 € a month). To go back, set the pipeline's TTS to Google Translate (`google_translate`, `de`), which the pipeline "Home Assistant" still uses.
+- "Google AI TTS Lite" (`tts.google_ai_tts_lite`, model `gemini-3.8-flash-lite-tts`): used by the pipeline.
+- "Google AI TTS" (`tts.google_ai_tts`, model `gemini-3.8-flash-tts`): not used; starts about 0.5 s later and costs 50 % more.
+
+The voice is set per pipeline (`tts_voice`). The previous TTS, the OpenAI integration "ChatGPT" (`tts.openai_tts`, `gpt-4o-mini-tts`), is still set up but unused; OpenAI shuts the model down on 6 January 2027.
+
+Pipeline "Claude (de)" (preferred, not selected on the Echo Dot): STT `stt.parakeet_wyoming`, `prefer_local_intents` on (HA handles simple commands itself, the rest goes to Claude), TTS `tts.google_ai_tts_lite`, voice `sulafat`, language `de-DE` (cloud, about 0.3 US cents per 10 s of speech from January 2027). If Google's TTS fails, set the pipeline's TTS to `tts.piper` (local).
 
 ### Speech-to-text
 
