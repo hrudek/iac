@@ -384,6 +384,7 @@ template:
 - `gas_last_counter` at 0 means its restore was lost: the next raw update sets it without counting, so the pulses in between are missing. Recalibrate.
 - `gas_total` unavailable or 0: the sensor is unavailable (a published 0 would book the whole reading as consumption later), counting stops, and [`gas-meter-total-lost.yaml`](../../kubernetes/apps/homeassistant/config/automations/gas-meter-total-lost.yaml) sends Henry a push after one minute, and again after each restart until it is fixed.
 - After a power loss the reader goes back to its midnight value. The automation then only moves `gas_last_counter`. Lost are at most the pulses since the reader's last report plus those while it was off. `TelePeriod` is 60 s since 2026-12-23.
+- Until 2026-12-23 15:59 UTC the reader counted twice per meter revolution (pulse intervals alternated between 9 s and 75 s), so consumption booked before that is too high. The cause is probably contact bounce on release, which `CounterDebounce` 1000 does not cover; `CounterDebounceLow` and `CounterDebounceHigh` are 500 ms since then. To check: at a constant flow the pulse intervals must be even, not alternating short and long.
 - Install: replace the automations by `id` in `/config/automations.yaml` (back it up first, see [Update the automation](#update-the-automation)), then reload automations; after a change to the sensor, reload template entities.
 
 ### Recalibrate
