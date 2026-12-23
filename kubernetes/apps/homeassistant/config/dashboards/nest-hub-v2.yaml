@@ -15,28 +15,116 @@ views:
     path: doorbell
     type: panel
     theme: Catppuccin Latte
+    background: '#11111b'
     cards:
-      - type: vertical-stack
-        cards:
-          - type: picture-entity
-            entity: camera.front_door_live_view
-            camera_view: live
-            show_name: false
-            show_state: false
-            tap_action: {action: none}
-            hold_action: {action: none}
-            double_tap_action: {action: none}
-          - type: custom:button-card
-            name: Schließen
-            icon: mdi:close
-            layout: icon_name
-            size: 40px
-            tap_action:
-              action: navigate
-              navigation_path: /nest-hub-v2/home
-            hold_action: {action: none}
-            double_tap_action: {action: none}
-            styles:
-              card:
-                - height: 80px
-                - font-size: 32px
+      - type: custom:button-card
+        show_name: false
+        show_icon: false
+        tap_action: {action: none}
+        hold_action: {action: none}
+        double_tap_action: {action: none}
+        styles:
+          card:
+            - height: 100vh
+            - padding: 0
+            - border: none
+            - border-radius: 0
+            - background: '#11111b'
+            - --ha-card-background: transparent
+            - color: '#fff'
+            - cursor: default
+            - --video-max-height: 100vh  # HA leaves room for a header by default
+          custom_fields:
+            video: [position: absolute, inset: 0]
+            shade:
+              - position: absolute
+              - inset: 0
+              - z-index: 1
+              - background: 'linear-gradient(#0009, #0000 26%, #0000 68%, #000a)'
+              - pointer-events: none
+            title:
+              - position: absolute
+              - left: 34px
+              - z-index: 1
+              - top: 28px
+              - display: flex
+              - align-items: center
+              - gap: 20px
+              - font-size: 36px
+              - font-weight: 600
+              - line-height: normal
+              - overflow: visible
+            clock: [position: absolute, right: 34px, top: 20px, z-index: 1]
+            hint:
+              - position: absolute
+              - left: 34px
+              - z-index: 1
+              - bottom: 44px
+              - font-size: 26px
+              - line-height: normal
+            close: [position: absolute, right: 30px, bottom: 26px, z-index: 1]
+        custom_fields:
+          video:
+            card:
+              type: picture-entity
+              entity: camera.front_door_live_view
+              camera_view: live
+              fit_mode: cover
+              show_name: false
+              show_state: false
+              tap_action: {action: none}
+              hold_action: {action: none}
+              double_tap_action: {action: none}
+          shade: ' '
+          title: >-
+            <span style="width: 14px; height: 14px; border-radius: 50%; background: #e64553;
+            box-shadow: 0 0 0 6px rgba(230, 69, 83, .25)"></span>Haustür
+          clock:
+            do_not_eval: true  # otherwise the time is evaluated once and stays
+            card:
+              type: custom:button-card
+              show_icon: false
+              update_timer: 1s
+              name: >-
+                [[[ return new Date().toLocaleTimeString('de-DE',
+                {hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin'}); ]]]
+              tap_action: {action: none}
+              hold_action: {action: none}
+              double_tap_action: {action: none}
+              styles:
+                card:
+                  - padding: 0
+                  - border: none
+                  - background: none
+                  - color: '#fff'
+                  - font-size: 48px
+                  - font-weight: 300
+                  - line-height: normal
+                  - cursor: default
+          hint: Es hat geklingelt
+          close:
+            card:
+              type: custom:button-card
+              name: Schließen
+              icon: mdi:close
+              layout: icon_name
+              tap_action:
+                action: navigate
+                navigation_path: /nest-hub-v2/home
+              hold_action: {action: none}
+              double_tap_action: {action: none}
+              styles:
+                card:
+                  - height: 76px
+                  - padding: 0 34px
+                  - border: none
+                  - border-radius: 999px
+                  - background: '#fffffff0'
+                  - color: '#4c4f69'
+                  - font-size: 28px
+                  - font-weight: 600
+                grid:
+                  - grid-template-columns: 32px auto
+                  - column-gap: 14px
+                img_cell: [width: 32px]
+                icon: [width: 32px, color: '#4c4f69']
