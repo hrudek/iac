@@ -75,6 +75,14 @@ PERIODS = {
     "30_tage": "Letzte 30 Tage",
     "12_monate": "Letzte 12 Monate",
 }
+# Key: to-do entity, title on the display, text when nothing is open.
+TODO_LISTS = {
+    "einkaufsliste": ("todo.einkaufsliste", "Einkaufsliste", "Die Einkaufsliste ist leer."),
+    "erinnerungen": ("todo.erinnerungen", "Erinnerungen", "Es gibt keine offenen Erinnerungen."),
+}
+TODO_REFRESH_S = 5
+# Set by script.add_reminder for the push at the due time; says nothing about the item.
+VOICE_NOTE = "Per Sprache hinzugefügt"
 MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"]
 WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 
@@ -159,6 +167,7 @@ Blöcke, von oben nach unten:
 - home_chart: Diagramm mit Messwerten aus diesem Haus (Stromverbrauch, Solarertrag, Temperaturen). Wähle nur "entities" (1 bis 3 mit derselben Einheit) und "period"; Zahlen, Titel und Form ergänzt das System. Nimm für solche Anfragen genau diesen einen Block. "Stromverbrauch" ohne Gerät ist strom_netzbezug, "Temperatur" ohne Raum temperatur_wohnbereich.
 Zahlen in einem chart stammen immer aus einer Websuche, die du jetzt machst, auch wenn im Gespräch schon Zahlen stehen. Findest du keine, nimm statt des Diagramms einen Block text, der das sagt. Schätze und ergänze keine Werte.
 Fragt der Auftrag nach Messwerten aus dem Haus, die nicht in "entities" stehen, sag das in einem Block text.
+Die Einträge der vorhandenen Einkaufsliste und der Erinnerungen (To-dos) kennst du nicht. Verlangt der Auftrag eine dieser Listen, sag das in einem Block text.
 Ein Rezept besteht aus genau einem Block ingredients und einem Block steps, dazu die Portionen und die Zeit in "subtitle". Ohne andere Angabe gilt es für 4 Personen.
 
 Deutsch, kurz, ohne Markdown, HTML, Links und Quellenangaben; Adressen nur in "pages". "heading" nur, wenn es mehrere Blöcke gibt.
@@ -707,6 +716,70 @@ def _prepare(request, conversation, item_id):
     return _content(raw, blocks), image
 
 
+@pyscript_compile
+def _due(value):
+    due = datetime.fromisoformat(value)
+    day = f"{WEEKDAYS[due.weekday()]} {due.day}.{due.month}."
+    return f"{day} {dt_util.as_local(due):%H:%M}" if "T" in value else day
+
+
+@pyscript_compile
+def _todo_content(title, empty, items):
+    if not items:
+        return {"title": title, "subtitle": "", "blocks": [{"type": "text", "heading": "", "text": empty}]}
+    notes = []
+    for item in items:
+        description = _line(item.get("description"), 120)
+        parts = [_due(item["due"]) if item.get("due") else "", "" if description == VOICE_NOTE else description]
+        notes.append(" · ".join(part for part in parts if part))
+    names = [_line(item["summary"], 120) for item in items]
+    return {
+        "title": f"{title} · {len(items)} offen",
+        "subtitle": "",
+        "blocks": [{"type": "list", "heading": "", "items": names, "notes": notes}],
+    }
+
+
+def _read_todo_list(key):
+    entity, title, empty = TODO_LISTS[key]
+    if state.get(entity) in ("unavailable", "unknown"):
+        raise ValueError(f"{entity} is unavailable")
+    answer = todo.get_items(entity_id=entity, status=["needs_action"], return_response=True, blocking=True)
+    return _todo_content(title, empty, answer[entity]["items"])
+
+
+def _show_todo_list(key):
+    task.unique(WORKER)
+    task.unique(PREPARER)
+    item_id = uuid.uuid4().hex[:8]
+    try:
+        content = _read_todo_list(key)
+    except Exception as err:
+        _show_error(err, item_id)
+        return
+    task.executor(_remove_images)
+    end = time.time() + OTHER_S
+    _publish("ready", item_id, OTHER_S, content)
+    while end - time.time() > TODO_REFRESH_S:
+        task.sleep(TODO_REFRESH_S)
+        try:
+            latest = _read_todo_list(key)
+        except Exception:
+            continue  # Keep the last good list through a short outage.
+        if latest != content:
+            content = latest
+            _publish("ready", item_id, end - time.time(), content)
+    task.sleep(max(0, end - time.time()))
+    _clear()
+
+
+def _show_error(err, item_id):
+    log.error(f"nest_hub_content: {err!r}")
+    _publish("error", item_id, ERROR_S, {"title": "Das hat leider nicht geklappt."})
+    task.sleep(ERROR_S)
+    _clear()
+
+
 def _show(request, conversation):
     task.unique(WORKER)
     item_id = uuid.uuid4().hex[:8]
@@ -727,10 +800,7 @@ def _show(request, conversation):
                 if block["type"] == "image":
                     block["file"] = file
     except Exception as err:
-        log.error(f"nest_hub_content: {err}")
-        _publish("error", item_id, ERROR_S, {"title": "Das hat leider nicht geklappt."})
-        task.sleep(ERROR_S)
-        _clear()
+        _show_error(err, item_id)
         return
 
     is_recipe = "ingredients" in [block["type"] for block in content["blocks"]]
@@ -757,6 +827,22 @@ fields:
       text:
 """
     task.create(_show, str(request)[:1000], str(conversation or "")[:6000])
+
+
+@service
+def nest_hub_show_todo_list(todo_list):
+    """yaml
+name: Nest Hub - show to-do list
+description: Show the open items of a to-do list on the Nest Hub. Returns at once.
+fields:
+  todo_list:
+    description: Which list to show.
+    required: true
+    selector:
+      select:
+        options: [einkaufsliste, erinnerungen]
+"""
+    task.create(_show_todo_list, todo_list)
 
 
 @service
