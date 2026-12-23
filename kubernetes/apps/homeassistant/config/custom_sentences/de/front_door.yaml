@@ -1,0 +1,17 @@
+---
+language: de
+intents:
+  HassTurnOn:
+    data:
+      - sentences:
+          - "(zeig|zeige) [mir] [(mal|bitte)] (die|das|den) (Haustür|Haustürkamera|Klingelkamera|Türkamera|Klingel)"
+          - "wer (ist|steht) [da] (an|vor) der (Tür|Haustür)"
+          - "wer (klingelt|hat [da] geklingelt)"
+        slots:
+          name: Haustürkamera anzeigen
+          domain: script
+        response: front_door_camera
+responses:
+  intents:
+    HassTurnOn:
+      front_door_camera: Kommt aufs Display.

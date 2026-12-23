@@ -20,6 +20,9 @@ views:
       - type: custom:button-card
         show_name: false
         show_icon: false
+        triggers_update:
+          - automation.nest_hub_wohnzimmer_show_front_door_on_ring
+          - script.nest_hub_show_front_door
         tap_action: {action: none}
         hold_action: {action: none}
         double_tap_action: {action: none}
@@ -101,7 +104,12 @@ views:
                   - font-weight: 300
                   - line-height: normal
                   - cursor: default
-          hint: Es hat geklingelt
+          hint: >-
+            [[[
+            const at = (id) => Date.parse(states[id]?.attributes.last_triggered) || 0;
+            const ring = at('automation.nest_hub_wohnzimmer_show_front_door_on_ring');
+            return ring >= at('script.nest_hub_show_front_door') ? 'Es hat geklingelt' : '';
+            ]]]
           close:
             card:
               type: custom:button-card

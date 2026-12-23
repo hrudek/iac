@@ -10,7 +10,8 @@ nest_hub_show_content:
     Lasagne und zeig es mir an", "Zeig mir das mal an", "Zeig mir ein Bild von
     ihm", "Mach mir dazu ein Diagramm" oder "Zeig mir den Stromverbrauch von
     heute". Du brauchst dafür selbst weder Bilder noch Messwerte. Der Inhalt wird im Hintergrund gesucht und
-    aufbereitet: Such ihn nicht selbst und lies ihn nicht vor.
+    aufbereitet: Such ihn nicht selbst und lies ihn nicht vor. Nicht für die
+    Haustür oder die Klingelkamera, dafür gibt es "Haustürkamera anzeigen".
   icon: mdi:tablet-dashboard
   mode: queued
   fields:

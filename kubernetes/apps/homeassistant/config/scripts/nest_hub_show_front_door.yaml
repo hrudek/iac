@@ -1,0 +1,23 @@
+---
+nest_hub_show_front_door:
+  alias: Haustürkamera anzeigen
+  description: >-
+    Zeigt für eine Minute das Livebild der Kamera an der Haustür (Klingelkamera)
+    auf dem Display im Wohnzimmer (Nest Hub). Benutze das immer, wenn jemand die
+    Haustür sehen oder wissen will, wer oder was davor ist, zum Beispiel "Zeig
+    mir die Haustür", "Wer ist an der Tür?", "Wer hat geklingelt?" oder "Zeig
+    mir die Klingelkamera". Du siehst das Bild selbst nicht: Sag nie, wer oder
+    was vor der Tür ist.
+  icon: mdi:doorbell-video
+  mode: single
+  max_exceeded: silent
+  sequence:
+    - action: script.turn_on
+      target:
+        entity_id: script.nest_hub_show_doorbell
+    - variables:
+        result:
+          status: Das Livebild erscheint in wenigen Sekunden auf dem Display.
+          instruction: 'Antworte nur mit "Kommt aufs Display."'
+    - stop: Accepted
+      response_variable: result
