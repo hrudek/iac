@@ -76,6 +76,45 @@ cc.wait(timeout=10); print(cc.status.app_id, cc.status.display_name)'
 - **Never reload the Google Cast config entry**: it ends in `failed_unload`; only an HA restart fixes it.
 - **`NotConnected … :8009`**: the hub itself refuses Cast; restart it from the Google Home app or unplug it.
 
+## Dashboard `home-dash`
+
+The dashboard itself exists only in HA. Its first card is [`assist-hero-card.js`](../../kubernetes/apps/homeassistant/config/resources/assist-hero-card.js): clock, Assist input (text and microphone) and a status line. The card works without other files and takes every colour from the HA theme.
+
+- **Install or update**: Settings → Dashboards → Resources → add a JavaScript module, or replace the URL of the existing entry (the [swipe-close module](#swipe-close-module) is also a `data:` entry: compare the text after `base64,`). Reload the browser or app afterwards.
+
+  ```sh
+  printf 'data:text/javascript;base64,%s\n' "$(base64 -w0 kubernetes/apps/homeassistant/config/resources/assist-hero-card.js)"
+  ```
+
+- **Pipeline**: always HA's preferred pipeline ("Claude (de)"), stages up to `intent`, so answers are shown but not spoken. Voice uses the same pipeline's STT. Without microphone access through the browser (no HTTPS, some app webviews) the button opens HA's own Assist dialog.
+- **Go back**: save the raw dashboard configuration before a change and paste it back in the raw configuration editor. Remove the card from the dashboard before deleting its resource.
+
+Card config; `kind` sets icon, colour and wording, actions are normal HA actions:
+
+```yaml
+type: custom:assist-hero-card
+timeout: 60 # optional, seconds without an answer until an error is shown
+grid_options: { columns: full, rows: auto }
+items:
+  - kind: lights # counts the lights in `entities` that are on
+    entity: light.all_lights
+    entities: [light.kitchen_ceiling, light.bedroom_ceiling]
+    tap_action: { action: call-service, service: light.turn_off, target: { entity_id: light.all_lights } }
+    hold_action: { action: none }
+  - kind: solar # also `grid`: signed value, red when importing
+    entity: sensor.solar_power
+    tap_action: { action: navigate, navigation_path: "#energy" }
+    hold_action: { action: more-info, entity: sensor.solar_power }
+  - kind: person
+    name: Alex
+    entity: person.alex
+    tap_action: { action: navigate, navigation_path: "#map-alex" }
+  - kind: covers # next opening time, "aus" while `schedule` is off
+    entity: input_datetime.next_cover_open_time
+    schedule: input_boolean.cover_auto_schedule
+    tap_action: { action: navigate, navigation_path: "#cover-schedule" }
+```
+
 ## Alexa Devices
 
 Core integration, logged in with the Amazon account; Amazon's 2FA must use an authenticator app (not SMS). Each Echo/Fire TV gets `Nächster Timer`, `Nächster Wecker` and `Nächste Erinnerung` timestamp sensors, `unavailable` when nothing is scheduled. On "Reauthentication required", log in again in the UI with a fresh OTP code.
