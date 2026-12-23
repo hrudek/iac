@@ -391,7 +391,7 @@ template:
 
 `total_increasing` books every jump of the sensor as consumption, so a correction has two parts:
 
-1. Read the meter. If `gas_last_counter` differs from `sensor.tasmota_counter_c1`, set it to the raw value first. Then set `input_number.gas_total` to the reading (Developer tools → Actions → `input_number.set_value`). Note the jump (new minus old total).
+1. Read the meter. If `gas_last_counter` differs from `sensor.tasmota_counter_c1`, set it to the raw value first. Then set `input_number.gas_total` to the reading (Developer tools → Actions → `input_number.set_value`). Note the jump: new total minus the last valid value `sensor.gas_meter_total` published (never 0 after a lost total). Gas that was really used but not counted is real consumption: leave that part of the jump in the sum and correct only the rest.
 2. Wait for the next 5-minute statistics run, then send over the WebSocket API, with the start of the 5-minute period that contains the jump:
 
 ```json
