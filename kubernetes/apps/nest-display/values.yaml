@@ -71,7 +71,14 @@ configMaps:
             rewrite ^/dismiss/(.*)$ /api/webhook/nest_hub_content_dismiss?id=$1 break;
             proxy_pass_request_headers off;
             proxy_pass_request_body off;
+            proxy_set_header Content-Length "";
             proxy_pass ${HA_UPSTREAM};
+          }
+          location ~ "^/bild/[0-9a-f]{8}\.jpg$" {
+            limit_except GET { deny all; }
+            access_log off;
+            rewrite ^/bild/(.*)$ /media/local/nest_hub/$1 break;
+            include /etc/nginx/conf.d/ha-proxy.inc;
           }
           location = /api/calendars/calendar.familie_partner {
             limit_except GET { deny all; }

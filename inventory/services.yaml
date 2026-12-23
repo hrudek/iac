@@ -63,7 +63,8 @@ services:
       Waste pickups (Gelber Sack, Papier, Restabfall) from the public
       ENNI feed abfallkalender.enni.de/ics-kalender/drosselstrasse.
       Running Alexa timers from the Alexa Devices "Nächster Timer" sensors.
-      Content on request from sensor.nest_hub_content; its close button is the only
+      Content on request from sensor.nest_hub_content, with pictures as /bild/<id>.jpg from
+      HA's /media/nest_hub (downloaded there from the web); its close button is the only
       write (POST /dismiss/<id> to an HA webhook, without the token).
       docs/runbooks/homeassistant.md
 

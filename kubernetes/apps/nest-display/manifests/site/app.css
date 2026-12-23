@@ -64,12 +64,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--base);
 .content[hidden] { display: none; }
 .content header { display: flex; align-items: center; gap: 16px; padding: 16px 20px 12px 28px; border-bottom: 2px solid var(--crust); }
 .content .titles { flex: 1; min-width: 0; }
-.content h1 { margin: 0; font-size: 36px; font-weight: 700; line-height: 1.15; display: -webkit-box; -webkit-box-orient: vertical;
+.content h1 { margin: 0; font-size: 36px; font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical;
   -webkit-line-clamp: 2; overflow: hidden; }
 .content header p { margin: 4px 0 0; font-size: 22px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .content header p:empty { display: none; }
 .content .alerts { flex-direction: column; flex-wrap: nowrap; align-items: flex-end; gap: 6px; max-width: 380px; }
-.content .alerts .pill { font-size: 20px; padding: 6px 14px; white-space: nowrap; }
+.content .alerts .pill { box-sizing: border-box; max-width: 100%; font-size: 20px; padding: 6px 14px; white-space: nowrap; }
+.content .alerts .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .content .close { flex: none; width: 88px; height: 88px; border: 0; border-radius: 24px; background: var(--crust); color: var(--text);
   font-size: 64px; line-height: 1; }
 .content .close:active { background: #c5cad6; }
@@ -83,9 +84,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--base);
 .content ul, .content ol { padding: 0; list-style: none; }
 .content li { display: flex; gap: 18px; }
 .content li + li { margin-top: 14px; }
+.content li span { min-width: 0; }
 .content li .mark { flex: none; color: #1e66f5; font-weight: 700; }
 .content ol .mark { width: 46px; height: 46px; border-radius: 50%; background: #dfe5fb; color: #3c4fb8; font-size: 24px; line-height: 46px; text-align: center; }
-.content ol .mark + span { padding-top: 4px; min-width: 0; }
+.content ol .mark + span { padding-top: 4px; }
 .content table { width: 100%; border-collapse: collapse; }
 .content td, .content th { text-align: left; vertical-align: top; padding: 10px 14px 10px 0; border-bottom: 1px solid var(--crust); }
 .content th { font-size: 24px; color: var(--sub); }
@@ -93,6 +95,40 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--base);
 .content .table td:first-child { font-weight: 600; }
 .content .ingredients td { padding: 8px 12px 8px 0; }
 .content .ingredients td:first-child { font-weight: 700; width: 36%; }
+.content figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.content figure img { max-width: 100%; height: 390px; object-fit: contain; border-radius: 16px; }
+.content figcaption, .content .plot .source { font-size: 18px; color: var(--sub); }
+.content .single { display: flex; flex-direction: column; padding: 14px 28px; -webkit-mask-image: none; }
+.content .single .block, .content .single .plot, .content .single figure { flex: 1 1 0px; display: flex; flex-direction: column; }
+.content .single figure img { flex: 1 1 0px; min-height: 170px; height: auto; }
+.content .single .area { flex: 1 1 0px; min-height: 170px; box-sizing: border-box; overflow-y: auto; }
+.content .scroll.more, .content .area.more { padding-bottom: 48px; -webkit-mask-image: linear-gradient(#000 calc(100% - 48px), transparent); }
+.content .plot p { margin: 0; }
+.content .area.axis { position: relative; height: 340px; }
+.content .area.axis svg { position: absolute; top: 0; left: 0; font-size: 20px; fill: var(--sub); }
+.content .plot .unit { display: flex; margin-bottom: 6px; flex-wrap: wrap; gap: 4px 28px; font-size: 22px; color: var(--sub); }
+.content .key { display: inline-flex; align-items: center; gap: 10px; color: var(--text); }
+.content .swatch { flex: none; display: inline-block; width: 20px; height: 20px; border-radius: 5px; }
+.content .plot .grid { stroke: #d5d9e3; }
+.content .plot .base { stroke: #9ca0b0; }
+.content .plot .line { fill: none; stroke-width: 4; stroke-linejoin: round; stroke-linecap: round; }
+.content .plot .missing { fill: #9ca0b0; }
+.content .plot .dot { stroke: var(--base); stroke-width: 2; }
+.content .plot .value { font-size: 24px; font-weight: 700; fill: var(--text); stroke: var(--base); stroke-width: 5px; paint-order: stroke; }
+.content .rows { display: grid; grid-template-columns: fit-content(340px) 1fr auto; grid-auto-rows: minmax(min-content, 40px); gap: 2px 18px; align-items: center; font-size: 26px; line-height: 1.15; }
+.content .rows b, .content .legend b, .content .legend span + span + span { text-align: right; }
+.content .track { height: 24px; }
+.content .rows b { white-space: nowrap; }
+.content .bar { position: relative; height: 100%; border-radius: 0 4px 4px 0; }
+.content .bar.negative { border-radius: 4px 0 0 4px; }
+.content .plot .note { font-size: 20px; }
+.content .donut { display: flex; align-items: center; gap: 48px; }
+.content .donut .ring { flex: none; width: 350px; }
+.content .single .rows, .content .single .donut { height: 100%; }
+.content .single .ring { width: auto; height: 100%; max-height: 350px; aspect-ratio: 1; }
+.content .single .more > * { height: auto; }
+.content .single .more .ring { width: 350px; height: auto; }
+.content .legend { flex: 1; min-width: 0; margin: auto 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-auto-rows: minmax(min-content, 40px); gap: 2px 16px; align-items: center; font-size: 26px; line-height: 1.15; }
 .content .notice { margin: auto; padding: 0 60px; text-align: center; font-size: 40px; font-weight: 500; }
 .content .notice .dots { animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .35; } }

@@ -3,10 +3,13 @@ nest_hub_show_content:
   alias: Auf dem Display anzeigen
   description: >-
     Zeigt etwas auf dem Display im Wohnzimmer (Nest Hub): ein Rezept, eine
-    Liste, eine Tabelle, einen Vergleich oder einen Text. Benutze das immer,
-    wenn etwas gezeigt oder angezeigt werden soll, zum Beispiel "Such mir ein
-    Rezept für Lasagne und zeig es mir an", "Zeig mir das mal an" oder "Zeig
-    mir einen Vergleich der beiden". Der Inhalt wird im Hintergrund gesucht und
+    Liste, eine Tabelle, einen Vergleich, einen Text, ein Bild aus dem Web
+    (Person, Ort, Tier, Produkt, Gericht, alles) oder ein Diagramm, auch mit Messwerten aus dem Haus wie
+    Stromverbrauch, Solarertrag und Temperaturen. Benutze das immer, wenn etwas
+    gezeigt oder angezeigt werden soll, zum Beispiel "Such mir ein Rezept für
+    Lasagne und zeig es mir an", "Zeig mir das mal an", "Zeig mir ein Bild von
+    ihm", "Mach mir dazu ein Diagramm" oder "Zeig mir den Stromverbrauch von
+    heute". Du brauchst dafür selbst weder Bilder noch Messwerte. Der Inhalt wird im Hintergrund gesucht und
     aufbereitet: Such ihn nicht selbst und lies ihn nicht vor.
   icon: mdi:tablet-dashboard
   mode: queued
@@ -16,8 +19,9 @@ nest_hub_show_content:
       description: >-
         Was angezeigt werden soll, vollständig und ohne Bezug auf das Gespräch
         verständlich: Thema mit Namen, gewünschte Form und Angaben wie die
-        Personenzahl. Nicht "das" oder "die beiden", sondern zum Beispiel
-        "Vergleich von Wärmepumpe und Gasheizung als Tabelle".
+        Personenzahl oder der Zeitraum. Nicht "das", "ihm" oder "die beiden",
+        sondern zum Beispiel "Vergleich von Wärmepumpe und Gasheizung als
+        Tabelle" oder "Bild des Schauspielers Christoph Maria Herbst".
       required: true
       selector:
         text:
