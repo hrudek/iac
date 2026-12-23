@@ -337,6 +337,26 @@ Heating: each Versatile Thermostat device is "Heizung" (alias "Thermostat" on it
 
 Two Shelly 1PM Mini Gen3 in area `stairwell`: "Treppenlicht" (hostname `switch-1st-stairs-down`, upper floor) carries the light (~96 W); the automation "Stairs light (1st stairs down): auto-off after 2 min" (`automation.auto_off`) switches it off 2 minutes after it turns on (the Shellys have no auto-off of their own). "Treppentaster unten" (hostname `switch-gf-stairs-up`, ground floor) carries no load and only reports its wall button. The automation "Stairs switch: 'up' toggles 1st-stairs-down light" (`automation.trigger_switch_1st_stairs_down`) toggles the upper relay whenever the lower one changes, so the lower relay's state says nothing about the light. `light.stairwell` "Treppenlicht" wraps the upper relay; both relays are hidden and not exposed.
 
+## Electricity meter sensors
+
+The electricity meter (Tasmota SML) feeds `sensor.tasmota_sml_total_in` and `sensor.tasmota_sml_power_curr`. Dashboards and the energy dashboard use guarded template sensors instead:
+
+| Entity | Where | Available when |
+|---|---|---|
+| `sensor.power_meter_consumption` | `template:` in `/config/configuration.yaml` | the reading is between a floor just below the current meter reading and 100000 kWh, and at most 1 kWh below or 5 kWh above the previous value |
+| `sensor.electricity_meter_consumption_clean` | UI template helper "Stromzähler Verbrauch Clean", used by the energy dashboard | `sensor.power_meter_consumption` is numeric (passthrough) |
+| `sensor.power_return_to_grid` | `template:`; integrated by `sensor.energy_return_to_grid` | the power is numeric and within ±45000 W |
+
+- Rule: a bad reading makes the sensor `unavailable`, never 0. No `float(0)` in the `state` of a meter sensor: with `total_increasing`, a drop to 0 counts as a meter reset, and the next good reading adds the whole meter reading to the consumption.
+- Corrupt SML readings matter as much as outages: the meter has sent `0`, `999.999` and values above 10^11 kWh, and power values far beyond the house connection. `999.999` can follow directly after an outage, when there is no previous value to compare with; only the floor catches it.
+- After a rejected or missing reading the sensor stays `unavailable` for at least 30 s. HA renders the template again on the sensor's own change to `unavailable`, and without the wait it would accept the same bad value at once. Then only floor and ceiling apply, so the sensor cannot get stuck. A wrong value between floor and ceiling that lasts longer than 30 s still gets through.
+- **Meter swap:** set the floor in the `availability` template just below the new meter's reading, otherwise the sensor stays `unavailable`. The first reading of the new meter then counts as a reset or a jump; correct the sum as below.
+- Do not change the unit or other settings of the Tasmota sensors: that changes their statistics.
+
+To change a template, back up the file (`cp -p /config/configuration.yaml /config/configuration.yaml.bak-$(date +%Y%m%d-%H%M%S)`), edit it, run Developer tools → YAML → Check configuration, then reload template entities; no restart needed. Test it first in a local container of the same HA version: put the `template:` block in its `configuration.yaml`, rename the entity with unique_id `energy_used` to `sensor.power_meter_consumption` (a new HA derives another id from the name), set the source states with `POST /api/states/<entity>` and check normal values, `unavailable`, `unknown`, `0`, `999.999`, a huge value, a small dip, a jump, a template reload and a restart. For `sum`, let the outage cross a 5-minute and an hour boundary and read `recorder/statistics_during_period`.
+
+The guard does not repair past statistics. Make an HA backup first, then correct the wrong hour under Developer tools → Statistics (the ramp icon of the entity) or with the WebSocket command `recorder/adjust_sum_statistics`. The cost sensor `sensor.electricity_meter_consumption_clean_cost` has its own statistics and needs its own correction.
+
 ## Google Calendar
 
 Core Google Calendar integration, read/write (`google.create_event` works). The OAuth client lives in the calendar owner's Google Cloud project: Web application, redirect `https://my.home-assistant.io/redirect/oauth`, app **published** (in *Testing* the token expires after 7 days). Client ID and secret are in Deadbolt (item `5053`, Google Calendar OAuth: username and password) and HA's application credential "Google Calendar".
