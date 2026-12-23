@@ -359,9 +359,46 @@ Every push goes through `pyscript.notify_persons` ([`notify_persons.py`](../../k
     persons: [person.henry]   # optional
 ```
 
-- Senders: [`waschmaschine-fertig.yaml`](../../kubernetes/apps/homeassistant/config/automations/waschmaschine-fertig.yaml) (all persons) and [`erinnerung-faellig.yaml`](../../kubernetes/apps/homeassistant/config/automations/erinnerung-faellig.yaml) (Henry). The doorbell is announced on the Echo Dot; Ring's own app pushes the ring itself.
+- Senders: [`waschmaschine-fertig.yaml`](../../kubernetes/apps/homeassistant/config/automations/waschmaschine-fertig.yaml) (all persons), [`erinnerung-faellig.yaml`](../../kubernetes/apps/homeassistant/config/automations/erinnerung-faellig.yaml) (Henry) and [`gas-meter-total-lost.yaml`](../../kubernetes/apps/homeassistant/config/automations/gas-meter-total-lost.yaml) (Henry). The doorbell is announced on the Echo Dot; Ring's own app pushes the ring itself.
 - A device belongs to the person whose HA account the app logged in with, not to the person's `device_trackers`. A tablet logged in with a shared account goes to that account's person.
 - Install: copy the file to `/config/pyscript/` (pyscript reloads on change); needs `allow_all_imports` and `hass_is_global`. Check with `pyscript.notify_persons` `dry_run: true` (Developer tools → Actions, "Antwort zurückgeben").
+
+## Gas meter
+
+A Tasmota reader on the meter (`10.8.30.27`) counts pulses of 0.01 m³ as `sensor.tasmota_counter_c1`. [`gas-meter-accumulate.yaml`](../../kubernetes/apps/homeassistant/config/automations/gas-meter-accumulate.yaml) adds each increase since `input_number.gas_last_counter` to `input_number.gas_total`. `sensor.gas_meter_total` publishes the total to the Energy dashboard; it lives in `/config/configuration.yaml`:
+
+```yaml
+template:
+  - sensor:
+      - name: "Gas Meter Total"
+        unique_id: gas_meter_total
+        unit_of_measurement: "m³"
+        device_class: gas
+        state_class: total_increasing
+        availability: "{{ states('input_number.gas_total') | float(0) > 0 }}"
+        state: "{{ states('input_number.gas_total') }}"
+```
+
+- `gas_total` is a UI helper (0–1000000, step 0.01, m³), `gas_last_counter` a YAML helper in `configuration.yaml` (0–10000000, step 1). Neither may get `initial`: it would reset them on every restart.
+- Pulses that arrive while HA is down are added with the first raw update after the start. Never sync `gas_last_counter` to the raw counter at start: that discards them.
+- `gas_last_counter` at 0 means its restore was lost: the next raw update sets it without counting, so the pulses in between are missing. Recalibrate.
+- `gas_total` unavailable or 0: the sensor is unavailable (a published 0 would book the whole reading as consumption later), counting stops, and [`gas-meter-total-lost.yaml`](../../kubernetes/apps/homeassistant/config/automations/gas-meter-total-lost.yaml) sends Henry a push after one minute, and again after each restart until it is fixed.
+- After a power loss the reader goes back to its midnight value. The automation then only moves `gas_last_counter`. Lost are at most the pulses since the reader's last report plus those while it was off. `TelePeriod` is 60 s since 2026-12-23.
+- Install: replace the automations by `id` in `/config/automations.yaml` (back it up first, see [Update the automation](#update-the-automation)), then reload automations; after a change to the sensor, reload template entities.
+
+### Recalibrate
+
+`total_increasing` books every jump of the sensor as consumption, so a correction has two parts:
+
+1. Read the meter. If `gas_last_counter` differs from `sensor.tasmota_counter_c1`, set it to the raw value first. Then set `input_number.gas_total` to the reading (Developer tools → Actions → `input_number.set_value`). Note the jump (new minus old total).
+2. Wait for the next 5-minute statistics run, then send over the WebSocket API, with the start of the 5-minute period that contains the jump:
+
+```json
+{"type": "recorder/adjust_sum_statistics", "statistic_id": "sensor.gas_meter_total",
+ "start_time": "<5-minute start, UTC>", "adjustment": -12.34, "adjustment_unit_of_measurement": "m³"}
+```
+
+Sums corrected this way so far (UTC): 2026-04-13 18:00 (-5050) and 19:00 (-4915.11), 2026-05-29 13:00 (-56.15), 2026-12-23 15:30 (-4587).
 
 ## Samsung washer (LocalThings)
 

@@ -1,0 +1,24 @@
+---
+- id: gas_meter_total_lost
+  alias: Gas meter total lost
+  description: >-
+    Tells Henry when the persistent gas total is unavailable or 0, for example
+    after a lost restore. Counting stops until the total is set again.
+    Source: kubernetes/apps/homeassistant/config/automations/gas-meter-total-lost.yaml
+  mode: single
+  max_exceeded: silent
+  triggers:
+    - trigger: template
+      value_template: "{{ states('input_number.gas_total') | float(0) <= 0 }}"
+    # A template trigger does not fire when the total is already lost at startup.
+    - trigger: homeassistant
+      event: start
+  actions:
+    - delay: '00:01:00'
+    - condition: template
+      value_template: "{{ states('input_number.gas_total') | float(0) <= 0 }}"
+    - action: pyscript.notify_persons
+      data:
+        title: Gaszähler-Stand verloren
+        message: Home Assistant zählt kein Gas mehr. Bitte den Stand vom Zähler ablesen und neu setzen.
+        persons: [person.henry]

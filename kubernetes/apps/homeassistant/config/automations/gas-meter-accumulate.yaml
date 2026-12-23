@@ -1,0 +1,39 @@
+---
+- id: '1762794001001'
+  alias: Gas meter accumulate total
+  description: >-
+    Adds the pulses since the last seen raw counter to the persistent gas total.
+    Writes nothing while a helper is unavailable or the total is lost, so the
+    next raw update catches up.
+    Source: kubernetes/apps/homeassistant/config/automations/gas-meter-accumulate.yaml
+  mode: queued
+  triggers:
+    - trigger: state
+      entity_id: sensor.tasmota_counter_c1
+  conditions:
+    - condition: template
+      value_template: "{{ trigger.to_state is not none and is_number(trigger.to_state.state) }}"
+  actions:
+    - condition: template
+      value_template: >-
+        {{ is_number(states('input_number.gas_last_counter'))
+           and states('input_number.gas_total') | float(0) > 0 }}
+    - variables:
+        current_raw: "{{ trigger.to_state.state | float }}"
+        last_raw: "{{ states('input_number.gas_last_counter') | float }}"
+    # A baseline of 0 is a lost restore. A lower raw value is the reader going
+    # back to its midnight value after a power loss. Both only move the baseline.
+    - if:
+        - condition: template
+          value_template: "{{ 0 < last_raw < current_raw }}"
+      then:
+        - action: input_number.set_value
+          target:
+            entity_id: input_number.gas_total
+          data:
+            value: "{{ (states('input_number.gas_total') | float + (current_raw - last_raw) * 0.01) | round(2) }}"
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.gas_last_counter
+      data:
+        value: "{{ current_raw }}"
