@@ -3,14 +3,17 @@ nest_hub_show_todo_list:
   alias: Einkaufsliste oder To-dos anzeigen
   description: >-
     Zeigt die offenen Einträge der Einkaufsliste oder der Erinnerungen (To-dos)
-    auf dem Display im Wohnzimmer (Nest Hub). Benutze das immer, wenn jemand
-    eine dieser Listen sehen will ("zeig", "anzeigen", "aufs Display"), zum
-    Beispiel "Zeig mir die Einkaufsliste", "Zeig mir meine To-dos an", "Zeig mir
-    meine Erinnerungen" oder "Was steht auf der Einkaufsliste? Zeig sie mir".
-    Das System liest die Einträge selbst: Ruf sie vorher nicht ab und lies sie
-    nicht vor. Nicht für Fragen ohne "zeig" wie "Was steht auf der
-    Einkaufsliste?", die beantwortest du selbst, und nicht zum Eintragen,
-    Abhaken oder Löschen.
+    auf dem Display im Wohnzimmer (Nest Hub). Benutze das nur, wenn jemand
+    ausdrücklich sagt, dass die Liste gezeigt oder angezeigt werden soll
+    ("zeig", "anzeigen", "aufs Display"), zum Beispiel "Zeig mir die
+    Einkaufsliste", "Zeig mir meine To-dos an", "Zeig mir meine Erinnerungen"
+    oder "Was steht auf der Einkaufsliste? Zeig sie mir". Das System liest die
+    Einträge dann selbst: Ruf sie vorher nicht ab und lies sie nicht vor.
+    Fragen ohne "zeig" sind kein Auftrag zum Anzeigen: Bei "Welche To-dos habe
+    ich?", "Was steht auf meiner To-do-Liste?", "Habe ich noch Erinnerungen?"
+    oder "Was steht auf der Einkaufsliste?" benutzt du das nicht, sondern rufst
+    die Einträge ab und antwortest mit Worten. Auch nicht zum Eintragen, Abhaken
+    oder Löschen.
   icon: mdi:format-list-checks
   mode: queued
   fields:
