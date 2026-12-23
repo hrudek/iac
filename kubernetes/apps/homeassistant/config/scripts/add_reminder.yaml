@@ -43,7 +43,7 @@ add_reminder:
           {% set at = as_datetime((day or today) ~ ' ' ~ (clock or '00:00'), none) %}
           {% if not day and not clock %}none
           {% elif at is none %}invalid
-          {% elif not clock %}{{ 'past' if day < today else day }}
+          {% elif not clock %}{{ 'past' if at.date() < now().date() else at.date() }}
           {% else %}
             {% set at = at | as_local %}
             {% if not day and at <= now() %}
