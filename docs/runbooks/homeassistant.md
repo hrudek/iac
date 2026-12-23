@@ -86,7 +86,7 @@ Core integration, logged in with the Amazon account; Amazon's 2FA must use an au
 
 ### Gemini Live
 
-Custom integration [ha-gemini-live](https://github.com/matt123p/ha-gemini-live) (`gemini_live`), v1.0.14, tag commit `1a3c1cea6a7b17957125c12921a397211d4dd61f`. The audio after the wake word goes straight to the Google model `gemini-4-live`, which listens, calls the Assist tools and speaks the answer; there is no separate speech-to-text or text-to-speech.
+Custom integration [ha-gemini-live](https://github.com/matt123p/ha-gemini-live) (`gemini_live`), v1.0.14, commit `8cb29eaac0184cfdf6063576327b551e55aa9e2d`. The audio after the wake word goes straight to the Google model `gemini-4-live`, which listens, calls the Assist tools and speaks the answer; there is no separate speech-to-text or text-to-speech.
 
 - **Pipeline**: `stt.gemini_live`, `conversation.gemini_live` and `tts.gemini_live` only work together. `prefer_local_intents` must be off and no `tts_voice` set. The custom sentences below therefore do not apply, and there is no fallback without internet or when the Gemini API fails.
 - **Options** (Gemini Live → Configure): `speech_language` `de` (`de-DE` is rejected), voice `Sulafat`, thinking `minimal`, Google Search on, follow-up only after a question, response timeout 15 s, `transcribe_gemini` off, LLM API "Assist". The German system prompt is in the same dialog: short answers, only "Okay." after switching, a bare room means its lights, "Wie bitte?" when nothing was understood.
@@ -134,7 +134,7 @@ The German prompt asks for short plain-text answers and only "Okay." after switc
 
 ### Satellite
 
-Device "Echo Dot" (area `living_room`), ESPHome integration at `10.8.30.103:26053`, `assist_satellite.echo_dot_3_9c7387_assist_satellit`, wake word "Alexa" on the device. Commands for devices in the same area are answered with a tone instead of speech. Settings page `http://10.8.30.103:28931` (login by pressing the action button):
+Device "Echo Dot" (area `living_room`), ESPHome integration at `10.8.30.103:26053`, `assist_satellite.echo_dot_3_9c7387_assist_satellit`, wake word "Alexa" on the device. With "Claude (de)", locally handled commands for devices in the same area are answered with a tone instead of speech; Gemini Live always speaks. Settings page `http://10.8.30.103:28931` (login by pressing the action button):
 
 | Setting | Value |
 |---|---|
@@ -168,7 +168,7 @@ firebase-messaging 0.4.5, shipped with HA 2026.12, fails on Ring pushes (`binasc
 
 [`voice_debug.py`](../../kubernetes/apps/homeassistant/config/pyscript/voice_debug.py) keeps pipeline runs in `/config/voice_debug/`:
 
-- `assist.log` (rotated at 5 MB, 9 old files): the `assist_pipeline` debug lines (transcript as `speech-to-text result`, VAD timing) and, as `voice_debug.chat` JSON per conversation id, the request, the answer and every tool call with its result. With Gemini Live the text of the answer is missing (`transcribe_gemini` off).
+- `assist.log` (rotated at 5 MB, 9 old files): the `assist_pipeline` debug lines (transcript as `speech-to-text result`, VAD timing) and, as `voice_debug.chat` JSON per conversation id, the request, the answer and every tool call with its result. With Gemini Live only the request is logged: tool calls never appear, the text of the answer is missing because `transcribe_gemini` is off.
 - `recordings/<device_id>/<pipeline>/<run>/01_stt-*.wav` (16 kHz mono): the audio after the wake word. `configuration.yaml` sets `assist_pipeline: debug_recording_dir: /config/voice_debug/recordings` (needs a restart). The script deletes the oldest runs every hour while the recordings exceed 1 GB.
 
 Install: copy the script to `/config/pyscript/` (pyscript reloads on file change). Fetch: `kubectl -n homeassistant exec deploy/homeassistant -- tar -C /config -cf - voice_debug > voice_debug.tar`. Turn off: delete the script and the `assist_pipeline:` block, restart HA, delete `/config/voice_debug`.
