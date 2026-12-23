@@ -10,9 +10,9 @@ services:
       - --repo={{ parakeet_stt_repo }}
       - --revision={{ parakeet_stt_revision }}
       - --threads={{ parakeet_stt_threads }}
-{% if parakeet_stt_openai_model %}
-      - --openai-model={{ parakeet_stt_openai_model }}
-      - --openai-timeout={{ parakeet_stt_openai_timeout }}
+{% if parakeet_stt_gemini_model %}
+      - --gemini-model={{ parakeet_stt_gemini_model }}
+      - --gemini-timeout={{ parakeet_stt_gemini_timeout }}
 {% endif %}
 {% for word in parakeet_stt_strip_prefixes %}
       - --strip-prefix={{ word }}
@@ -25,8 +25,8 @@ services:
     cpus: {{ parakeet_stt_threads }}
     mem_limit: {{ parakeet_stt_memory }}
     restart: unless-stopped
-{% if parakeet_stt_openai_model %}
-    env_file: openai.env
+{% if parakeet_stt_gemini_model %}
+    env_file: gemini.env
 {% endif %}
     volumes:
       - models:/data

@@ -10,9 +10,9 @@ parakeet_stt_prompt: >-
   Galerie, Treppenhaus, Ankleidezimmer, Hauswirtschaftsraum, Gäste-WC, Waschraum,
   Badezimmer, Lichterkette, Deckenlicht, Stehlampe, Wandleuchte, Treppenlicht,
   Esstisch, Rollo, Heizung, Klimaanlage, Staubsauger, Timer, Minuten an, aus.
-parakeet_stt_openai_model: gpt-transcribe
-parakeet_stt_openai_timeout: 4
-parakeet_stt_openai_key: "{{ lookup('ansible.builtin.env', 'OPENAI_API_KEY') }}"
+parakeet_stt_gemini_model: gemini-transcribe-1
+parakeet_stt_gemini_timeout: 4
+parakeet_stt_gemini_key: "{{ lookup('ansible.builtin.env', 'GEMINI_API_KEY') }}"
 parakeet_stt_repo: Systran/faster-whisper-small
 parakeet_stt_revision: 536b0662742c02347bc0e980a01041f333bce120
 parakeet_stt_sha256sums:

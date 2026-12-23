@@ -1,5 +1,6 @@
 import argparse
 import asyncio
+import base64
 import hashlib
 import io
 import json
@@ -8,7 +9,6 @@ import os
 import re
 import time
 import urllib.request
-import uuid
 import wave
 from functools import partial
 from importlib.metadata import version
@@ -66,7 +66,7 @@ def fetch_model(repo: str, revision: str, sums: dict[str, str], data_dir: Path) 
     return model_dir
 
 
-def openai_transcriber(model: str, key: str, language: str, prompt: str | None, timeout: float):
+def gemini_transcriber(model: str, key: str, language: str, vocabulary: list[str], timeout: float):
     def transcribe(pcm: bytes) -> str:
         wav = io.BytesIO()
         with wave.open(wav, "wb") as out:
@@ -74,25 +74,26 @@ def openai_transcriber(model: str, key: str, language: str, prompt: str | None, 
             out.setsampwidth(2)
             out.setframerate(SAMPLE_RATE)
             out.writeframes(pcm)
-        boundary = uuid.uuid4().hex
-        fields = {"model": model, "language": language, "response_format": "json"}
-        if prompt:
-            fields["prompt"] = prompt
-        body = b"".join(
-            f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode()
-            for name, value in fields.items()
-        )
-        body += (
-            f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="audio.wav"\r\n'
-            "Content-Type: audio/wav\r\n\r\n"
-        ).encode() + wav.getvalue() + f"\r\n--{boundary}--\r\n".encode()
+        audio = {"type": "audio", "data": base64.b64encode(wav.getvalue()).decode(), "mime_type": "audio/wav"}
+        body = {
+            "model": model,
+            "store": False,
+            "input": [audio],
+            "generation_config": {
+                "transcription_config": {"language_codes": [language], "custom_vocabulary": vocabulary}
+            },
+        }
         request = urllib.request.Request(
-            "https://api.openai.com/v1/audio/transcriptions",
-            data=body,
-            headers={"Authorization": f"Bearer {key}", "Content-Type": f"multipart/form-data; boundary={boundary}"},
+            "https://generativelanguage.googleapis.com/v1beta/interactions",
+            data=json.dumps(body).encode(),
+            headers={"x-goog-api-key": key, "Content-Type": "application/json"},
         )
         with urllib.request.urlopen(request, timeout=timeout) as response:
-            return json.load(response)["text"]
+            result = json.load(response)
+        if result["status"] != "completed":
+            raise RuntimeError(f"Gemini status {result['status']}")
+        # For silence and noise the API leaves out "steps".
+        return "".join(part.get("text", "") for step in result.get("steps", []) for part in step.get("content", []))
     return transcribe
 
 
@@ -141,9 +142,9 @@ class Handler(AsyncEventHandler):
         text, source = None, "local"
         if self.cloud:
             try:
-                text, source = tidy(await loop.run_in_executor(None, self.cloud, pcm)), "openai"
+                text, source = tidy(await loop.run_in_executor(None, self.cloud, pcm)), "gemini"
             except Exception as error:
-                _LOGGER.warning("OpenAI failed after %.2f s, using the local model: %r", time.monotonic() - start, error)
+                _LOGGER.warning("Gemini failed after %.2f s, using the local model: %r", time.monotonic() - start, error)
         if text is None:
             async with self.lock:
                 text = tidy(await loop.run_in_executor(None, self.decode, samples))
@@ -174,13 +175,13 @@ async def main() -> None:
     parser.add_argument("--sha256", action="append", required=True, metavar="FILE=HASH")
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--language", default="de")
-    parser.add_argument("--prompt", help="Text that steers recognition towards these words (rooms, devices)")
+    parser.add_argument("--prompt", help="Comma-separated words to steer recognition towards (rooms, devices)")
     parser.add_argument(
         "--strip-prefix", action="append", default=[], metavar="WORD",
         help="Word removed from the start of a transcript, such as the wake word the satellite sends along",
     )
-    parser.add_argument("--openai-model", help="Transcribe with this OpenAI model first; key in OPENAI_API_KEY")
-    parser.add_argument("--openai-timeout", type=float, default=4.0, help="Seconds before the local model takes over")
+    parser.add_argument("--gemini-model", help="Transcribe with this Gemini model first; key in GEMINI_API_KEY")
+    parser.add_argument("--gemini-timeout", type=float, default=4.0, help="Seconds before the local model takes over")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
@@ -193,8 +194,8 @@ async def main() -> None:
             AsrProgram(
                 name="parakeet-wyoming",
                 description=(
-                    f"OpenAI {args.openai_model}, whisper as fallback"
-                    if args.openai_model
+                    f"Gemini {args.gemini_model}, whisper as fallback"
+                    if args.gemini_model
                     else "whisper speech-to-text"
                 ),
                 attribution=Attribution(name="SYSTRAN", url="https://github.com/SYSTRAN/faster-whisper"),
@@ -214,11 +215,12 @@ async def main() -> None:
         ]
     )
     cloud = None
-    if args.openai_model:
-        if not (key := os.environ.get("OPENAI_API_KEY")):
-            raise SystemExit("--openai-model needs OPENAI_API_KEY")
-        cloud = openai_transcriber(args.openai_model, key, args.language, args.prompt, args.openai_timeout)
-        _LOGGER.info("OpenAI %s first, whisper as fallback", args.openai_model)
+    if args.gemini_model:
+        if not (key := os.environ.get("GEMINI_API_KEY")):
+            raise SystemExit("--gemini-model needs GEMINI_API_KEY")
+        vocabulary = [term.strip(" .") for term in (args.prompt or "").split(",")]
+        cloud = gemini_transcriber(args.gemini_model, key, args.language, vocabulary, args.gemini_timeout)
+        _LOGGER.info("Gemini %s first, whisper as fallback", args.gemini_model)
     _LOGGER.info("Ready on %s", args.uri)
     server = AsyncServer.from_uri(args.uri)
     await server.run(partial(Handler, info, decode, cloud, asyncio.Lock(), prefix_pattern(args.strip_prefix)))

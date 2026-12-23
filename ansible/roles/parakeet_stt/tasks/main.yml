@@ -16,22 +16,22 @@
     mode: "0644"
   loop: [Dockerfile, server.py]
 
-- name: Check that the OpenAI key was passed in
+- name: Check that the Gemini key was passed in
   ansible.builtin.assert:
-    that: parakeet_stt_openai_key | length > 0
-    fail_msg: Run the playbook under deadbolt run --env OPENAI_API_KEY=… or set parakeet_stt_openai_model to ''.
+    that: parakeet_stt_gemini_key | length > 0
+    fail_msg: Run the playbook under deadbolt run --env GEMINI_API_KEY=… or set parakeet_stt_gemini_model to ''.
     quiet: true
-  when: parakeet_stt_openai_model | length > 0
+  when: parakeet_stt_gemini_model | length > 0
 
-- name: Write the OpenAI key
+- name: Write the Gemini key
   ansible.builtin.copy:
-    content: "OPENAI_API_KEY={{ parakeet_stt_openai_key }}\n"
-    dest: "{{ parakeet_stt_dir }}/openai.env"
+    content: "GEMINI_API_KEY={{ parakeet_stt_gemini_key }}\n"
+    dest: "{{ parakeet_stt_dir }}/gemini.env"
     owner: root
     group: root
     mode: "0600"
   no_log: true
-  when: parakeet_stt_openai_model | length > 0
+  when: parakeet_stt_gemini_model | length > 0
 
 - name: Render the compose file
   ansible.builtin.template:
@@ -54,3 +54,8 @@
     project_src: "{{ parakeet_stt_dir }}"
     state: present
     build: never
+
+- name: Remove the unused OpenAI key
+  ansible.builtin.file:
+    path: "{{ parakeet_stt_dir }}/openai.env"
+    state: absent
