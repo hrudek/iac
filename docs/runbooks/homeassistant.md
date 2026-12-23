@@ -152,6 +152,15 @@ The bar with Start, Licht, Rollläden, Sauger and Wäsche, one item per view: a 
   4. Reload the browser and **fully quit and restart the companion app** on every device. An open app gets a new dashboard configuration live but keeps the old module until it restarts; the two then do not match, for example pop-ups lie under the Duo's system bar.
 - **Go back**: restore the saved configuration of `home-dash` first, then the old resource URL, and restart the apps. Delete the dashboard `navbar-card-templates` only when no card uses the template any more.
 
+The HA header is always hidden by [kiosk-mode](https://github.com/NemesisRE/kiosk-mode) (16.1.0), configured at the top of the raw configuration of `home-dash`:
+
+```yaml
+kiosk_mode:
+  hide_header: true
+```
+
+To get the header back once, for example to edit by hand, open `/home-dash/home?disable_km`. Do not use `mobile_settings` for this: kiosk-mode checks the width only once, when the dashboard loads, so an app started on the open Duo (951px, limit 812px) kept the header after folding.
+
 How the Duo is detected: its system bar reaches the page as a safe-area inset of 84px on **one** side. A normal iPhone in landscape has insets on both sides, a desktop has none, so the CSS asks for more than 70px on one side and less than 20px on the other. Measured on the iPhone Duo simulator (iOS 27.2) in a web view set up like the companion app's (edge to edge, no navigation container):
 
 | Posture | Viewport | Top | Right | Bottom | Left |
