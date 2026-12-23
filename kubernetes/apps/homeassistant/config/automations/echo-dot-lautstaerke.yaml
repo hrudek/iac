@@ -2,7 +2,7 @@
 - id: '1797940800417'
   alias: 'Echo Dot: Lautstärke nach dem Start'
   description: >-
-    Setzt den Echo Dot Wohnzimmer auf 75 % Lautstärke, sobald er nach Stromausfall oder Neustart wieder da ist.
+    Setzt den Echo Dot Wohnzimmer auf 70 % Lautstärke, sobald er nach Stromausfall oder Neustart wieder da ist.
     Quelle: kubernetes/apps/homeassistant/config/automations/echo-dot-lautstaerke.yaml
   mode: restart
   triggers:
@@ -19,4 +19,4 @@
       target:
         entity_id: media_player.echo_dot_3_9c7387_media_player
       data:
-        volume_level: 0.75
+        volume_level: 0.7
