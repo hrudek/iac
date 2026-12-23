@@ -29,6 +29,8 @@ const ECHO_DOT = {
 const TIMER_POLL_MS = 10000;
 const CALENDAR = "calendar.familie_partner";
 const DAYS_AHEAD = 21;
+const CONTENT = "sensor.nest_hub_content";
+const CONTENT_POLL_MS = 3000;
 const POLL_MS = 60000;
 const WASTE = {
   "Gelber Sack": { title: "Gelber Sack", color: "#df8e1d" },
@@ -36,6 +38,7 @@ const WASTE = {
   Restabfall: { title: "Restmüll", color: "#5c5f77" },
 };
 const WASTE_POLL_MS = 3600000;
+const WASHER_DONE = "🧺 Wäsche fertig";
 
 const WEEKDAYS = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
@@ -64,6 +67,9 @@ let waste = [];
 let wasteAt = 0;
 let lastOk = 0;
 let timers = [];
+let content = null;
+let shownContent = "";
+let dismissed = "";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
@@ -286,6 +292,98 @@ function tickTimers() {
   }
 }
 
+function node(tag, className, text) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text) el.textContent = text;
+  return el;
+}
+
+function tableRow(cells, tag) {
+  const tr = node("tr");
+  tr.append(...cells.map((c) => node(tag, "", c)));
+  return tr;
+}
+
+const BLOCKS = {
+  text: (b) => node("p", "", b.text),
+  list: (b) => markedList("ul", b.items, () => "•"),
+  steps: (b) => markedList("ol", b.items, (i) => String(i + 1)),
+  ingredients: (b) => blockTable(b),
+  table: (b) => blockTable(b),
+};
+
+function markedList(tag, items, mark) {
+  const list = node(tag);
+  list.append(...items.map((text, i) => {
+    const li = node("li");
+    li.append(node("span", "mark", mark(i)), node("span", "", text));
+    return li;
+  }));
+  return list;
+}
+
+function blockTable(b) {
+  const table = node("table");
+  if (b.columns && b.columns.length) table.append(tableRow(b.columns, "th"));
+  table.append(...b.rows.map((cells) => tableRow(cells, "td")));
+  return table;
+}
+
+function contentColumn(className, blocks) {
+  const column = node("div", "scroll " + className);
+  column.append(...blocks.map((b) => {
+    const el = node("div", "block " + b.type);
+    if (b.heading) el.append(node("h2", "", b.heading));
+    el.append(BLOCKS[b.type](b));
+    return el;
+  }));
+  return column;
+}
+
+function contentBody({ state, attributes: a }) {
+  if (state === "ready") {
+    const blocks = a.blocks.filter((b) => BLOCKS[b.type]);
+    const aside = blocks.filter((b) => b.type === "ingredients");
+    const rest = blocks.filter((b) => b.type !== "ingredients");
+    return aside.length && rest.length
+      ? [contentColumn("ingredients", aside), contentColumn("", rest)]
+      : [contentColumn("", blocks)];
+  }
+  const notice = node("div", "notice", state === "error" ? a.title : "");
+  if (state === "preparing") notice.append(node("div", "dots", "Wird vorbereitet …"));
+  return [notice];
+}
+
+function renderContent() {
+  const a = content && content.attributes;
+  const visible = Boolean(a && a.id && a.id !== dismissed && a.expires > Date.now());
+  $("content").hidden = !visible;
+  if (!visible) {
+    shownContent = "";
+    return;
+  }
+  const key = a.id + content.state;
+  if (key === shownContent) return;
+  shownContent = key;
+  $("content-title").textContent = content.state === "error" ? "" : a.title;
+  $("content-subtitle").textContent = a.subtitle || "";
+  $("content-body").replaceChildren(...contentBody(content));
+}
+
+async function loadContent() {
+  const r = await fetch("/api/states/" + CONTENT, { cache: "no-store" });
+  if (r.ok) content = await r.json();
+  else if (r.status === 404) content = null;
+  renderContent();
+}
+
+function dismissContent() {
+  dismissed = content.attributes.id;
+  renderContent();
+  fetch("/dismiss/" + dismissed, { method: "POST" }).catch(() => {});
+}
+
 function renderAlerts(t) {
   const pills = [];
   if (st("living") === "on") pills.push(["", "🪟 Wohnbereich offen"]);
@@ -297,7 +395,7 @@ function renderAlerts(t) {
     const end = new Date(st("washerEnd"));
     pills.push(["info", "🧺 Wäsche läuft" + (end > t ? " · bis " + hm(end) : "")]);
   } else if (st("washer") === "pause") pills.push(["info", "🧺 Waschmaschine pausiert"]);
-  else if (st("washerDone") === "on") pills.push(["ok", "🧺 Wäsche fertig"]);
+  else if (st("washerDone") === "on") pills.push(["ok", WASHER_DONE]);
   if (Date.now() - lastOk > 5 * POLL_MS) pills.push(["off", "Keine Verbindung zu Home Assistant"]);
   return renderTimers(t) + pills.map(([c, txt]) => '<div class="pill ' + c + '">' + esc(txt) + "</div>").join("");
 }
@@ -314,6 +412,8 @@ function render() {
     '<div class="mini" style="--c:' + s.type.color + '"><div class="w">' + shortDate(s.start) + '</div><div class="k">' +
     esc(s.type.name) + '</div><div class="tm">' + esc(shiftTime(s)) + "</div></div>").join("");
   $("alerts").innerHTML = renderAlerts(t);
+  $("content-alerts").innerHTML = renderTimers(t) +
+    (st("washerDone") === "on" ? '<div class="pill ok">' + WASHER_DONE + "</div>" : "");
   const note = (st("love") || "").replace(/^[\s❤️♥]+|[\s❤️♥]+$/gu, "");
   const love = $("love");
   love.classList.toggle("long", note.length > 70);
@@ -339,3 +439,7 @@ setInterval(load, POLL_MS);
 loadTimers();
 setInterval(() => loadTimers().catch(() => {}), TIMER_POLL_MS);
 setInterval(tickTimers, 1000);
+$("content-close").addEventListener("click", dismissContent);
+loadContent().catch(() => {});
+setInterval(() => loadContent().catch(() => {}), CONTENT_POLL_MS);
+setInterval(renderContent, 1000);
