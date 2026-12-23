@@ -200,11 +200,11 @@ Speech services, added in HA as Wyoming Protocol integrations:
 
 | Service | Host:port | Model |
 |---|---|---|
-| `parakeet-stt` (STT, `stt.parakeet_wyoming`) | `10.8.10.20:10300` (devbox, Docker) | OpenAI `gpt-transcribe` (cloud); local Whisper `small` int8 (faster-whisper) as fallback |
+| `parakeet-stt` (STT, `stt.parakeet_wyoming`) | `10.8.10.20:10300` (devbox, Docker) | Google `gemini-transcribe-1` (cloud); local Whisper `small` int8 (faster-whisper) as fallback |
 | Whisper (STT, not used by a pipeline) | `whisper.whisper.svc.cluster.local:10300` | `base-int8`, German, beam size 1 (`kubernetes/apps/whisper/values.yaml`) |
 | Piper (TTS, `tts.piper`, not used; local fallback) | `piper.piper.svc.cluster.local:10200` | `de_DE-kerstin-medium` |
 
-Text-to-speech is the core integration "Google Generative AI" (`google_generative_ai_conversation`, same key as Gemini Live: Deadbolt item `7bf8`). It keeps only TTS subentries; the conversation, AI task and STT subentries were deleted:
+Text-to-speech is the core integration "Google Generative AI" (`google_generative_ai_conversation`, same key as Gemini Live and `parakeet-stt`: Deadbolt item `7bf8`). It keeps only TTS subentries; the conversation, AI task and STT subentries were deleted:
 
 - "Google AI TTS Lite" (`tts.google_ai_tts_lite`, model `gemini-3.8-flash-lite-tts`): used by the pipeline.
 - "Google AI TTS" (`tts.google_ai_tts`, model `gemini-3.8-flash-tts`): not used; starts about 0.5 s later and costs 50 % more.
@@ -215,15 +215,15 @@ Pipeline "Claude (de)" (preferred, not selected on the Echo Dot): STT `stt.parak
 
 ### Speech-to-text
 
-`parakeet-stt` runs from `ansible/roles/parakeet_stt` (`/opt/parakeet-stt`, container `parakeet-stt-parakeet-1`). Deploy only this role, under Deadbolt for the OpenAI key:
+`parakeet-stt` runs from `ansible/roles/parakeet_stt` (`/opt/parakeet-stt`, container `parakeet-stt-parakeet-1`). Deploy only this role, under Deadbolt for the Gemini key (the one text-to-speech uses):
 
 ```sh
 cd ansible
-deadbolt run --env OPENAI_API_KEY="deadbolt://21f3/credential" -- \
+deadbolt run --env GEMINI_API_KEY="deadbolt://7bf8/credential" -- \
   ansible-playbook playbooks/devbox.yml --tags parakeet_stt -c local -K
 ```
 
-- **OpenAI**: the audio of every command after the wake word goes to OpenAI. The server uses the local model when the call fails or takes longer than `parakeet_stt_openai_timeout` (4 s); each log line says `(openai)` or `(local)`. The role writes the key to `/opt/parakeet-stt/openai.env` (root, 0600). Local only: `parakeet_stt_openai_model: ''`.
+- **Gemini**: the audio of every command after the wake word goes to Google, with `store: false`. Silence and noise give an empty transcript. The server uses the local model when the call fails, does not complete or takes longer than `parakeet_stt_gemini_timeout` (4 s); each log line says `(gemini)` or `(local)`. The role writes the key to `/opt/parakeet-stt/gemini.env` (root, 0600). Local only: `parakeet_stt_gemini_model: ''`.
 - **Vocabulary**: `parakeet_stt_prompt` lists the areas, exposed device names and timer words for both engines. Add new rooms and devices there. Keep it a word list: with example sentences Whisper writes them out on noise.
 - **Local model**: repo, commit and checksums are the role defaults. The server downloads the files into the volume `parakeet-stt_models` on first start and refuses files whose checksum differs. To change the model, edit the defaults, deploy the role and delete the old model folder from the volume. Whisper decodes in a single pass (`temperature=0.0`).
 - **Wake word**: the Echo Dot sends "Alexa" along; the server strips it (`parakeet_stt_strip_prefixes`) so HA's local sentences match.

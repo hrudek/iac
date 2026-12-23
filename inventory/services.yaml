@@ -66,8 +66,8 @@ services:
 
   parakeet-stt:
     description: >-
-      Wyoming speech-to-text for HA Assist, OpenAI gpt-transcribe (cloud, key from Deadbolt
-      "OpenAI API key (home assistant)") with Whisper small int8 (faster-whisper) as local fallback; German,
+      Wyoming speech-to-text for HA Assist, Google gemini-transcribe-1 (cloud, key from Deadbolt
+      "Gemini API key (home assistant)", as for text-to-speech) with Whisper small int8 (faster-whisper) as local fallback; German,
       vocabulary prompt; used by the rollback pipeline "Claude (de)"
     runs_on: devbox
     source: ansible/roles/parakeet_stt
