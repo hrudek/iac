@@ -124,6 +124,7 @@ Device "Echo Dot" (area `living_room`), ESPHome integration at `10.8.30.103:2605
 |---|---|
 | Noise reduction | on |
 | "Wake word in request" | on; off, the start of a command spoken straight after the wake word is lost |
+| Wake sound (`select.echo_dot_3_9c7387_wake_sound`, set in HA) | Automatic: the tone plays only after a pause; "On" plays it over the start of a command spoken straight after the wake word and speech-to-text mishears it |
 | "Any request stops a ringing timer" (`timer_stop_any`) | on; the action button also stops a ring |
 | Finished speaking detection (`select.echo_dot_3_9c7387_sprechpausen_erkennung`, set in HA) | relaxed: a request ends after 1.25 s of silence |
 | "End of request" (Requests, experimental) | off |
