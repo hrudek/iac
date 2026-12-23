@@ -310,7 +310,7 @@ function tableRow(cells, tag) {
 
 const BLOCKS = {
   text: (b) => node("p", "", b.text),
-  list: (b) => markedList("ul", b.items, () => "•"),
+  list: (b) => bulletList(b),
   steps: (b) => markedList("ol", b.items, (i) => String(i + 1)),
   ingredients: (b) => blockTable(b),
   table: (b) => blockTable(b),
@@ -318,13 +318,22 @@ const BLOCKS = {
   chart: (b) => blockChart(b),
 };
 
-function markedList(tag, items, mark) {
+function markedList(tag, items, mark, notes) {
   const list = node(tag);
   list.append(...items.map((text, i) => {
     const li = node("li");
-    li.append(node("span", "mark", mark(i)), node("span", "", text));
+    const label = node("span", "", text);
+    if (notes && notes[i]) label.append("\u2002", node("small", "", notes[i]));
+    li.append(node("span", "mark", mark(i)), label);
     return li;
   }));
+  return list;
+}
+
+// Only a to-do list has notes.
+function bulletList({ items, notes }) {
+  const list = markedList("ul", items, () => "•", notes);
+  if (items.length > 4 && (notes || items.every((text) => text.length <= 40))) list.className = "short";
   return list;
 }
 
@@ -641,7 +650,7 @@ function contentBody({ state, attributes: a }) {
     const rest = blocks.filter((b) => b.type !== "ingredients");
     return aside.length && rest.length
       ? [contentColumn("ingredients", aside), contentColumn("", rest)]
-      : [contentColumn(blocks.length === 1 && FILLING.has(blocks[0].type) ? "single" : "", blocks)];
+      : [contentColumn(blocks.length > 1 ? "" : FILLING.has(blocks[0].type) ? "single" : "alone", blocks)];
   }
   const notice = node("div", "notice", state === "error" ? a.title : "");
   if (state === "preparing") notice.append(node("div", "dots", "Wird vorbereitet …"));
@@ -656,13 +665,16 @@ function renderContent() {
     shownContent = "";
     return;
   }
-  const key = a.id + content.state;
+  const key = a.id + content.state + content.last_updated;
   if (key === shownContent) return;
+  const scroll = shownContent.startsWith(a.id + content.state) ? document.querySelector("#content-body .scroll") : null;
+  const scrolled = scroll ? scroll.scrollTop : 0;
   shownContent = key;
   $("content-title").textContent = content.state === "error" ? "" : a.title;
   $("content-subtitle").textContent = a.subtitle || "";
   sizes.disconnect();
   $("content-body").replaceChildren(...contentBody(content));
+  if (scrolled) document.querySelector("#content-body .scroll").scrollTop = scrolled;
 }
 
 async function loadContent() {
