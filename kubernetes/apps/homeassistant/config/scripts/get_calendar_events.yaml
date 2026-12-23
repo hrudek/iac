@@ -1,0 +1,125 @@
+---
+get_calendar_events:
+  alias: Termine nachsehen
+  description: >-
+    Liest Termine aus allen Kalendern (gemeinsamer Kalender, Henrys Kalender,
+    Geburtstage, Feiertage) in einem beliebigen Zeitraum. Benutze das für jede
+    Frage, die über die nächsten sieben Tage hinausgeht oder nach Diensten oder
+    freien Tagen fragt, zum Beispiel "Wann hat sie das nächste Mal frei?", "Hat
+    sie an Silvester Nachtdienst?" oder "Was steht im März an?". Dienste stehen
+    als Früh, Spät, Nacht oder Bereitschaft im gemeinsamen Kalender; ihre
+    Uhrzeit steht im Titel. Nur lesen: Ändern oder löschen geht nicht.
+  icon: mdi:calendar-search
+  mode: parallel
+  fields:
+    from_date:
+      name: Von
+      description: Erster Tag als JJJJ-MM-TT.
+      required: true
+      selector:
+        text:
+    to_date:
+      name: Bis
+      description: >-
+        Letzter Tag als JJJJ-MM-TT, einschließlich, höchstens 92 Tage
+        insgesamt. Bei "das nächste Mal" 30 Tage nach heute.
+      required: true
+      selector:
+        text:
+  sequence:
+    - variables:
+        calendars:
+          calendar.familie_partner: gemeinsamer Kalender
+          calendar.hendrik_rudek_googlemail_com: Henrys Kalender
+          calendar.geburtstage: Geburtstage
+          calendar.feiertage_in_deutschland: Feiertage
+        max_days: 92
+        max_events: 80
+        span: >-
+          {% set first = strptime(from_date | default('', true) | string | trim, '%Y-%m-%d', none) %}
+          {% set last = strptime(to_date | default('', true) | string | trim, '%Y-%m-%d', none) %}
+          {% if first is none or last is none or last < first %}
+            {{ {'valid': false} }}
+          {% else %}
+            {% set end = [last, first + timedelta(days=max_days - 1)] | min %}
+            {{ {'valid': true, 'shortened': end < last,
+                'first': first.strftime('%Y-%m-%d'), 'last': end.strftime('%Y-%m-%d'),
+                'days': (end - first).days + 1} }}
+          {% endif %}
+    - if: "{{ not span.valid }}"
+      then:
+        - variables:
+            result:
+              error: >-
+                Der Zeitraum ist ungültig. Gib from_date und to_date als
+                JJJJ-MM-TT an, to_date nicht vor from_date.
+        - stop: Invalid range
+          response_variable: result
+    - action: calendar.get_events
+      continue_on_error: true
+      target:
+        entity_id: "{{ calendars.keys() | list }}"
+      data:
+        start_date_time: "{{ span.first }} 00:00:00"
+        end_date_time: "{{ span.last }} 23:59:59"
+      response_variable: found
+    - variables:
+        result: >-
+          {% macro label(d) -%}
+            {{ ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'][d.weekday()] }} {{ d.strftime('%d.%m.%Y') }}
+          {%- endmacro %}
+          {% set found = found | default({}, true) %}
+          {% set ns = namespace(rows=[], shifts=[], free=[]) %}
+          {% for id, name in calendars.items() if id in found %}
+            {% for e in found[id].events %}
+              {% set all_day = 'T' not in e.start %}
+              {% set start = strptime(e.start[:10], '%Y-%m-%d') %}
+              {% set end = strptime(e.end[:10], '%Y-%m-%d') - timedelta(days=1 if all_day else 0) %}
+              {% set title = e.summary | default('Ohne Titel', true) | truncate(100, true) %}
+              {% set when = label(start) ~ (' bis ' ~ label(end) if all_day and end > start else '') %}
+              {% if title is search('\\d:\\d\\d') %}
+              {% elif all_day %}
+                {% set when = when ~ ', ganztägig' %}
+              {% elif end > start %}
+                {% set when = when ~ ' ' ~ e.start[11:16] ~ ' bis ' ~ label(end) ~ ' ' ~ e.end[11:16] %}
+              {% else %}
+                {% set when = when ~ ' ' ~ e.start[11:16] ~ '-' ~ e.end[11:16] %}
+              {% endif %}
+              {% set place = ', Ort: ' ~ e.location | truncate(60, true) if e.location | default('', true) else '' %}
+              {% set ns.rows = ns.rows + [[e.start, when ~ ': ' ~ title ~ place ~ ' (' ~ name ~ ')']] %}
+              {% if id == 'calendar.familie_partner'
+                    and title is search('^(Früh|Spät|Nacht|Bereitschaft)\\b|\\d:\\d\\d ?[-–] ?\\d+:\\d\\d') %}
+                {% set shift_days = (end - start).days + 1 if all_day else 1 %}
+                {% for n in range(shift_days) %}
+                  {% set ns.shifts = ns.shifts + [(start + timedelta(days=n)).date()] %}
+                {% endfor %}
+              {% endif %}
+            {% endfor %}
+          {% endfor %}
+          {% for n in range(span.days) %}
+            {% set day = strptime(span.first, '%Y-%m-%d') + timedelta(days=n) %}
+            {% if day.date() >= now().date() and day.date() not in ns.shifts %}
+              {% set ns.free = ns.free + [label(day)] %}
+            {% endif %}
+          {% endfor %}
+          {% set missing = calendars.items() | rejectattr(0, 'in', found) | map(attribute=1) | list %}
+          {% if not found %}
+            {{ {'error': 'Die Kalender sind gerade nicht erreichbar.'} }}
+          {% else %}
+            {% set notes = ['Steht eine Uhrzeit im Titel, gilt nur sie.'] %}
+            {% if span.shortened %}
+              {% set notes = notes + ['Der Zeitraum war zu lang und wurde auf ' ~ max_days ~ ' Tage gekürzt. Sag das.'] %}
+            {% endif %}
+            {% if ns.rows | count > max_events %}
+              {% set notes = notes + ['Nur die ersten ' ~ max_events ~ ' von ' ~ ns.rows | count ~ ' Terminen. Sag das oder frag kürzer ab.'] %}
+            {% endif %}
+            {% if missing %}
+              {% set notes = notes + ['Nicht erreichbar: ' ~ missing | join(', ') ~ '. Sag das.'] %}
+            {% endif %}
+            {{ dict({'range': label(strptime(span.first, '%Y-%m-%d')) ~ ' bis ' ~ label(strptime(span.last, '%Y-%m-%d')),
+                     'events': (ns.rows | sort(attribute='0') | map(attribute=1) | list)[:max_events],
+                     'notes': notes},
+                    **({'first_days_without_shift': ns.free[:10]} if 'calendar.familie_partner' in found else {})) }}
+          {% endif %}
+    - stop: Read
+      response_variable: result
