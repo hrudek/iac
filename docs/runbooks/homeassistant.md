@@ -297,7 +297,7 @@ Device "Echo Dot" (area `living_room`), ESPHome integration at `10.8.30.103:2605
 | "End of request" (Requests, experimental) | off |
 | Mic level | −23 dBFS |
 
-Volume: 75 %. [`echo-dot-lautstaerke.yaml`](../../kubernetes/apps/homeassistant/config/automations/echo-dot-lautstaerke.yaml) sets it 5 s after the media player comes back, so after a power loss or reboot, but also after any ESPHome reconnect and after an HA restart; a volume set by hand is lost then.
+Volume: 70 %. [`echo-dot-lautstaerke.yaml`](../../kubernetes/apps/homeassistant/config/automations/echo-dot-lautstaerke.yaml) sets it 5 s after the media player comes back, so after a power loss or reboot, but also after any ESPHome reconnect and after an HA restart; a volume set by hand is lost then.
 
 ### Sentences
 
