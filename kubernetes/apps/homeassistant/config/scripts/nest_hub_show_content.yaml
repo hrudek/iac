@@ -1,0 +1,43 @@
+---
+nest_hub_show_content:
+  alias: Auf dem Display anzeigen
+  description: >-
+    Zeigt etwas auf dem Display im Wohnzimmer (Nest Hub): ein Rezept, eine
+    Liste, eine Tabelle, einen Vergleich oder einen Text. Benutze das immer,
+    wenn etwas gezeigt oder angezeigt werden soll, zum Beispiel "Such mir ein
+    Rezept für Lasagne und zeig es mir an", "Zeig mir das mal an" oder "Zeig
+    mir einen Vergleich der beiden". Der Inhalt wird im Hintergrund gesucht und
+    aufbereitet: Such ihn nicht selbst und lies ihn nicht vor.
+  icon: mdi:tablet-dashboard
+  mode: queued
+  fields:
+    request:
+      name: Auftrag
+      description: >-
+        Was angezeigt werden soll, vollständig und ohne Bezug auf das Gespräch
+        verständlich: Thema mit Namen, gewünschte Form und Angaben wie die
+        Personenzahl. Nicht "das" oder "die beiden", sondern zum Beispiel
+        "Vergleich von Wärmepumpe und Gasheizung als Tabelle".
+      required: true
+      selector:
+        text:
+    conversation:
+      name: Bisheriges Gespräch
+      description: >-
+        Pflicht, wenn sich die Anfrage auf das Gespräch bezieht: die Frage
+        davor und deine Antwort darauf, möglichst wörtlich mit allen Namen und
+        Zahlen. Sonst weglassen.
+      selector:
+        text:
+          multiline: true
+  sequence:
+    - action: pyscript.nest_hub_show_content
+      data:
+        request: "{{ request }}"
+        conversation: "{{ conversation | default('') }}"
+    - variables:
+        result:
+          status: Wird vorbereitet und erscheint in wenigen Sekunden auf dem Display.
+          instruction: 'Antworte nur mit einem kurzen Satz wie "Kommt gleich aufs Display."'
+    - stop: Accepted
+      response_variable: result

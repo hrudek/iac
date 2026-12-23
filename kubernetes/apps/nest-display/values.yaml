@@ -61,6 +61,18 @@ configMaps:
             limit_except GET { deny all; }
             include /etc/nginx/conf.d/ha-proxy.inc;
           }
+          location = /api/states/sensor.nest_hub_content {
+            limit_except GET { deny all; }
+            access_log off;
+            include /etc/nginx/conf.d/ha-proxy.inc;
+          }
+          location ~ "^/dismiss/[0-9a-f]{8}$" {
+            limit_except POST { deny all; }
+            rewrite ^/dismiss/(.*)$ /api/webhook/nest_hub_content_dismiss?id=$1 break;
+            proxy_pass_request_headers off;
+            proxy_pass_request_body off;
+            proxy_pass ${HA_UPSTREAM};
+          }
           location = /api/calendars/calendar.familie_partner {
             limit_except GET { deny all; }
             include /etc/nginx/conf.d/ha-proxy.inc;

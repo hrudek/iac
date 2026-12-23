@@ -4,10 +4,20 @@ nest_hub_show_dashboard:
   description: >-
     Bringt das Display im Wohnzimmer (Nest Hub) zurück zur normalen Übersicht,
     zum Beispiel bei "Display zurück", "Display schließen" oder "Kamera weg".
+    Entfernt auch ein angezeigtes Rezept oder andere Inhalte ("Rezept weg").
   icon: mdi:tablet-dashboard
   mode: single
   max_exceeded: silent
   sequence:
+    # Closing the front-door view brings the content behind it back.
+    - if:
+        - condition: template
+          value_template: >-
+            {{ not keep_content | default(false)
+               and not is_state_attr('media_player.wohnzimmer', 'media_title', 'Nest Hub V2: Haustür') }}
+      then:
+        - action: pyscript.nest_hub_clear_content
+          continue_on_error: true
     # Casting over the live video leaves the receiver page hidden; a restarted app is visible.
     - if:
         - condition: state

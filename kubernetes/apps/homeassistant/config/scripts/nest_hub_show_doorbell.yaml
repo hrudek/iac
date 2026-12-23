@@ -40,3 +40,5 @@ nest_hub_show_doorbell:
               state: 'off'
       then:
         - action: script.nest_hub_show_dashboard
+          data:
+            keep_content: true

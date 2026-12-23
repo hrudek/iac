@@ -1,0 +1,17 @@
+---
+- id: nest_hub_content_dismiss
+  alias: 'Nest Hub Wohnzimmer: dismiss content'
+  description: >-
+    Close button of the content on the Nest Hub page. The page has only a
+    read-only token, so nginx forwards the tap to this webhook. It can only
+    remove the item whose id it names.
+  mode: queued
+  triggers:
+    - trigger: webhook
+      webhook_id: nest_hub_content_dismiss
+      allowed_methods: [POST]
+      local_only: true
+  actions:
+    - action: pyscript.nest_hub_clear_content
+      data:
+        item_id: "{{ trigger.query.id | default('') }}"
