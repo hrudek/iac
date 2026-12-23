@@ -1,0 +1,40 @@
+---
+nest_hub_show_todo_list:
+  alias: Einkaufsliste oder To-dos anzeigen
+  description: >-
+    Zeigt die offenen Einträge der Einkaufsliste oder der Erinnerungen (To-dos)
+    auf dem Display im Wohnzimmer (Nest Hub). Benutze das nur, wenn jemand
+    ausdrücklich sagt, dass die Liste gezeigt oder angezeigt werden soll
+    ("zeig", "anzeigen", "aufs Display"), zum Beispiel "Zeig mir die
+    Einkaufsliste", "Zeig mir meine To-dos an", "Zeig mir meine Erinnerungen"
+    oder "Was steht auf der Einkaufsliste? Zeig sie mir". Das System liest die
+    Einträge dann selbst: Ruf sie vorher nicht ab und lies sie nicht vor.
+    Fragen ohne "zeig" sind kein Auftrag zum Anzeigen: Bei "Welche To-dos habe
+    ich?", "Was steht auf meiner To-do-Liste?", "Habe ich noch Erinnerungen?"
+    oder "Was steht auf der Einkaufsliste?" benutzt du das nicht, sondern rufst
+    die Einträge ab und antwortest mit Worten. Auch nicht zum Eintragen, Abhaken
+    oder Löschen.
+  icon: mdi:format-list-checks
+  mode: queued
+  fields:
+    todo_list:
+      name: Liste
+      description: >-
+        "einkaufsliste" für Einkäufe, "erinnerungen" für To-dos, Aufgaben und
+        Erinnerungen.
+      required: true
+      selector:
+        select:
+          options:
+            - einkaufsliste
+            - erinnerungen
+  sequence:
+    - action: pyscript.nest_hub_show_todo_list
+      data:
+        todo_list: "{{ todo_list }}"
+    - variables:
+        result:
+          status: Die Liste erscheint in wenigen Sekunden auf dem Display.
+          instruction: 'Antworte nur mit "Kommt aufs Display." Lies die Liste nicht vor.'
+    - stop: Accepted
+      response_variable: result
