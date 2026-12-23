@@ -1,0 +1,137 @@
+---
+# Navigation bar of the dashboard `home-dash` (card custom:navbar-card 1.8.0).
+# Install and background: docs/runbooks/homeassistant.md, "Navigation bar".
+type: custom:navbar-card
+mobile:
+  mode: floating
+  show_labels: true # visually hidden below, they are the accessible names
+desktop:
+  show_labels: true
+routes:
+  - icon: mdi:lightbulb-multiple
+    label: Licht
+    selected: '[[[ return location.hash === "#lights" ]]]'
+    tap_action: {action: navigate, navigation_path: "#lights"}
+  - icon: mdi:window-shutter
+    label: Rollläden
+    selected: '[[[ return location.hash === "#covers" ]]]'
+    tap_action: {action: navigate, navigation_path: "#covers"}
+  - icon: mdi:robot-vacuum
+    label: Saugroboter
+    selected: '[[[ return location.hash === "#vacuum" ]]]'
+    tap_action: {action: navigate, navigation_path: "#vacuum"}
+  - icon: mdi:washing-machine
+    label: Wäsche
+    selected: '[[[ return location.hash === "#waschraum" ]]]'
+    tap_action: {action: navigate, navigation_path: "#waschraum"}
+styles: |
+  :host {
+    --inset-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+    --inset-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+    --inset-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+    --pill-background: color-mix(in srgb, var(--card-background-color) 72%, transparent);
+    --pill-border: 0.5px solid color-mix(in srgb, var(--primary-text-color) 18%, transparent);
+    --pill-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+    --pill-blur: blur(20px) saturate(180%);
+    --pill-active: color-mix(in srgb, var(--primary-text-color) 16%, transparent);
+  }
+
+  .label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .desktop .route:has(.label) .button {
+    height: 100%;
+  }
+
+  /* Phone: horizontal pill above the home indicator, also above an open pop-up */
+  .navbar.mobile:not(.edit-mode) {
+    z-index: 6;
+    pointer-events: none;
+  }
+  .navbar.mobile:not(.edit-mode) .navbar-card {
+    pointer-events: auto;
+    box-sizing: border-box;
+    width: calc(100% - 46px - var(--inset-left) - var(--inset-right));
+    max-width: 440px;
+    height: 60px;
+    padding: 0 4px;
+    gap: 0;
+    margin: 0 auto max(12px, calc(var(--inset-bottom) - 11px));
+    border: var(--pill-border) !important;
+    border-radius: 30px !important;
+    background: var(--pill-background);
+    box-shadow: var(--pill-shadow) !important;
+    -webkit-backdrop-filter: var(--pill-blur);
+    backdrop-filter: var(--pill-blur);
+  }
+  .mobile .route {
+    height: 100%;
+    --icon-primary-color: var(--primary-text-color);
+  }
+  .mobile .button {
+    max-width: none;
+    height: calc(100% - 8px);
+    border-radius: 26px;
+  }
+  .mobile .button.active {
+    background: var(--pill-active);
+    --icon-primary-color: var(--primary-text-color);
+  }
+
+  /* iPhone Duo: the system bar takes 84px on one side only. A notch in landscape insets both sides. */
+  @container (style(--inset-right > 70px) and style(--inset-left < 20px)) or (style(--inset-left > 70px) and style(--inset-right < 20px)) {
+    .navbar:is(.mobile, .desktop):not(.edit-mode) {
+      z-index: 6;
+      inset: auto 24px 25px auto;
+      width: 48px;
+      transform: none;
+      pointer-events: auto;
+    }
+    .navbar:is(.mobile, .desktop):not(.edit-mode) .navbar-card {
+      box-sizing: border-box;
+      flex-direction: column;
+      width: 48px;
+      height: auto;
+      padding: 4px 0;
+      gap: 0;
+      margin: 0;
+      border: var(--pill-border) !important;
+      border-radius: 24px !important;
+      background: var(--pill-background);
+      box-shadow: var(--pill-shadow) !important;
+      -webkit-backdrop-filter: var(--pill-blur);
+      backdrop-filter: var(--pill-blur);
+    }
+    .navbar:not(.edit-mode) .route {
+      width: 48px;
+      height: 52px;
+      --navbar-route-icon-size: 24px;
+      --icon-primary-color: var(--primary-text-color);
+    }
+    .navbar:not(.edit-mode) .route .button {
+      width: 40px;
+      height: 52px;
+      border-radius: 20px;
+    }
+    .navbar:not(.edit-mode) .button.active {
+      background: var(--pill-active);
+      --icon-primary-color: var(--primary-text-color);
+    }
+  }
+  @container style(--inset-left > 70px) and style(--inset-right < 20px) {
+    .navbar:is(.mobile, .desktop):not(.edit-mode) {
+      inset: auto auto 25px 24px;
+    }
+  }
+  /* Folded in landscape with the bar on the right, the camera sits at its lower end */
+  @media (max-height: 500px) {
+    @container style(--inset-right > 70px) and style(--inset-left < 20px) {
+      .navbar:is(.mobile, .desktop):not(.edit-mode) {
+        inset: 25px 24px auto auto;
+      }
+    }
+  }
