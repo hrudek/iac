@@ -82,17 +82,33 @@ Core integration, logged in with the Amazon account; Amazon's 2FA must use an au
 
 ## Voice
 
+"Alexa" on the Echo Dot runs the pipeline "Gemini Live (de)" (trial since 23 December 2026). The previous pipeline "Claude (de)" stays configured as the way back.
+
+### Gemini Live
+
+Custom integration [ha-gemini-live](https://github.com/matt123p/ha-gemini-live) (`gemini_live`), v1.0.14, tag commit `1a3c1cea6a7b17957125c12921a397211d4dd61f`. The audio after the wake word goes straight to the Google model `gemini-4-live`, which listens, calls the Assist tools and speaks the answer; there is no separate speech-to-text or text-to-speech.
+
+- **Pipeline**: `stt.gemini_live`, `conversation.gemini_live` and `tts.gemini_live` only work together. `prefer_local_intents` must be off and no `tts_voice` set. The custom sentences below therefore do not apply, and there is no fallback without internet or when the Gemini API fails.
+- **Options** (Gemini Live → Configure): `speech_language` `de` (`de-DE` is rejected), voice `Sulafat`, thinking `minimal`, Google Search on, follow-up only after a question, response timeout 15 s, `transcribe_gemini` off, LLM API "Assist". The German system prompt is in the same dialog: short answers, only "Okay." after switching, a bare room means its lights, "Wie bitte?" when nothing was understood.
+- **Key**: Deadbolt item `7bf8` "Gemini API key (home assistant)", stored in HA's config entry. Billed per use to its Google AI Studio project.
+- **Fixed text**: `tts.gemini_live` cannot read a given text, so `assist_satellite.announce` with only a `message` stays silent. Pass a `media_id` spoken by Piper, as the [doorbell](#doorbell) does.
+- **Unclear requests**: when Gemini returns nothing, the request ends silently after the 15 s timeout.
+- **Install or update**: no HACS. Check out the tag, review the diff, copy `custom_components/gemini_live` to `/config/custom_components/`, set `requirements` in its `manifest.json` to `["google-genai>=2.25.0"]` and restart HA. The upstream list also has `aws-sdk-bedrock-runtime` (only for Amazon Nova) and `msgpack==1.1.2` (unused; would downgrade HA's own version).
+- **Back to Claude**: set `select.echo_dot_3_9c7387_assistent` to "Claude (de)". OpenAI shuts down its voice model `gpt-4o-mini-tts` on 6 January 2027; from then on the pipeline needs another TTS, such as `tts.piper`.
+
+### Pipeline "Claude (de)"
+
 Speech services, added in HA as Wyoming Protocol integrations:
 
 | Service | Host:port | Model |
 |---|---|---|
 | `parakeet-stt` (STT, `stt.parakeet_wyoming`) | `10.8.10.20:10300` (devbox, Docker) | OpenAI `gpt-transcribe` (cloud); local Whisper `small` int8 (faster-whisper) as fallback |
 | Whisper (STT, not used by a pipeline) | `whisper.whisper.svc.cluster.local:10300` | `base-int8`, German, beam size 1 (`kubernetes/apps/whisper/values.yaml`) |
-| Piper (TTS, not used by a pipeline) | `piper.piper.svc.cluster.local:10200` | `de_DE-kerstin-medium` |
+| Piper (TTS, `tts.piper`, doorbell announcement) | `piper.piper.svc.cluster.local:10200` | `de_DE-kerstin-medium` |
 
 Text-to-speech is the core OpenAI integration "ChatGPT" (`openai_conversation`, key from Deadbolt item `21f3` "OpenAI API key (home assistant)", added through the config flow). It keeps only its TTS subentry "OpenAI TTS" (`tts.openai_tts`, model `gpt-4o-mini-tts`, speed 1, prompt: natural, warm standard German); the conversation, AI task and STT subentries were deleted. The voice is set per pipeline (`tts_voice`).
 
-Pipeline "Claude (de)" (preferred, selected on the Echo Dot): STT `stt.parakeet_wyoming`, `prefer_local_intents` on (HA handles simple commands itself, the rest goes to Claude), TTS `tts.openai_tts`, voice `nova`, language `de-DE` (cloud, roughly 1–3 € a month). To go back, set the pipeline's TTS to Google Translate (`google_translate`, `de`), which the pipeline "Home Assistant" still uses.
+Pipeline "Claude (de)" (preferred, not selected on the Echo Dot): STT `stt.parakeet_wyoming`, `prefer_local_intents` on (HA handles simple commands itself, the rest goes to Claude), TTS `tts.openai_tts`, voice `nova`, language `de-DE` (cloud, roughly 1–3 € a month). To go back, set the pipeline's TTS to Google Translate (`google_translate`, `de`), which the pipeline "Home Assistant" still uses.
 
 ### Speech-to-text
 
@@ -144,7 +160,7 @@ Test with Assist, agent "Home Assistant", so the sentence does not reach Claude.
 
 ### Doorbell
 
-[`haustuer-klingel.yaml`](../../kubernetes/apps/homeassistant/config/automations/haustuer-klingel.yaml) announces a Ring press on the Echo Dot: volume 90 % for the chime and announcement, then back to the previous level. The trigger is the Ring push `event.haustur_klingeln`, at most one announcement per 30 s.
+[`haustuer-klingel.yaml`](../../kubernetes/apps/homeassistant/config/automations/haustuer-klingel.yaml) announces a Ring press on the Echo Dot: volume 90 % for the chime and announcement, then back to the previous level. Piper speaks the text (`media_id`), because the Gemini Live pipeline cannot. The trigger is the Ring push `event.haustur_klingeln`, at most one announcement per 30 s.
 
 firebase-messaging 0.4.5, shipped with HA 2026.12, fails on Ring pushes (`binascii.Error: Incorrect padding`). [`ring_fcm_padding_fix.py`](../../kubernetes/apps/homeassistant/config/pyscript/ring_fcm_padding_fix.py) patches it at pyscript startup and reloads Ring. Install: copy it to `/config/pyscript/`, call `pyscript.reload` and check the log for `ring_fcm_padding_fix: patched`. Remove it once HA ships a fixed version (sdb9696/firebase-messaging#50, home-assistant/core#198093).
 
@@ -152,7 +168,7 @@ firebase-messaging 0.4.5, shipped with HA 2026.12, fails on Ring pushes (`binasc
 
 [`voice_debug.py`](../../kubernetes/apps/homeassistant/config/pyscript/voice_debug.py) keeps pipeline runs in `/config/voice_debug/`:
 
-- `assist.log` (rotated at 5 MB, 9 old files): the `assist_pipeline` debug lines (transcript as `speech-to-text result`, VAD timing) and, as `voice_debug.chat` JSON per conversation id, the request, the answer and every tool call with its result.
+- `assist.log` (rotated at 5 MB, 9 old files): the `assist_pipeline` debug lines (transcript as `speech-to-text result`, VAD timing) and, as `voice_debug.chat` JSON per conversation id, the request, the answer and every tool call with its result. With Gemini Live the text of the answer is missing (`transcribe_gemini` off).
 - `recordings/<device_id>/<pipeline>/<run>/01_stt-*.wav` (16 kHz mono): the audio after the wake word. `configuration.yaml` sets `assist_pipeline: debug_recording_dir: /config/voice_debug/recordings` (needs a restart). The script deletes the oldest runs every hour while the recordings exceed 1 GB.
 
 Install: copy the script to `/config/pyscript/` (pyscript reloads on file change). Fetch: `kubectl -n homeassistant exec deploy/homeassistant -- tar -C /config -cf - voice_debug > voice_debug.tar`. Turn off: delete the script and the `assist_pipeline:` block, restart HA, delete `/config/voice_debug`.
