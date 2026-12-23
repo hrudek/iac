@@ -16,6 +16,7 @@
   // Below voice_debug.chat, whose INFO records voice_debug.py writes to its own file.
   const TIMING_LOGGER = 'voice_debug.chat.assist_hero';
   const BLOCK_MS = 64;
+  const MAX_SILENCE_MS = 1000;
 
   // placeholder: text in the input; label: action of the button; status: for screen readers.
   const STATES = {
@@ -653,7 +654,12 @@
           this._finish(run);
           return;
         }
-        this._mark(run, 'audio');
+        if (run.timing.audio === undefined) this._mark(run, 'audio');
+        // A starting microphone can deliver zeros before any sound; a muted one delivers nothing else.
+        const silent = samples.every((sample) => sample === 0);
+        const waited = performance.now() - run.tappedAt - run.timing.audio;
+        if (silent && waited < MAX_SILENCE_MS) return;
+        if (!silent) this._mark(run, 'sound');
         run.live = true;
         this._keepAlive(run);
         this._renderInput();
@@ -673,7 +679,7 @@
     async _logTiming(run) {
       if (!run.timing || run.timingLogged) return;
       run.timingLogged = true;
-      const steps = ['mic', 'module', 'audio', 'stt_start'].map((step) => `${step}=${run.timing[step] ?? '-'}`);
+      const steps = ['mic', 'module', 'audio', 'sound', 'stt_start'].map((step) => `${step}=${run.timing[step] ?? '-'}`);
       const message = [...steps, `echo_cancellation=${this._echoCancellation}`, `platform=${platform()}`].join(' ');
       try {
         await run.connection.sendMessagePromise({
