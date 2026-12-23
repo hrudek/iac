@@ -1,0 +1,47 @@
+---
+- id: erinnerung_faellig
+  alias: 'Erinnerungen: Push zur fälligen Zeit'
+  description: >-
+    Pushes reminders added by voice (script.add_reminder) to Henry when they are
+    due. The iOS app syncs their due time without an alert, and only when it gets
+    to run. Reminders created on the iPhone alert there and are skipped, as are
+    reminders without a time.
+  mode: queued
+  triggers:
+    - trigger: time_pattern
+      minutes: /1
+  conditions:
+    - condition: numeric_state
+      entity_id: todo.erinnerungen
+      above: 0
+  actions:
+    - variables:
+        # Everything due since the last run, so a restart loses nothing (max. 1 h).
+        since: >-
+          {{ [as_datetime(this.attributes.last_triggered, none)
+              or now() - timedelta(hours=1), now() - timedelta(hours=1)] | max }}
+    - action: todo.get_items
+      target:
+        entity_id: todo.erinnerungen
+      data:
+        status: needs_action
+      response_variable: lists
+    - repeat:
+        for_each: >-
+          {% set ns = namespace(due=[]) %}
+          {% for i in lists['todo.erinnerungen']['items']
+             if 'T' in i.due | default('', true)
+             and 'Per Sprache hinzugefügt' in i.description | default('', true)
+             and as_datetime(since) < as_datetime(i.due) <= now() %}
+            {% set ns.due = ns.due + [{'uid': i.uid, 'summary': i.summary}] %}
+          {% endfor %}
+          {{ ns.due }}
+        sequence:
+          - action: pyscript.notify_persons
+            data:
+              title: Erinnerung
+              message: "{{ repeat.item.summary }}"
+              persons:
+                - person.henry
+              data:
+                tag: "erinnerung-{{ repeat.item.uid }}"

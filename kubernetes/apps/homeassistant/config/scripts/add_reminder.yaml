@@ -1,0 +1,81 @@
+---
+add_reminder:
+  alias: Erinnerung hinzufügen
+  description: >-
+    Schreibt etwas auf Henrys Liste "Erinnerungen", die auch auf seinem iPhone
+    steht. Benutze das immer für Erinnerungen, zum Beispiel "Erinnere mich
+    morgen um 18 Uhr an die Mülltonne", "Erinnere Henry an den Zahnarzt" oder
+    "Pack Reifen wechseln in die Erinnerungen", auch ohne Datum und Uhrzeit.
+    Nicht für Einkäufe (Einkaufsliste) und nicht für Timer. Wiederholungen
+    ("jeden Montag") gehen nicht, sag das dann.
+  icon: mdi:bell-plus
+  mode: queued
+  fields:
+    text:
+      name: Text
+      description: >-
+        Woran erinnert werden soll, kurz und ohne Datum und Uhrzeit, zum
+        Beispiel "Mülltonne rausstellen".
+      required: true
+      selector:
+        text:
+    date:
+      name: Datum
+      description: >-
+        Datum als JJJJ-MM-TT, auch bei "heute" und "morgen". Weglassen, wenn
+        keins genannt wurde.
+      selector:
+        text:
+    time:
+      name: Uhrzeit
+      description: >-
+        Uhrzeit als HH:MM (24 Stunden), bei "in 20 Minuten" ausgerechnet.
+        Weglassen, wenn keine genannt wurde; nicht raten.
+      selector:
+        text:
+  sequence:
+    - variables:
+        day: "{{ date | default('', true) | string | trim }}"
+        clock: "{{ time | default('', true) | string | trim }}"
+        # Only a time: today, or tomorrow when it has already passed.
+        due: >-
+          {% set today = now().date() | string %}
+          {% set at = as_datetime((day or today) ~ ' ' ~ (clock or '00:00'), none) %}
+          {% if not day and not clock %}none
+          {% elif at is none %}invalid
+          {% elif not clock %}{{ 'past' if day < today else day }}
+          {% else %}
+            {% set at = at | as_local %}
+            {% if not day and at <= now() %}
+              {% set at = as_datetime((now().date() + timedelta(days=1)) ~ ' ' ~ clock) | as_local %}
+            {% endif %}
+            {{ 'past' if at <= now() else at.strftime('%Y-%m-%d %H:%M:00') }}
+          {% endif %}
+    - if: "{{ due | string | trim in ['invalid', 'past'] }}"
+      then:
+        - variables:
+            result:
+              error: >-
+                Nicht eingetragen: Datum oder Uhrzeit ist ungültig oder liegt in
+                der Vergangenheit. Frag kurz nach.
+        - stop: Invalid due date
+          response_variable: result
+    - action: todo.add_item
+      target:
+        entity_id: todo.erinnerungen
+      data: >-
+        {% set d = due | string | trim %}
+        {% set item = {'item': text, 'description': 'Per Sprache hinzugefügt'} %}
+        {% if d | length == 10 %}{% set item = dict(item, due_date=d) %}
+        {% elif d | length > 10 %}{% set item = dict(item, due_datetime=d) %}
+        {% endif %}
+        {{ item }}
+    - variables:
+        result:
+          status: Eingetragen
+          due: "{{ due | string | trim }}"
+          instruction: >-
+            Antworte nur mit einem kurzen Satz wie "Ist notiert." oder "Ist
+            notiert für morgen um 18 Uhr."
+    - stop: Added
+      response_variable: result
