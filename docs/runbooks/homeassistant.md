@@ -115,6 +115,35 @@ items:
     tap_action: { action: navigate, navigation_path: "#cover-schedule" }
 ```
 
+### Navigation bar
+
+The bar with Licht, Rollläden, Saugroboter and Wäsche: a floating pill at the bottom on a phone, a vertical pill in the system bar at the side of an iPhone Duo. From 768px width without that system bar it is the normal navbar-card desktop bar.
+
+- [`home-dash-navbar.yaml`](../../kubernetes/apps/homeassistant/config/dashboards/home-dash-navbar.yaml): the complete config of the card `custom:navbar-card` (1.8.0) with all styles. An open pop-up leaves 84px free at its bottom (Bubble Card default), so the pill stays above it without hiding its last card.
+- [`navbar-companion.js`](../../kubernetes/apps/homeassistant/config/resources/navbar-companion.js): highlights the item of the open pop-up at once (navbar-card alone waits for the next state change), adds button roles, stops bar taps from closing the pop-up that is about to open, and keeps Bubble pop-ups out of the Duo's system bar. It patches `updated` of navbar-card and `updateBubbleCard` of bubble-card: check both after an update of these cards.
+- **Install or update**: save the raw dashboard configuration and the old resource URL first.
+  1. Settings → Dashboards → Resources → add a JavaScript module, or replace the URL of the entry whose decoded text contains `__navbarCompanion`:
+
+     ```sh
+     printf 'data:text/javascript;base64,%s\n' "$(base64 -w0 kubernetes/apps/homeassistant/config/resources/navbar-companion.js)"
+     ```
+
+  2. In the raw configuration editor, replace the `custom:navbar-card` card with the YAML file.
+  3. Reload the browser or app.
+- **Go back**: paste the saved dashboard configuration back, then delete the resource.
+
+How the Duo is detected: its system bar reaches the page as a safe-area inset of 84px on **one** side. A normal iPhone in landscape has insets on both sides, a desktop has none, so the CSS asks for more than 70px on one side and less than 20px on the other. Measured on the iPhone Duo simulator (iOS 27.2) in a web view set up like the companion app's (edge to edge, no navigation container):
+
+| Posture | Viewport | Top | Right | Bottom | Left |
+|---------|----------|-----|-------|--------|------|
+| Folded, portrait | 466 × 678 | 0 | **84** | 34 | 0 |
+| Folded, landscape left | 678 × 466 | 0 | 0 | 34 | **84** |
+| Folded, landscape right | 678 × 466 | 0 | **84** | 34 | 0 |
+| Open, landscape | 951 × 669 | 0 | **84** | 34 | 0 |
+| Open, portrait | 669 × 951 | 82 | 0 | 34 | 0 |
+
+Folded in landscape right, the camera is at the lower end of the bar, so the pill moves to the top there.
+
 ## Alexa Devices
 
 Core integration, logged in with the Amazon account; Amazon's 2FA must use an authenticator app (not SMS). Each Echo/Fire TV gets `Nächster Timer`, `Nächster Wecker` and `Nächste Erinnerung` timestamp sensors, `unavailable` when nothing is scheduled. On "Reauthentication required", log in again in the UI with a fresh OTP code.
