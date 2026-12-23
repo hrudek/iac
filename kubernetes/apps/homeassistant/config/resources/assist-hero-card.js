@@ -11,12 +11,12 @@
     NotFoundError: 'Kein Mikrofon gefunden.',
     NotReadableError: 'Das Mikrofon wird gerade von einer anderen App verwendet.',
   };
+  const DOUBLE_CLICK_MS = 600;
   const ERR_CONNECTION_LOST = 3; // home-assistant-js-websocket
 
   const number = (state) => (state ? parseFloat(state.state) : NaN);
   const watts = (value, sign = '') => (isFinite(value) ? `${sign}${Math.round(value)} W` : NO_VALUE);
 
-  // One entry per item `kind`: returns [icon, colour variable, visible text, spoken value].
   const KINDS = {
     lights: {
       name: 'Licht',
@@ -117,7 +117,7 @@
     .row ha-icon{flex:none;--mdc-icon-size:18px}
     .row span{overflow:hidden;text-overflow:ellipsis}
     @container (max-width:345px){.status{font-size:13px}.row button{padding:0 5px;gap:4px}}
-    @container (min-width:680px){
+    @container (min-width:640px){
       .hero{padding-top:calc(clamp(40px,12.5vh,140px) + var(--safe-area-inset-top,env(safe-area-inset-top,0px)))}
       .clock{font-size:124px;letter-spacing:-2px}
       .date{font-size:21px;margin:14px 0 32px}
@@ -128,6 +128,7 @@
       .row{display:contents}
       .row button{padding:0 11px}
     }
+    @container (min-width:640px) and (max-width:719px){.row button{padding:0 6px;gap:5px}}
     @media (prefers-reduced-motion:reduce){*{animation:none!important}.go:active{transform:none}}
   </style>
   <div class="hero">
@@ -157,12 +158,13 @@
       this._status = find('.status');
       this._items = [];
       this._run = null;
+      this._sentAt = -Infinity;
 
       this._input.addEventListener('input', () => this._renderInput());
       this._go.addEventListener('click', () => {
-        if (!this._submit() && !this._run) this._sendVoice();
+        const doubleClick = performance.now() - this._sentAt < DOUBLE_CLICK_MS;
+        if (!this._submit() && !this._run && !doubleClick) this._sendVoice();
       });
-      // Enter in the field; it never starts the microphone.
       find('form').addEventListener('submit', (event) => {
         event.preventDefault();
         this._submit();
@@ -315,7 +317,6 @@
       this._go.firstElementChild.setAttribute('icon', send ? 'mdi:arrow-up' : 'mdi:microphone');
     }
 
-    // `null` hides a bubble, '' shows it as waiting.
     _show(question, answer, error = false) {
       for (const [node, text] of [[this._question, question], [this._answer, answer]]) {
         node.hidden = text === null;
@@ -325,7 +326,6 @@
       this._answer.classList.toggle('error', error);
     }
 
-    // Ends a recording or sends the text. Returns whether there was something to do.
     _submit() {
       const run = this._run;
       const text = this._input.value.trim();
@@ -433,6 +433,7 @@
         return;
       }
       const run = this._begin({ question: text });
+      this._sentAt = performance.now();
       this._input.value = '';
       // Close the on-screen keyboard, it covers the answer.
       if (matchMedia('(pointer: coarse)').matches) this._input.blur();
