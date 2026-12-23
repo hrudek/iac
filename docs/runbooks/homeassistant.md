@@ -339,7 +339,7 @@ Two Shelly 1PM Mini Gen3 in area `stairwell`: "Treppenlicht" (hostname `switch-1
 
 ## Electricity meter sensors
 
-The electricity meter (Tasmota SML) feeds `sensor.tasmota_sml_total_in` and `sensor.tasmota_sml_power_curr`. Dashboards and the energy dashboard use guarded template sensors instead:
+The electricity meter (Tasmota SML) feeds `sensor.tasmota_sml_total_in` and `sensor.tasmota_sml_power_curr`. The energy dashboard uses guarded sensors built on them; `home-dash` shows the raw power (`sensor.tasmota_sml_power_curr`).
 
 | Entity | Where | Available when |
 |---|---|---|
@@ -350,12 +350,14 @@ The electricity meter (Tasmota SML) feeds `sensor.tasmota_sml_total_in` and `sen
 - Rule: a bad reading makes the sensor `unavailable`, never 0. No `float(0)` in the `state` of a meter sensor: with `total_increasing`, a drop to 0 counts as a meter reset, and the next good reading adds the whole meter reading to the consumption.
 - Corrupt SML readings matter as much as outages: the meter has sent `0`, `999.999` and values above 10^11 kWh, and power values far beyond the house connection. `999.999` can follow directly after an outage, when there is no previous value to compare with; only the floor catches it.
 - After a rejected or missing reading the sensor stays `unavailable` for at least 30 s. HA renders the template again on the sensor's own change to `unavailable`, and without the wait it would accept the same bad value at once. Then only floor and ceiling apply, so the sensor cannot get stuck. A wrong value between floor and ceiling that lasts longer than 30 s still gets through.
-- **Meter swap:** set the floor in the `availability` template just below the new meter's reading, otherwise the sensor stays `unavailable`. The first reading of the new meter then counts as a reset or a jump; correct the sum as below.
+- **Meter swap:** set the floor in the `availability` template just below the new meter's reading, otherwise the sensor stays `unavailable`. The first reading of the new meter then counts as a reset or a jump; correct the sum as below. If the new meter starts below 1000 kWh, a floor just below its reading does not catch `999.999` after an outage until the reading is past 1000 and the floor is raised above it.
 - Do not change the unit or other settings of the Tasmota sensors: that changes their statistics.
 
 To change a template, back up the file (`cp -p /config/configuration.yaml /config/configuration.yaml.bak-$(date +%Y%m%d-%H%M%S)`), edit it, run Developer tools → YAML → Check configuration, then reload template entities; no restart needed. Test it first in a local container of the same HA version: put the `template:` block in its `configuration.yaml`, rename the entity with unique_id `energy_used` to `sensor.power_meter_consumption` (a new HA derives another id from the name), set the source states with `POST /api/states/<entity>` and check normal values, `unavailable`, `unknown`, `0`, `999.999`, a huge value, a small dip, a jump, a template reload and a restart. For `sum`, let the outage cross a 5-minute and an hour boundary and read `recorder/statistics_during_period`.
 
 The guard does not repair past statistics. Make an HA backup first, then correct the wrong hour under Developer tools → Statistics (the ramp icon of the entity) or with the WebSocket command `recorder/adjust_sum_statistics`. The cost sensor `sensor.electricity_meter_consumption_clean_cost` has its own statistics and needs its own correction.
+
+The false jumps up to 2026-12-23 in the statistics of `sensor.power_meter_consumption`, `sensor.electricity_meter_consumption_clean`, its cost sensor and `sensor.energy_return_to_grid` were corrected on 2026-12-23 with `recorder/adjust_sum_statistics`. The state of `sensor.energy_return_to_grid` itself still shows about 7.8e8 kWh; this is harmless, the energy dashboard uses the sum.
 
 ## Google Calendar
 
