@@ -190,6 +190,12 @@ Folded in landscape right, the camera is at the lower end of the bar, so the pil
 
 Core integration, logged in with the Amazon account; Amazon's 2FA must use an authenticator app (not SMS). Each Echo/Fire TV gets `Nächster Timer`, `Nächster Wecker` and `Nächste Erinnerung` timestamp sensors, `unavailable` when nothing is scheduled. On "Reauthentication required", log in again in the UI with a fresh OTP code.
 
+## Shopping list
+
+`todo.einkaufsliste` is the shared Bring! list, from the core integration "Bring!" (login: Deadbolt item `6b95` "Bring!", stored in HA's config entry). It is exposed to Assist, so "Pack Milch auf die Einkaufsliste" and "Was steht auf der Einkaufsliste?" work with both assistants. Items added by voice reach Bring! at once; changes made in the Bring! app reach HA within about 90 s.
+
+The Amazon lists `todo.amazon_beary_cloud_einkaufsliste` and `todo.amazon_beary_cloud_to_do_liste` come with "Alexa Devices" and are disabled in the entity registry: nobody uses them, and a second "Einkaufsliste" would confuse the assistants. Keep them disabled; the integration would recreate deleted ones.
+
 ## Voice
 
 "Alexa" on the Echo Dot runs the pipeline "Gemini Live (de)" (trial since 23 December 2026). The previous pipeline "Claude (de)" stays configured as the way back.
