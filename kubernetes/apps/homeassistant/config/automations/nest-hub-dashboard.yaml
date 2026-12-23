@@ -23,13 +23,15 @@
     - trigger: template
       value_template: &no_view >-
         {{ is_state_attr('media_player.wohnzimmer', 'app_id', 'A078F6B0')
-           and state_attr('media_player.wohnzimmer', 'media_title') in [none, ''] }}
+           and state_attr('media_player.wohnzimmer', 'media_title') in [none, '']
+           and is_state('script.nest_hub_show_doorbell', 'off') }}
       for:
         seconds: 30
     - trigger: template
       value_template: &other_app >-
         {{ states('media_player.wohnzimmer') not in ['off', 'unavailable', 'unknown']
-           and state_attr('media_player.wohnzimmer', 'app_id') not in [none, '', 'A078F6B0'] }}
+           and state_attr('media_player.wohnzimmer', 'app_id') not in [none, '', 'A078F6B0']
+           and is_state('script.nest_hub_show_doorbell', 'off') }}
       for:
         seconds: 10
     - trigger: template
