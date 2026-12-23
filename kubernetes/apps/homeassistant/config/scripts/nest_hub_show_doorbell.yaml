@@ -1,0 +1,42 @@
+---
+nest_hub_show_doorbell:
+  alias: 'Nest Hub Wohnzimmer: show front door'
+  description: >-
+    Shows the live view of the front door on the Nest Hub for 60 seconds, then
+    the dashboard again. Another run starts the 60 seconds over.
+  icon: mdi:doorbell-video
+  mode: restart
+  sequence:
+    # During an app launch, pychromecast sends queued views newest first, so an
+    # older pending dashboard view wins: check the loaded view and cast again.
+    - repeat:
+        sequence:
+          - action: cast.show_lovelace_view
+            continue_on_error: true
+            data:
+              entity_id: media_player.wohnzimmer
+              dashboard_path: nest-hub-v2
+              view_path: doorbell
+          - wait_template: "{{ is_state_attr('media_player.wohnzimmer', 'media_title', 'Nest Hub V2: Haustür') }}"
+            timeout: 3
+          - delay:
+              seconds: 1
+        until:
+          - condition: template
+            value_template: >-
+              {{ is_state_attr('media_player.wohnzimmer', 'media_title', 'Nest Hub V2: Haustür')
+                 or repeat.index >= 6 }}
+    - delay:
+        seconds: 60
+    - if:
+        - condition: or
+          conditions:
+            - condition: state
+              entity_id: media_player.wohnzimmer
+              attribute: media_title
+              state: 'Nest Hub V2: Haustür'
+            - condition: state
+              entity_id: media_player.wohnzimmer
+              state: 'off'
+      then:
+        - action: script.nest_hub_show_dashboard

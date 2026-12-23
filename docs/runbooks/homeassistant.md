@@ -31,6 +31,8 @@ sed -n '/^- id:/,$p' "$f" | kubectl -n homeassistant exec -i deploy/homeassistan
 
 Then Developer tools → YAML → reload automations. Switch V1/V2 with `dashboard_path` in the `cast.show_lovelace_view` step.
 
+`nest-hub-doorbell.yaml` (id `nest_hub_wohnzimmer_doorbell`) is installed the same way. The files in [`scripts/`](../../kubernetes/apps/homeassistant/config/scripts) go into `/config/scripts.yaml` (each file is one top-level key; back it up first), then reload scripts.
+
 ### V1 dashboard
 
 Raw configuration editor, paste [`nest-hub.yaml`](../../kubernetes/apps/homeassistant/config/dashboards/nest-hub.yaml). One screen at 1024x600 without scrolling, even with every alert tile visible. Give every tile `tap_action`, `hold_action`, `double_tap_action` and `icon_tap_action` (otherwise a tap opens a dialog). No pop-ups, sliders or navigation.
@@ -52,6 +54,17 @@ The footer shows `sensor.love_note`, a UI template helper. Its lines are private
 - Waste pickups: nginx proxies the public ENNI feed (`abfallkalender.enni.de/ics-kalender/drosselstrasse`, no login) as `/abfall.ics`; the page loads it hourly, keeps only Gelber Sack, Papier ("Blaue Tonne") and Restabfall (`WASTE` in `app.js`) and lists the next pickup day under "Demnächst" until noon on that day.
 - Alexa timers: the page polls the Alexa Devices sensors `sensor.*_nachster_timer` (`TIMERS` in `app.js`, allowlisted in `values.yaml`) every 10 s and counts down each running timer to the second. Only the next timer per device exists; a new Echo needs an entry in both places.
 - Echo Dot timers (voice satellite): `ECHO_DOT` in `app.js` reads `sensor.echo_dot_3_9c7387_next_timer`, `_next_timer_name` and `_ringing_timers`. `next_timer` is in UTC and `unknown` when no timer runs; a past value is ignored. "abgelaufen" stays only while `ringing_timers` is non-empty.
+
+### Front door on the hub
+
+When the Ring doorbell rings, [`nest-hub-doorbell.yaml`](../../kubernetes/apps/homeassistant/config/automations/nest-hub-doorbell.yaml) starts `script.nest_hub_show_doorbell`: it casts view `doorbell` of `nest-hub-v2` (live WebRTC video from `camera.front_door_live_view`), waits 60 s and casts `home` again if the view is still open. Another ring starts the 60 s over without interrupting the video. It runs apart from the [Echo Dot announcement](#doorbell). The camera is not on `nest.prod.beary.cloud`, because that page has no login.
+
+- The first picture takes 4–5 s when the battery doorbell is asleep and about 2 s when it is awake.
+- The script checks `media_title` and casts up to six times until the view is loaded. A ring while the cast app is still launching the dashboard would otherwise be lost, because pychromecast sends queued views newest first and the older dashboard view wins. While the script runs, `nest-hub-dashboard.yaml` leaves the hub alone.
+- `script.nest_hub_show_dashboard` ("Display zurück") returns to the dashboard and is exposed to Assist; `script.nest_hub_show_doorbell` is not exposed.
+- From the camera view, that script quits the cast app first (about 5 s until the dashboard is back). Casting `home` straight over the live video left the receiver page hidden (`document.visibilityState`), and the next live view then stayed on its first frame. HA's player state and Cast's `is_stand_by` do not show this.
+- The "Schließen" button uses `navigate`, not the script: the hub runs as the non-admin user "Home Assistant Cast", and `cast.show_lovelace_view` is admin-only.
+- The scripts and `nest-hub-dashboard.yaml` recognise the view by the `media_title` "Nest Hub V2: Haustür" (dashboard title: view title), so change them together. If the view is open while `script.nest_hub_show_doorbell` is not running (HA restart), `nest-hub-dashboard.yaml` closes it after 10 s.
 
 ### Swipe-close module
 
