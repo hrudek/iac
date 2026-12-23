@@ -81,7 +81,7 @@
     [hidden]{display:none!important}
     .hero{--line:color-mix(in srgb,var(--primary-text-color) 24%,transparent);
       display:flex;flex-direction:column;align-items:center;max-width:720px;margin:auto;
-      padding:calc(clamp(48px,20vh,190px) + var(--safe-area-inset-top,env(safe-area-inset-top,0px))) env(safe-area-inset-right,0px) 8px env(safe-area-inset-left,0px)}
+      padding:calc(clamp(48px,20vh,190px) + var(--safe-area-inset-top,env(safe-area-inset-top,0px))) 0 8px}
     .clock{font-size:84px;font-weight:700;line-height:1;letter-spacing:-1px;font-variant-numeric:tabular-nums}
     .date{font-size:16px;font-weight:500;margin:10px 0 26px}
     form{width:100%;height:60px;display:flex;align-items:center;gap:10px;padding:0 8px 0 17px;
