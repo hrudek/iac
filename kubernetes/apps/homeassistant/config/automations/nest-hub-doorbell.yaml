@@ -1,0 +1,22 @@
+---
+- id: nest_hub_wohnzimmer_doorbell
+  alias: 'Nest Hub Wohnzimmer: show front door on ring'
+  description: >-
+    Shows the live view of the front door on the Nest Hub when the Ring
+    doorbell rings. Independent of the announcement on the Echo Dot.
+  mode: single
+  max_exceeded: silent
+  triggers:
+    - trigger: state
+      entity_id: event.haustur_klingeln
+      not_from: [unavailable]
+      not_to: [unavailable, unknown]
+  conditions:
+    - condition: state
+      entity_id: event.haustur_klingeln
+      attribute: event_type
+      state: ring
+  actions:
+    - action: script.turn_on
+      target:
+        entity_id: script.nest_hub_show_doorbell

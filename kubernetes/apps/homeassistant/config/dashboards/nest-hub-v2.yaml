@@ -11,3 +11,32 @@ views:
       - type: iframe
         url: https://nest.prod.beary.cloud/
         hide_background: true
+  - title: Haustür
+    path: doorbell
+    type: panel
+    theme: Catppuccin Latte
+    cards:
+      - type: vertical-stack
+        cards:
+          - type: picture-entity
+            entity: camera.front_door_live_view
+            camera_view: live
+            show_name: false
+            show_state: false
+            tap_action: {action: none}
+            hold_action: {action: none}
+            double_tap_action: {action: none}
+          - type: custom:button-card
+            name: Schließen
+            icon: mdi:close
+            layout: icon_name
+            size: 40px
+            tap_action:
+              action: navigate
+              navigation_path: /nest-hub-v2/home
+            hold_action: {action: none}
+            double_tap_action: {action: none}
+            styles:
+              card:
+                - height: 80px
+                - font-size: 32px

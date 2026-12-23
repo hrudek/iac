@@ -1,0 +1,28 @@
+---
+nest_hub_show_dashboard:
+  alias: Display zurück
+  description: >-
+    Bringt das Display im Wohnzimmer (Nest Hub) zurück zur normalen Übersicht,
+    zum Beispiel bei "Display zurück", "Display schließen" oder "Kamera weg".
+  icon: mdi:tablet-dashboard
+  mode: single
+  max_exceeded: silent
+  sequence:
+    # Casting over the live video leaves the receiver page hidden; a restarted app is visible.
+    - if:
+        - condition: state
+          entity_id: media_player.wohnzimmer
+          attribute: media_title
+          state: 'Nest Hub V2: Haustür'
+      then:
+        - action: media_player.turn_off
+          target:
+            entity_id: media_player.wohnzimmer
+          continue_on_error: true
+        - wait_template: "{{ is_state('media_player.wohnzimmer', 'off') }}"
+          timeout: 15
+    - action: cast.show_lovelace_view
+      data:
+        entity_id: media_player.wohnzimmer
+        dashboard_path: nest-hub-v2
+        view_path: home
