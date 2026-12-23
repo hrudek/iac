@@ -113,6 +113,16 @@ The dashboard itself exists only in HA. It has five views: `home` with the detai
   ```
 
 - **Pipeline**: always HA's preferred pipeline ("Claude (de)"), stages up to `intent`, so answers are shown but not spoken. Voice uses the same pipeline's STT. Without microphone access through the browser (no HTTPS, some app webviews) the button opens HA's own Assist dialog.
+- **Recording**: after a tap on the microphone the field stays grey with a spinner ("Einen Moment …"); a tap now cancels. It turns to the accent colour with "Jetzt sprechen", a stop button and a level display at the first audio block with sound; everything from that block on is sent. A starting microphone can deliver only zeros at first; if that lasts longer than 1 s (muted microphone), the recording starts anyway. "Ich höre zu …" means HA has detected speech. A tap stops and sends, then "Wird bearbeitet …" stays until the answer. The microphone is only open between tap and stop. The companion app also gives a haptic at the start, which iOS may suppress while the microphone is on.
+- **Echo cancellation** is off by default, noise suppression and automatic gain stay on. `echo_cancellation: true` leaves all three to the browser, as before, to compare the start time on a device.
+- **Start time**: every recording writes one line with the milliseconds from the tap to the microphone, the recorder module, the first audio block, the first block with sound and `stt-start` (`-`: not reached). `sound=-` with a value for `stt_start` means the 1 s limit started the recording. `mic` includes the time a permission prompt is open.
+
+  ```sh
+  kubectl -n homeassistant exec deploy/homeassistant -- grep -h assist_hero /config/voice_debug/assist.log | tail -n 20
+  # … INFO voice_debug.chat.assist_hero: mic=559 module=65 audio=620 sound=812 stt_start=963 echo_cancellation=false platform=ios-app
+  ```
+
+  The card calls `system_log.write` with level `info`. HA's own log drops `info`, so nothing shows up under Settings → System → Logs; the line is only kept while [`voice_debug.py`](#command-log) is installed, because its logger `voice_debug.chat` accepts `info` for everything below it.
 - **Go back**: save the raw dashboard configuration before a change and paste it back in the raw configuration editor. Remove the card from the dashboard before deleting its resource.
 
 Card config; `kind` sets icon, colour and wording, actions are normal HA actions:
@@ -120,6 +130,7 @@ Card config; `kind` sets icon, colour and wording, actions are normal HA actions
 ```yaml
 type: custom:assist-hero-card
 timeout: 60 # optional, seconds without an answer until an error is shown
+echo_cancellation: false # optional, true: microphone with the browser's default processing
 grid_options: { columns: full, rows: auto }
 items:
   - kind: lights # counts the lights in `entities` that are on
