@@ -346,11 +346,21 @@ function blockImage(b) {
 }
 
 const SERIES_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17"];
-const CHART = { width: 968, height: 370, right: 16, top: 34, bottom: 40 };
+const CHART = { right: 16, top: 34, bottom: 40 };
 const VALUE_ROOM = 28;
+const TICK_ROOM = 26;
 const MAX_SLICES = 6;
 const SCALES = [[1e12, "Bio."], [1e9, "Mrd."], [1e6, "Mio."]];
 const MAX_TICK_DECIMALS = 3;
+
+const sizes = new ResizeObserver((entries) => entries.forEach(({ target }) => {
+  if (!target.clientHeight) return;
+  if (target.draw) target.replaceChildren(target.draw(target.clientWidth, target.clientHeight));
+  target.classList.remove("more");
+  target.classList.toggle("more", target.scrollHeight > target.clientHeight + 1);
+}));
+// The border box, because the "more" class changes the padding.
+const watchSize = (el) => sizes.observe(el, { box: "border-box" });
 
 const ruler = document.createElement("canvas").getContext("2d");
 function textWidth(text, size, weight = 400) {
@@ -424,8 +434,15 @@ function blockChart(b) {
   }
   if (b.chart === "bar" && missing) head.append(node("span", "", "– keine Daten"));
   chart.append(head);
-  if (b.chart === "donut") chart.append(donut(b));
-  else chart.append(horizontal ? rowBars(b, known) : axisChart(b, known));
+  const area = node("div", "area");
+  if (b.chart === "donut") area.append(donut(b));
+  else if (horizontal) area.append(rowBars(b, known));
+  else {
+    area.classList.add("axis");
+    area.draw = (width, height) => axisChart(b, known, width, height);
+  }
+  watchSize(area);
+  chart.append(area);
   if (b.note) chart.append(node("p", "note", b.note));
   chart.append(node("p", "source", "Quelle: " + b.source));
   return chart;
@@ -481,57 +498,57 @@ function donut(b) {
   return el;
 }
 
-function tickStep(low, high) {
+function tickStep(low, high, most = 5) {
   const span = high - low || Math.abs(high) || 1;
-  const power = 10 ** Math.floor(Math.log10(span / 4));
-  return [1, 2, 5, 10].map((m) => m * power).find((s) => span / s <= 5);
+  const power = 10 ** Math.floor(Math.log10(span / most));
+  return [1, 2, 5, 10, 20].map((m) => m * power).find((s) => span / s <= most);
 }
 
-function axisTicks(low, high) {
-  const step = tickStep(low, high);
+function axisTicks(low, high, most) {
+  const step = tickStep(low, high, most);
   const first = Math.floor(low / step + 1e-9);
   const last = Math.max(Math.ceil(high / step - 1e-9), first + 1);
   return Array.from({ length: last - first + 1 }, (_, i) => (first + i) * step);
 }
 
-function axisChart(b, known) {
-  const { width, right, top } = CHART;
-  const height = CHART.height - (b.heading ? 36 : 0) - (b.note ? 30 : 0) - (b.series.length > 2 ? 30 : 0);
+function axisChart(b, known, width, height) {
+  const { right, top } = CHART;
   const bars = b.chart === "bar";
   const min = Math.min(...known);
   const max = Math.max(...known);
-  const ticks = axisTicks(bars ? Math.min(0, min) : min, bars ? Math.max(0, max) : max);
-  const format = tickFormat(ticks);
-  const left = Math.max(...ticks.map((t) => textWidth(format(t), 20))) + 24;
   // Values under the lowest points stay above the axis labels.
   const bottom = CHART.bottom + (!bars || min < 0 ? VALUE_ROOM : 0);
+  const most = Math.min(5, Math.max(1, Math.floor((height - top - bottom) / TICK_ROOM) - 1));
+  const ticks = axisTicks(bars ? Math.min(0, min) : min, bars ? Math.max(0, max) : max, most);
+  const format = tickFormat(ticks);
+  const left = Math.max(...ticks.map((t) => textWidth(format(t), 20))) + 24;
   const low = ticks[0];
   const high = ticks[ticks.length - 1];
   const slot = (width - left - right) / (bars ? b.labels.length : Math.max(b.labels.length - 1, 1));
   const x = (i) => left + slot * (bars ? i + 0.5 : i);
   const y = (v) => top + ((high - v) / (high - low)) * (height - top - bottom);
-  const el = svg("svg", { viewBox: "0 0 " + width + " " + height });
+  const el = svg("svg", { width, height });
 
   for (const t of ticks) {
     el.append(svg("line", { x1: left, x2: width - right, y1: y(t), y2: y(t), class: format(t) === "0" ? "base" : "grid" }),
       svg("text", { x: left - 12, y: y(t) + 7, "text-anchor": "end" }, format(t)));
   }
-  axisLabels(el, b.labels, x, slot, height);
-  if (bars) drawBars(el, b, { slot, x, y, known });
+  axisLabels(el, b.labels, x, slot, width, height);
+  if (bars) drawBars(el, b, { slot, x, y, known, left, width });
   else {
     b.series.forEach((s, n) => drawLine(el, s.values, SERIES_COLORS[n], x, y));
-    if (b.series.length === 1) labelLine(el, b.series[0].values, x, y, left);
+    if (b.series.length === 1) labelLine(el, b.series[0].values, { x, y, left, width });
   }
   return el;
 }
 
-function centred(el, text, at, y, { size, weight, className = "", left = 0 }) {
+function centred(el, text, at, y, { size, weight, className = "", left = 0, width }) {
   const half = textWidth(text, size, weight) / 2;
-  const x = Math.min(Math.max(at, left + half), CHART.width - half);
+  const x = Math.min(Math.max(at, left + half), width - half);
   el.append(svg("text", { x, y, "text-anchor": "middle", class: className }, text));
 }
 
-function axisLabels(el, all, x, slot, height) {
+function axisLabels(el, all, x, slot, width, height) {
   const size = 20;
   const gap = 16;
   const labels = all.map((text, i) => ({ text: fitText(text, 200, size), i })).filter(({ text }) => text);
@@ -541,14 +558,14 @@ function axisLabels(el, all, x, slot, height) {
   let end = 0;
   labels.filter((_, n) => n % every === 0).forEach(({ text, i }) => {
     const half = textWidth(text, size) / 2;
-    const middle = Math.min(Math.max(x(i), half), CHART.width - half);
+    const middle = Math.min(Math.max(x(i), half), width - half);
     if (middle - half < end) return;
     end = middle + half + gap;
-    centred(el, text, middle, height - 8, { size });
+    centred(el, text, middle, height - 8, { size, width });
   });
 }
 
-function drawBars(el, b, { slot, x, y, known }) {
+function drawBars(el, b, { slot, x, y, known, left: axis, width }) {
   const count = b.series.length;
   const thick = Math.max(2, Math.min(24, (slot * 0.8) / count - 2));
   const format = valueFormat(known);
@@ -573,7 +590,7 @@ function drawBars(el, b, { slot, x, y, known }) {
     }));
     if (all || (v === extreme && !labelled)) {
       labelled = true;
-      centred(el, format(v), middle, v < 0 ? tip + 24 : tip - 8, { size: 24, weight: 700, className: "value" });
+      centred(el, format(v), middle, v < 0 ? tip + 24 : tip - 8, { size: 24, weight: 700, className: "value", left: axis, width });
     }
   }));
 }
@@ -584,12 +601,12 @@ function drawLine(el, values, color, x, y) {
     if (v === null) return;
     const starts = i === 0 || values[i - 1] === null;
     path += (starts ? "M" : "L") + x(i).toFixed(1) + " " + y(v).toFixed(1);
-    if (starts && (i === values.length - 1 || values[i + 1] === null)) path += "h0.1";
+    if (starts && (i === values.length - 1 || values[i + 1] === null)) el.append(svg("circle", { cx: x(i), cy: y(v), r: 5, fill: color }));
   });
   el.append(svg("path", { d: path, stroke: color, class: "line" }));
 }
 
-function labelLine(el, values, x, y, left) {
+function labelLine(el, values, { x, y, left, width }) {
   const known = values.map((v, i) => ({ v, i })).filter(({ v }) => v !== null);
   const format = valueFormat(known.map(({ v }) => v));
   const highest = known.reduce((a, b) => (b.v > a.v ? b : a));
@@ -598,12 +615,16 @@ function labelLine(el, values, x, y, left) {
   if (lowest.v < highest.v) points.push([lowest, 28]);
   for (const [{ v, i }, shift] of points) {
     el.append(svg("circle", { cx: x(i), cy: y(v), r: 6, fill: SERIES_COLORS[0], class: "dot" }));
-    centred(el, format(v), x(i), y(v) + shift, { size: 24, weight: 700, className: "value", left });
+    centred(el, format(v), x(i), y(v) + shift, { size: 24, weight: 700, className: "value", left, width });
   }
 }
 
+// A single block of these types fills the page.
+const FILLING = new Set(["chart", "image"]);
+
 function contentColumn(className, blocks) {
   const column = node("div", "scroll " + className);
+  if (className === "single") watchSize(column);
   column.append(...blocks.map((b) => {
     const el = node("div", "block " + b.type);
     if (b.heading) el.append(node("h2", "", b.heading));
@@ -620,7 +641,7 @@ function contentBody({ state, attributes: a }) {
     const rest = blocks.filter((b) => b.type !== "ingredients");
     return aside.length && rest.length
       ? [contentColumn("ingredients", aside), contentColumn("", rest)]
-      : [contentColumn(blocks.length === 1 ? "single" : "", blocks)];
+      : [contentColumn(blocks.length === 1 && FILLING.has(blocks[0].type) ? "single" : "", blocks)];
   }
   const notice = node("div", "notice", state === "error" ? a.title : "");
   if (state === "preparing") notice.append(node("div", "dots", "Wird vorbereitet …"));
@@ -640,6 +661,7 @@ function renderContent() {
   shownContent = key;
   $("content-title").textContent = content.state === "error" ? "" : a.title;
   $("content-subtitle").textContent = a.subtitle || "";
+  sizes.disconnect();
   $("content-body").replaceChildren(...contentBody(content));
 }
 
