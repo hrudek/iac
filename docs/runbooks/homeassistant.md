@@ -91,7 +91,7 @@ cc.wait(timeout=10); print(cc.status.app_id, cc.status.display_name)'
 
 ## Dashboard `home-dash`
 
-The dashboard itself exists only in HA. Its first card is [`assist-hero-card.js`](../../kubernetes/apps/homeassistant/config/resources/assist-hero-card.js): clock, Assist input (text and microphone) and a status line. The card works without other files and takes every colour from the HA theme.
+The dashboard itself exists only in HA. It has five views: `home` with the detail pop-ups (rooms, energy, air conditioner, cover schedule, maps), and `lights`, `covers`, `vacuum` and `laundry`, which the [navigation bar](#navigation-bar) opens as full pages. The first card of `home` is [`assist-hero-card.js`](../../kubernetes/apps/homeassistant/config/resources/assist-hero-card.js): clock, Assist input (text and microphone) and a status line. The card works without other files and takes every colour from the HA theme.
 
 - **Install or update**: Settings → Dashboards → Resources → add a JavaScript module, or replace the URL of the existing entry (the [swipe-close module](#swipe-close-module) is also a `data:` entry: compare the text after `base64,`). Reload the browser or app afterwards.
 
@@ -130,20 +130,27 @@ items:
 
 ### Navigation bar
 
-The bar with Licht, Rollläden, Saugroboter and Wäsche: a floating pill at the bottom on a phone, a vertical pill in the system bar at the side of an iPhone Duo. From 768px width without that system bar it is the normal navbar-card desktop bar.
+The bar with Start, Licht, Rollläden, Sauger and Wäsche, one item per view: a floating pill at the bottom on a phone, a vertical pill in the system bar at the side of an iPhone Duo. From 768px width without that system bar it is the normal navbar-card desktop bar, which an open pop-up covers. The items are normal page links, so the active one follows the path and Back works.
 
-- [`home-dash-navbar.yaml`](../../kubernetes/apps/homeassistant/config/dashboards/home-dash-navbar.yaml): the complete config of the card `custom:navbar-card` (1.8.0) with all styles. An open pop-up leaves 84px free at its bottom (Bubble Card default), so the pill stays above it without hiding its last card.
-- [`navbar-companion.js`](../../kubernetes/apps/homeassistant/config/resources/navbar-companion.js): highlights the item of the open pop-up at once (navbar-card alone waits for the next state change), adds button roles, stops bar taps from closing the pop-up that is about to open, and keeps Bubble pop-ups out of the Duo's system bar. It patches `updated` of navbar-card and `updateBubbleCard` of bubble-card: check both after an update of these cards.
-- **Install or update**: save the raw dashboard configuration and the old resource URL first.
-  1. Settings → Dashboards → Resources → add a JavaScript module, or replace the URL of the entry whose decoded text contains `__navbarCompanion`:
+- [`navbar-card-templates.yaml`](../../kubernetes/apps/homeassistant/config/dashboards/navbar-card-templates.yaml): the bar with all styles as the shared template `home-dash` of `custom:navbar-card` (1.8.0). navbar-card reads shared templates from a dashboard with exactly the URL `navbar-card-templates`; the file is its complete raw configuration. Every view of `home-dash` contains only:
+
+  ```yaml
+  type: custom:navbar-card
+  template: home-dash
+  ```
+
+- [`navbar-companion.js`](../../kubernetes/apps/homeassistant/config/resources/navbar-companion.js): closes an open pop-up on a bar tap and drops its history entries, so Back does not open it again; adds button roles; keeps Bubble pop-ups out of the Duo's system bar. It patches `updated` of navbar-card and `updateBubbleCard` of bubble-card: check both after an update of these cards.
+- **Install or update**: save the raw configuration of both dashboards and the old resource URL first.
+  1. Settings → Dashboards → add a dashboard with the URL `navbar-card-templates`, not shown in the sidebar and not admin-only (once), and paste the YAML file into its raw configuration editor.
+  2. Settings → Dashboards → Resources → add a JavaScript module, or replace the URL of the entry whose decoded text contains `__navbarCompanion`:
 
      ```sh
      printf 'data:text/javascript;base64,%s\n' "$(base64 -w0 kubernetes/apps/homeassistant/config/resources/navbar-companion.js)"
      ```
 
-  2. In the raw configuration editor, replace the `custom:navbar-card` card with the YAML file.
-  3. Reload the browser or app.
-- **Go back**: paste the saved dashboard configuration back, then delete the resource.
+  3. A new view needs the two-line card above and an item under `routes` in the template.
+  4. Reload the browser and **fully quit and restart the companion app** on every device. An open app gets a new dashboard configuration live but keeps the old module until it restarts; the two then do not match, for example pop-ups lie under the Duo's system bar.
+- **Go back**: restore the saved configuration of `home-dash` first, then the old resource URL, and restart the apps. Delete the dashboard `navbar-card-templates` only when no card uses the template any more.
 
 How the Duo is detected: its system bar reaches the page as a safe-area inset of 84px on **one** side. A normal iPhone in landscape has insets on both sides, a desktop has none, so the CSS asks for more than 70px on one side and less than 20px on the other. Measured on the iPhone Duo simulator (iOS 27.2) in a web view set up like the companion app's (edge to edge, no navigation container):
 

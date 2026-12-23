@@ -3,29 +3,49 @@
   if (window.__navbarCompanion) return;
   window.__navbarCompanion = true;
 
-  // navbar-card evaluates `selected` only when it renders, so a changed hash has to trigger a render.
-  const cards = new Set();
-  const refresh = () => {
-    for (const card of cards) {
-      if (card.isConnected) card.requestUpdate();
-      else cards.delete(card);
+  // Drop the history entries of open Bubble pop-ups, so that Back does not open them again.
+  const leavePopups = async () => {
+    const isPopup = ({ url }) => {
+      const { pathname, hash } = new URL(url);
+      return pathname === location.pathname && hash !== '';
+    };
+    const entries = navigation.entries().slice(0, navigation.currentEntry.index + 1);
+    const below = entries.findLastIndex((entry) => !isPopup(entry));
+    const hasPage = below >= 0 && new URL(entries[below].url).pathname === location.pathname;
+    const target = entries[hasPage ? below : below + 1];
+    if (target.key !== navigation.currentEntry.key) await navigation.traverseTo(target.key).finished;
+    if (!hasPage) {
+      history.replaceState(null, '', location.pathname + location.search);
+      window.dispatchEvent(new Event('location-changed'));
     }
   };
-  for (const event of ['location-changed', 'hashchange', 'popstate']) window.addEventListener(event, refresh);
 
-  // Bubble closes the open pop-up on a click outside of it with an asynchronous history.back(), which can
-  // undo the navigation to the pop-up of the tapped item. Its listener is on window, so end the click here.
-  const endClick = (event) => event.stopPropagation();
+  let tapped = null;
+  const onBarClick = async (event) => {
+    if (!tapped && (!location.hash || !window.navigation)) return; // the Navigation API needs iOS 26.2
+    event.stopPropagation();
+    const route = event.composedPath().find((node) => node.matches?.('.route'));
+    if (!route) return;
+    const leaving = tapped !== null;
+    tapped = route;
+    if (leaving) return;
+    try {
+      await leavePopups();
+    } finally {
+      const last = tapped;
+      tapped = null;
+      last.click();
+    }
+  };
 
   customElements.whenDefined('navbar-card').then((NavbarCard) => {
     const { updated } = NavbarCard.prototype;
     NavbarCard.prototype.updated = function (changed) {
       updated.call(this, changed);
-      cards.add(this);
-      this.addEventListener('click', endClick);
+      this.addEventListener('click', onBarClick, { capture: true });
       for (const route of this.renderRoot.querySelectorAll('.route')) {
         route.setAttribute('role', 'button');
-        route.setAttribute('aria-current', String(route.classList.contains('active')));
+        route.setAttribute('aria-current', route.classList.contains('active') ? 'page' : 'false');
       }
     };
   });
