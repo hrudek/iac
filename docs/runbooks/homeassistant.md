@@ -196,6 +196,14 @@ Core integration, logged in with the Amazon account; Amazon's 2FA must use an au
 
 The Amazon lists `todo.amazon_beary_cloud_einkaufsliste` and `todo.amazon_beary_cloud_to_do_liste` come with "Alexa Devices" and are disabled in the entity registry: nobody uses them, and a second "Einkaufsliste" would confuse the assistants. Keep them disabled; the integration would recreate deleted ones.
 
+## Reminders
+
+`todo.erinnerungen` (core integration "Local to-do") is Henry's reminder list. The iOS app keeps it in step with a list in Apple Reminders: Settings → Companion app → Reminders Sync, "Two-way". Set this up on one Apple device only; iCloud carries the list to the others. The app syncs when it is opened, and in the background only when iOS allows it, so new items can reach the iPhone late.
+
+- **Voice**: "Erinnere mich morgen um 18 Uhr an die Mülltonne" calls `script.add_reminder` ([`add_reminder.yaml`](../../kubernetes/apps/homeassistant/config/scripts/add_reminder.yaml), exposed to Assist). The built-in to-do tool cannot set a due date. Everyone's reminders go to Henry's list. Repeating reminders are not possible.
+- **Alert**: the iOS app creates reminders without an alert, so [`erinnerung-faellig.yaml`](../../kubernetes/apps/homeassistant/config/automations/erinnerung-faellig.yaml) pushes them to Henry at the due time. It only handles items with a time and the note "Per Sprache hinzugefügt", which the script sets; reminders created on the iPhone alert there. Removing the note stops the push.
+- **Install**: like the [Nest Hub](#nest-hub) automations and scripts.
+
 ## Voice
 
 "Alexa" on the Echo Dot runs the pipeline "Gemini Live (de)" (trial since 23 December 2026). The previous pipeline "Claude (de)" stays configured as the way back.
@@ -351,7 +359,7 @@ Every push goes through `pyscript.notify_persons` ([`notify_persons.py`](../../k
     persons: [person.henry]   # optional
 ```
 
-- Senders: only [`waschmaschine-fertig.yaml`](../../kubernetes/apps/homeassistant/config/automations/waschmaschine-fertig.yaml) (all persons). The doorbell is announced on the Echo Dot; Ring's own app pushes the ring itself.
+- Senders: [`waschmaschine-fertig.yaml`](../../kubernetes/apps/homeassistant/config/automations/waschmaschine-fertig.yaml) (all persons) and [`erinnerung-faellig.yaml`](../../kubernetes/apps/homeassistant/config/automations/erinnerung-faellig.yaml) (Henry). The doorbell is announced on the Echo Dot; Ring's own app pushes the ring itself.
 - A device belongs to the person whose HA account the app logged in with, not to the person's `device_trackers`. A tablet logged in with a shared account goes to that account's person.
 - Install: copy the file to `/config/pyscript/` (pyscript reloads on change); needs `allow_all_imports` and `hass_is_global`. Check with `pyscript.notify_persons` `dry_run: true` (Developer tools → Actions, "Antwort zurückgeben").
 
