@@ -41,6 +41,7 @@ servers:
       - name: hosts
         configBlock: |-
           10.8.10.90  home.rudek.dev
+          10.8.10.90  music.rudek.dev
           10.8.10.40  nas.rudek.dev
           fallthrough
       - name: forward

@@ -14,6 +14,7 @@ flowchart LR
       dns1[CoreDNS .92]
       ha[Home Assistant<br/>CoIoT .93]
       z2m[Zigbee2MQTT]
+      ma[Music Assistant<br/>stream .94]
       cfd[cloudflared]
     end
     subgraph pve[pve .19 · Mac Mini · Proxmox]
@@ -31,6 +32,8 @@ flowchart LR
   oci -. manages .-> gw
   traefik --> ha
   traefik --> z2m
+  traefik --> ma
+  iot -- audio stream 8097 --> ma
   ha --> mqtt
   z2m --> mqtt
   z2m -- tcp 6638 --> dongle
@@ -57,7 +60,7 @@ k3s v1.35.4 on homebase, `--disable traefik,servicelb`, storage `local-path` on 
 
 - **GitOps:** Argo CD v3.4.1 from `kubernetes/bootstrap/`; the root Application syncs `kubernetes/clusters/prod` (app-of-apps, sync waves).
 - **Platform** (`kubernetes/platform/`): MetalLB (L2, `.90–.93` fixed, `.94–.99` auto), Traefik, cert-manager (Let's Encrypt, Cloudflare DNS-01), CoreDNS for the LAN, nightly `local-path` backup ([Backups](#backups)).
-- **Apps** (`kubernetes/apps/`): Home Assistant, Mosquitto, Zigbee2MQTT, cloudflared, nest-display (Nest Hub V2 page), Wyoming Whisper and Piper (speech for HA Assist; the STT in use is `parakeet-stt` on devbox).
+- **Apps** (`kubernetes/apps/`): Home Assistant, Mosquitto, Zigbee2MQTT, cloudflared, nest-display (Nest Hub V2 page), Music Assistant ([runbook](runbooks/music-assistant.md)), Wyoming Whisper and Piper (speech for HA Assist; the STT in use is `parakeet-stt` on devbox).
 
 | IP | Service |
 |---|---|
@@ -65,6 +68,7 @@ k3s v1.35.4 on homebase, `--disable traefik,servicelb`, storage `local-path` on 
 | `10.8.10.91` | Mosquitto (1883, WebSocket 9001) |
 | `10.8.10.92` | CoreDNS LAN DNS (53 UDP/TCP) |
 | `10.8.10.93` | Home Assistant Shelly CoIoT (5683/udp) |
+| `10.8.10.94` | Music Assistant audio stream (8097) |
 
 ## Network
 
@@ -86,7 +90,7 @@ Deadbolt only: one vault `personal`, items tagged "Dev Keys" (Terraform, AWS, OC
 
 | What | Where | How often |
 |---|---|---|
-| `local-path` volumes (HA, Mosquitto, Z2M, Whisper/Piper model caches) | homebase `/var/backups/k3s-prod`, 7 archives; second copy NAS `tank/backup/k3s-prod` (NFS), 7 archives | nightly 03:30 (`local-path-backup`), NAS copy 06:15 (`local-path-backup-nas`); NAS copies are 0600 (plaintext app secrets) |
+| `local-path` volumes (HA, Mosquitto, Z2M, Music Assistant, Whisper/Piper model caches) | homebase `/var/backups/k3s-prod`, 7 archives; second copy NAS `tank/backup/k3s-prod` (NFS), 7 archives | nightly 03:30 (`local-path-backup`), NAS copy 06:15 (`local-path-backup-nas`); NAS copies are 0600 (plaintext app secrets) |
 | Home Assistant backups | HA "local" agent in `/config/backups` (in the `local-path` archive); mirrored to NAS `tank/backup/home-assistant` (NFS) | daily between 04:45 and 05:45, NAS mirror 06:15 |
 | NAS datasets | ZFS snapshots (TrueNAS periodic snapshot task on `tank`, recursive), except `tank/backup/{proxmox,k3s-prod,home-assistant}` (they keep their own rotated archives) | daily 03:15, keep 14 |
 | VMs on `pve` (devbox, VM 210; scsi1 with the iOS simulator data is excluded) | NAS `tank/backup/proxmox`, Proxmox storage `tank-backup` (vzdump, snapshot, zstd) | nightly 05:30, keep-daily 1, keep-weekly 1 |

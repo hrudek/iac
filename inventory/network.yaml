@@ -56,6 +56,7 @@ metallb:
     - {ip: 10.8.10.91, service: mosquitto}
     - {ip: 10.8.10.92, service: coredns-lan}
     - {ip: 10.8.10.93, service: homeassistant}
+    - {ip: 10.8.10.94, service: music-assistant}
 
 dns:
   lan_resolvers:

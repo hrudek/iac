@@ -16,4 +16,5 @@ resources:
   - ../../apps/nest-display
   - ../../apps/whisper
   - ../../apps/piper
+  - ../../apps/music-assistant
   - app-volumes.yaml
