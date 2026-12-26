@@ -49,7 +49,7 @@ Do every sign-in in a desktop browser at `https://music.rudek.dev`, because the 
 | Spotify Soloist (default) | consent to the download, a personal key from `developer.spotify.com/dashboard/soloist`, one pairing from the Spotify app | **pairing is blocked**: MA announces "Music Assistant Pairing" by mDNS, which does not leave the pod network |
 | librespot (deprecated, removed in MA 2.12) | an account that already used librespot in the past year | works without mDNS with "Use a web browser instead": copy the URL of the error page back into MA |
 
-To pair Soloist, MA has to run on the LAN segment once (`hostNetwork: true` for the pairing, through a PR), with the phone on vlan1 or mDNS forwarded between the VLANs. Not tested. Start with Apple Music if both are available.
+Two untested ways to pair Soloist once, both with the phone on vlan1 or mDNS forwarded between the VLANs: run MA with `hostNetwork: true` for the pairing (through a PR), or, without a deployment change, forward the pairing port from a LAN host such as devbox and advertise `_spotify-connect._tcp` there by mDNS during the 300 s pairing window. Start with Apple Music if both are available.
 
 ## Home Assistant players
 

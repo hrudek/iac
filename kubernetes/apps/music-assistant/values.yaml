@@ -62,10 +62,19 @@ configMaps:
   seed:
     data:
       set-addresses.py: |
-        import json, os, pathlib
+        import json, os, pathlib, sys
 
         path = pathlib.Path("/data/settings.json")
-        settings = json.loads(path.read_text()) if path.exists() else {}
+        found = [p for p in (path, path.with_name("settings.json.backup")) if p.exists()]
+        settings = None if found else {}
+        for candidate in found:
+            try:
+                settings = json.loads(candidate.read_text(encoding="utf-8"))
+                break
+            except ValueError as err:
+                print(f"{candidate} is not valid JSON: {err}", file=sys.stderr)
+        if settings is None:
+            sys.exit("No readable settings file, nothing changed. Restore /data from a backup.")
         for domain, key, value in (
             ("webserver", "base_url", os.environ["INTERNAL_URL"]),
             ("streams", "publish_ip", os.environ["STREAM_IP"]),
