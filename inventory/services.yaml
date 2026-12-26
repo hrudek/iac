@@ -20,8 +20,9 @@ services:
       integration, read/write; Alexa Devices integration (Amazon login with
       authenticator OTP) for Echo/Fire TV timers (docs/runbooks/homeassistant.md).
       Echo Dot voice satellite via ESPHome at 10.8.30.103, on the custom integration
-      Gemini Live (gemini_live, model gemini-4-live, cloud, key from Deadbolt "Gemini API
-      key (home assistant)"); Assist in the app and browser, and rollback for the Echo Dot: Anthropic
+      Gemini Live (gemini_live with our conversation-mode patch from
+      config/custom_components/gemini_live/, model gemini-4-live, cloud, key from Deadbolt
+      "Gemini API key (home assistant)"); Assist in the app and browser, and rollback for the Echo Dot: Anthropic
       integration "Claude" (conversation.claude_conversation) with "Google Generative AI"
       for TTS only (tts.google_ai_tts_lite, voice sulafat, same key; also speaks the
       doorbell announcement); voice
