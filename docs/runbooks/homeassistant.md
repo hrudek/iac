@@ -370,6 +370,7 @@ Volume: 70 %. [`echo-dot-lautstaerke.yaml`](../../kubernetes/apps/homeassistant/
 - **Start**: [`play_music.yaml`](../../kubernetes/apps/homeassistant/config/scripts/play_music.yaml) (`script.play_music`) takes a genre, artist, album, song or playlist and optionally the service. Without a service it uses Apple Music, and Spotify only if Apple Music finds nothing. A named service is never replaced by the other one.
 - **"Spiele Musik"** plays an endless mix of the service's own library, or a "Hits" playlist if the library is empty. A genre plays a matching playlist, or else a radio station.
 - **Errors**: the script returns `error` in German when nothing was found, a service is not signed in or not reachable, or the Dot is not connected to MA.
+- **Several requests**: the newest one wins. An older one that is still searching ends without playing.
 - **Pause, resume, next, volume**: the built-in Assist tools do this on `media_player.living_room_music` "Musik" ([`living_room_music.yaml`](../../kubernetes/apps/homeassistant/config/media_players/living_room_music.yaml)), a universal player in front of Music Assistant's `media_player.echo_dot_music`. "Musik aus" pauses, "lauter" and "leiser" change the volume by 10 points.
 - **Expose only "Musik"**, neither Music Assistant's player nor the ESPHome one. If Music Assistant's player is exposed, HA answers "Spiele Rock" itself in "Claude (de)" and plays the first hit of any service, "lauter" changes only 3 points, and "Musik aus" reports success while the music plays on.
 
