@@ -91,7 +91,7 @@ When the Ring doorbell rings, [`nest-hub-doorbell.yaml`](../../kubernetes/apps/h
 - **Closing**: the × on the page, or "Display zurück". While the front door is open, "Display zurück" only closes the door and the content comes back; say it again to remove the content. A ring does not remove the content or extend its time.
 - **× button**: nginx forwards `POST /dismiss/<id>` without the token to the local-only webhook of [`nest-hub-content-dismiss.yaml`](../../kubernetes/apps/homeassistant/config/automations/nest-hub-content-dismiss.yaml), which can only remove the item with that id.
 - **Page**: polls every 3 s and shows running and ringing timers and "Wäsche fertig" in the header. A new block type needs an entry in `BLOCKS` (`app.js`), in `_prepare` or `_block` and in `STRUCTURE`/`INSTRUCTIONS`; the page skips types it does not know. Set text with `textContent` only: it comes from a model and the web.
-- **Follow-ups**: "das" works while the conversation lasts (5 minutes in HA). Gemini Live forgets it after `play_sound` or `end_conversation`.
+- **Follow-ups**: "das" works while the conversation lasts (5 minutes in HA). In [conversation mode](#conversation-mode) Gemini Live also keeps it after a command that only played the tone.
 - **Install**: copy `nest_hub_content.py` to `/config/pyscript/` and call `pyscript.reload`; install the script and the automation [as above](#update-the-automation).
 
 ### Swipe-close module
@@ -239,13 +239,72 @@ The Amazon lists `todo.amazon_beary_cloud_einkaufsliste` and `todo.amazon_beary_
 Custom integration [ha-gemini-live](https://github.com/matt123p/ha-gemini-live) (`gemini_live`), v1.0.14, commit `8cb29eaac0184cfdf6063576327b551e55aa9e2d`. The audio after the wake word goes straight to the Google model `gemini-4-live`, which listens, calls the Assist tools and speaks the answer; there is no separate speech-to-text or text-to-speech.
 
 - **Pipeline**: `stt.gemini_live`, `conversation.gemini_live` and `tts.gemini_live` only work together. `prefer_local_intents` must be off and no `tts_voice` set. The custom sentences below therefore do not apply, and there is no fallback without internet or when the Gemini API fails.
-- **Options** (Gemini Live → Configure): `speech_language` `de` (`de-DE` is rejected), voice `Sulafat`, thinking `minimal`, Google Search on, follow-up only after a question, response timeout 15 s, `transcribe_gemini` off, sound responses on, LLM API "Assist". The German system prompt is in the same dialog: short answers, no speech after a successful command (only the `play_sound` tone), a bare room means its lights, "Wie bitte?" when nothing was understood, `keep_listening` before every question (without it the microphone closes before the answer), and the [calendar rules](#google-calendar).
-- **No speech after commands**: keep `enable_sound_responses` on, the prompt relies on its `play_sound` tool. It plays a 0.4 s tone and ends the request at once. Without the tool a silent answer keeps the request open until the 15 s timeout.
+- **Options** (Gemini Live → Configure): `speech_language` `de` (`de-DE` is rejected), voice `Sulafat`, thinking `minimal`, Google Search on, [conversation mode](#conversation-mode) on (then "follow-up only after a question" has no effect), response timeout 15 s, `transcribe_gemini` off, sound responses on, LLM API "Assist". The German system prompt is in the same dialog: short answers, no speech after a successful command (only the `play_sound` tone), a bare room means its lights, "Wie bitte?" when nothing was understood, the rules for conversation mode, and the [calendar rules](#google-calendar).
+- **No speech after commands**: keep `enable_sound_responses` on, the prompt relies on its `play_sound` tool. It plays a 0.4 s tone and ends the request at once.
 - **Key**: Deadbolt item `7bf8` "Gemini API key (home assistant)", stored in HA's config entry. Billed per use to its Google AI Studio project.
 - **Fixed text**: `tts.gemini_live` cannot read a given text, so `assist_satellite.announce` with only a `message` stays silent. Pass a `media_id` spoken by another TTS, as the [doorbell](#doorbell) does.
-- **Unclear requests**: when Gemini returns nothing, the request ends silently after the 15 s timeout.
-- **Install or update**: no HACS. Check out the tag, review the diff, copy `custom_components/gemini_live` to `/config/custom_components/`, set `requirements` in its `manifest.json` to `["google-genai>=2.25.0"]` and restart HA. The upstream list also has `aws-sdk-bedrock-runtime` (only for Amazon Nova) and `msgpack==1.1.2` (unused; would downgrade HA's own version).
+- **Unclear requests**: when Gemini does not react at all, the request ends silently after 3 s.
+- **Spending cap**: when the Google project reaches its monthly cap, Google refuses every session ("rate-limited to prevent exceeding its monthly spending cap") and the Echo Dot cannot answer. Google text-to-speech uses the same key. Do not benchmark with this key.
+- **Install or update**: no HACS. Upstream plus our patch, see [`config/custom_components/gemini_live`](../../kubernetes/apps/homeassistant/config/custom_components/gemini_live/README.md). `requirements` in `manifest.json` is only `google-genai>=2.25.0`: the upstream list also has `aws-sdk-bedrock-runtime` (only for Amazon Nova) and `msgpack==1.1.2` (unused; would downgrade HA's own version).
 - **Back to Claude**: set `select.echo_dot_3_9c7387_assistent` to "Claude (de)".
+
+### Conversation mode
+
+Our patch to Gemini Live. "Alexa" starts a conversation that tolerates pauses and goes on without the wake word.
+
+| Situation | What happens |
+|---|---|
+| Complete command | carried out at once, tone, microphone closes; the context stays for the next "Alexa" |
+| Sentence breaks off ("mach das Licht …") | Gemini calls `wait_for_more`; nothing is switched. The rest within 10 s completes the request, also after several pauses and also in follow-ups; otherwise it ends silently. The whole request has to fit into 25 s |
+| Spoken answer | the microphone opens again; 12 s without speech end the conversation, without asking Gemini |
+| "Tschüss", "Danke, das war's" | the conversation ends silently |
+| Speech without "Alexa" | Gemini must first call `check_follow_up` (who is speaking?). Until it says "to the assistant" in this round, the integration refuses every Home Assistant tool, and an answer opens no further round |
+| The latest action was refused or failed | no success tone: Gemini says so, and if it stays silent for 3 s the Dot says "Das hat nicht geklappt". A successful retry counts as done. Limit: with two different actions, the tone can play when the first failed and the second worked. Speech judged as not meant for the assistant stays without any reaction |
+
+A request ends after 1.25 s of silence. The integration detects this itself; the Dot's setting "Finished speaking detection" does not apply.
+
+Light commands reply about 0.3 s later than without conversation mode (about 2.0 instead of 1.7 s after the last word).
+
+**Television**: the protection is Gemini's own judgement in `check_follow_up`. If Gemini takes television speech for the user, it can switch something and keep the conversation going. Speech without a pause of 1.25 s goes to Gemini after 8 s in a follow-up (6 s when it starts late), so a television usually ends the conversation there. If Gemini takes it for a request, nothing is switched until there is a pause. After 20 follow-ups in a row the next one needs "Alexa".
+
+Latest time at which the microphone closes, counted from its opening:
+
+| Situation | Follow-up | After "Alexa" |
+|---|---|---|
+| No speech | 12 s | 12 s |
+| Speech or music without a pause | 15 s; 18 s when it starts in the last seconds of the window | 15 s |
+| Speech or music with pauses (television, or people who pause) | 25 s | 25 s |
+
+It closes earlier as soon as Gemini judges the speech or a request is complete. Pauses take priority over closing early: a shorter limit cut off people who pause, so a television or music with pauses can keep the microphone open for the full 25 s when Gemini does not judge it. The Dot itself gives up after 30 s. A request spoken for 15 s without any pause is not carried out in a follow-up. There is no loudness gate: in 126 recordings real commands were up to 19 dB quieter than their own wake word, and the Dot's automatic gain raises a television to speech level within about 2 s.
+
+**Measured with the real Gemini API on 26 December 2026, on an earlier version of the patch** (fake devices, synthetic speech):
+
+| Case | Correct |
+|---|---|
+| Pause of 2–3 s in light command, timer, two-part command, or after "Alexa" | 34 of 34 |
+| Unfinished light command or question, then silence | 18 of 18, nothing switched |
+| Complete light command | 16 of 16, but about 0.3 s slower than without the mode |
+| Follow-up, "and the kitchen again", calendar confirmation | 16 of 18; the other 2 hit the spending cap |
+| Goodbye (3 phrases), people talking to each other | 20 of 20 |
+| Question with a pause ("warum … ist der Himmel blau") | 3 of 5; one was answered too early, one hit the spending cap |
+| Follow-up over a quiet television | 6 of 6 |
+| Loud television in a follow-up, including "mach das Licht aus" | nothing switched in 18 of 18, no further round; in 3 Gemini said something |
+| Quiet television, music | 12 of 12 silent |
+| Silence after an answer | 4 of 5 ended after 12 s; the other hit the spending cap |
+| "Alexa" plus a light command over a television | 6 of 6 |
+
+**Changed afterwards, not measured with Gemini**: everything about follow-up rounds and refusals above, namely no tool and no further round without the check, the limits for speech without a pause (after "Alexa" the microphone closed after 16–17 s), the end after 20 rounds, no success tone when the latest action was refused or failed, telling Gemini after a pause what it already carried out, and dropping an outdated batch of tools when the user goes on speaking. A real-time test with a fake model covers them: about 2,800 combinations of speech, pauses of 1–9 s, reaction times of 0.3–1.5 s and tool orders. If Gemini answers a real follow-up without calling `check_follow_up`, the conversation ends after that answer. Open: Gemini sometimes answers loud television speech with a sentence. This needs prompt work with measurements.
+
+**Switch off** (no reinstall, no restart): Gemini Live → Configure → conversation mode off, and put the previous prompt back from `system_instruction.txt` in the backup folder. With the option off but the new prompt, commands work, but Gemini may refer to tools it does not have and may close the microphone after a question.
+
+**Full rollback**: switch off as above, then restore the folder and restart HA:
+
+```sh
+kubectl -n homeassistant exec deploy/homeassistant -- sh -ec 'B=/config/backup-gemini-live-20261226-100319
+rm -r /config/custom_components/gemini_live; cp -a $B/gemini_live /config/custom_components/'
+```
+
+Do not copy the backed-up `core.config_entries` back: it holds all integrations, and others renew their login tokens in it.
 
 ### Pipeline "Claude (de)"
 
@@ -298,7 +357,7 @@ Device "Echo Dot" (area `living_room`), ESPHome integration at `10.8.30.103:2605
 | "Wake word in request" | on; off, the start of a command spoken straight after the wake word is lost |
 | Wake sound (`select.echo_dot_3_9c7387_wake_sound`, set in HA) | Automatic: the tone plays only after a pause; "On" plays it over the start of a command spoken straight after the wake word and speech-to-text mishears it |
 | "Any request stops a ringing timer" (`timer_stop_any`) | on; the action button also stops a ring |
-| Finished speaking detection (`select.echo_dot_3_9c7387_sprechpausen_erkennung`, set in HA) | relaxed: a request ends after 1.25 s of silence |
+| Finished speaking detection (`select.echo_dot_3_9c7387_sprechpausen_erkennung`, set in HA) | relaxed: a request ends after 1.25 s of silence; no effect in [conversation mode](#conversation-mode) |
 | "End of request" (Requests, experimental) | off |
 | Mic level | −23 dBFS |
 
