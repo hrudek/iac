@@ -255,16 +255,17 @@ Our patch to Gemini Live. "Alexa" starts a conversation that tolerates pauses an
 | Situation | What happens |
 |---|---|
 | Complete command | carried out at once, tone, microphone closes; the context stays for the next "Alexa" |
-| Sentence breaks off ("mach das Licht …") | Gemini calls `wait_for_more`; nothing is switched. The rest within 10 s completes the request, otherwise it ends silently |
+| Sentence breaks off ("mach das Licht …") | Gemini calls `wait_for_more`; nothing is switched. The rest within 10 s completes the request, also after several pauses and also in follow-ups; otherwise it ends silently. The whole request has to fit into 25 s |
 | Spoken answer | the microphone opens again; 12 s without speech end the conversation, without asking Gemini |
 | "Tschüss", "Danke, das war's" | the conversation ends silently |
 | Speech without "Alexa" | Gemini must first call `check_follow_up` (who is speaking?). Until it says "to the assistant" in this round, the integration refuses every Home Assistant tool, and an answer opens no further round |
+| Something was refused or failed | never the success tone: Gemini says so, and if it stays silent for 3 s the Dot says "Das hat nicht geklappt". Speech judged as not meant for the assistant stays without any reaction |
 
 A request ends after 1.25 s of silence. The integration detects this itself; the Dot's setting "Finished speaking detection" does not apply.
 
 Light commands reply about 0.3 s later than without conversation mode (about 2.0 instead of 1.7 s after the last word).
 
-**Television**: the protection is Gemini's own judgement in `check_follow_up`, plus limits in the code. If Gemini takes television speech for the user, it can still switch something and keep the conversation going. Speech without any pause for 8 s in a follow-up (6 s when it starts late) never switches anything and opens no further round. After 20 follow-ups in a row the next one needs "Alexa".
+**Television**: the protection is Gemini's own judgement in `check_follow_up`. If Gemini takes television speech for the user, it can switch something and keep the conversation going. Speech without a pause of 1.25 s goes to Gemini after 8 s in a follow-up (6 s when it starts late), so a television usually ends the conversation there. If Gemini takes it for a request, nothing is switched until there is a pause. After 20 follow-ups in a row the next one needs "Alexa".
 
 Latest time at which the microphone closes, counted from its opening:
 
@@ -272,10 +273,9 @@ Latest time at which the microphone closes, counted from its opening:
 |---|---|---|
 | No speech | 12 s | 12 s |
 | Speech or music without a pause | 15 s; 18 s when it starts in the last seconds of the window | 15 s |
-| Speech with pauses that Gemini does not take for the user | 12 s after the first word, so at most 24 s | 25 s |
-| Speech with pauses that Gemini takes for the user | 25 s | 25 s |
+| Speech or music with pauses (television, or people who pause) | 25 s | 25 s |
 
-Usually it closes earlier, as soon as Gemini judges the speech. A shorter limit for speech with pauses would cut off people who start late or pause. The Dot itself gives up after 30 s. There is no loudness gate: in 126 recordings real commands were up to 19 dB quieter than their own wake word, and the Dot's automatic gain raises a television to speech level within about 2 s.
+It closes earlier as soon as Gemini judges the speech or a request is complete. Pauses take priority over closing early: a shorter limit cut off people who pause, so a television or music with pauses can keep the microphone open for the full 25 s when Gemini does not judge it. The Dot itself gives up after 30 s. A request spoken for 15 s without any pause is not carried out in a follow-up. There is no loudness gate: in 126 recordings real commands were up to 19 dB quieter than their own wake word, and the Dot's automatic gain raises a television to speech level within about 2 s.
 
 **Measured with the real Gemini API on 26 December 2026, on an earlier version of the patch** (fake devices, synthetic speech):
 
@@ -293,7 +293,7 @@ Usually it closes earlier, as soon as Gemini judges the speech. A shorter limit 
 | Silence after an answer | 4 of 5 ended after 12 s; the other hit the spending cap |
 | "Alexa" plus a light command over a television | 6 of 6 |
 
-**Changed afterwards, not measured with Gemini**: earlier limits for speech without a pause (after "Alexa" the microphone closed after 16–17 s, with music in a follow-up after 15.3 s), no further round and no tool without the check, the limit for speech with pauses, the end after 20 rounds, and tools of an outdated request are dropped when the user goes on speaking. Unit tests and a replay of the test audio with a fake model cover them. If Gemini answers a real follow-up without calling `check_follow_up`, the conversation now ends after that answer. Open: Gemini sometimes answers loud television speech with a sentence. This needs prompt work with measurements.
+**Changed afterwards, not measured with Gemini**: everything about follow-up rounds and refusals above, namely no tool and no further round without the check, the limits for speech without a pause (after "Alexa" the microphone closed after 16–17 s), the end after 20 rounds, no success tone after a refusal or failure, and dropping an outdated batch of tools when the user goes on speaking. A real-time test with a fake model covers them: about 2,500 combinations of speech, pauses of 1–9 s, reaction times of 0.3–1.5 s and tool orders. If Gemini answers a real follow-up without calling `check_follow_up`, the conversation ends after that answer. Open: Gemini sometimes answers loud television speech with a sentence. This needs prompt work with measurements.
 
 **Switch off** (no reinstall, no restart): Gemini Live → Configure → conversation mode off, and put the previous prompt back from `system_instruction.txt` in the backup folder. With the option off but the new prompt, commands work, but Gemini may refer to tools it does not have and may close the microphone after a question.
 
