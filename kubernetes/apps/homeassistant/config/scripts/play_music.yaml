@@ -9,7 +9,8 @@ play_music:
     wurden; bei "Spiele Musik" bleiben alle leer. Nicht für Pause, Weiter,
     nächstes Lied und Lautstärke.
   icon: mdi:music
-  mode: queued
+  # Not restart: HA drops the replaced call without an answer.
+  mode: parallel
   fields:
     genre:
       name: Genre
@@ -76,6 +77,7 @@ play_music:
           {{ [service] if service | default('', true) in services else services.keys() | list }}
         hit: {}
         missing: []
+        run: "{{ state_attr(this.entity_id, 'last_triggered') }}"
     - if: "{{ states(player) in ['unavailable', 'unknown'] }}"
       then:
         - variables:
@@ -91,6 +93,7 @@ play_music:
               - variables:
                   found: {}
                   library: {}
+                  started: "{{ now().timestamp() }}"
               - if: "{{ wanted.type == 'mix' }}"
                 then:
                   - action: music_assistant.get_library
@@ -133,22 +136,30 @@ play_music:
                     {% else %}
                       {{ ns.best }}
                     {% endif %}
-              # A service that finds nothing for a common word is not signed in or does not answer.
-              - if: "{{ not hit }}"
+              # Music Assistant gives up on a hanging service after 8 s and returns nothing.
+              - if: "{{ not hit and now().timestamp() - started > 7 }}"
                 then:
                   - variables:
-                      probe: {}
-                  - action: music_assistant.search
-                    continue_on_error: true
-                    data:
-                      config_entry_id: "{{ config_entry_id(player) }}"
-                      username: "{{ repeat.item }}"
-                      name: love
-                      media_type: track
-                      limit: 1
-                    response_variable: probe
-                  - variables:
-                      missing: "{{ missing + ([] if probe.get('tracks') else [repeat.item]) }}"
+                      missing: "{{ missing + [repeat.item] }}"
+    # A service that finds nothing for a common word is not signed in or does not answer.
+    - if: "{{ not hit }}"
+      then:
+        - repeat:
+            for_each: "{{ choices | reject('in', missing) | list }}"
+            sequence:
+              - variables:
+                  probe: {}
+              - action: music_assistant.search
+                continue_on_error: true
+                data:
+                  config_entry_id: "{{ config_entry_id(player) }}"
+                  username: "{{ repeat.item }}"
+                  name: love
+                  media_type: track
+                  limit: 1
+                response_variable: probe
+              - variables:
+                  missing: "{{ missing + ([] if probe.get('tracks') else [repeat.item]) }}"
     - if: "{{ not hit }}"
       then:
         - variables:
@@ -163,6 +174,13 @@ play_music:
                 {{ {'error': 'In Music Assistant nicht angemeldet oder gerade nicht erreichbar: ' ~ absent} }}
               {% endif %}
         - stop: Nothing to play
+          response_variable: result
+    - if: "{{ state_attr(this.entity_id, 'last_triggered') | string != run | string }}"
+      then:
+        - variables:
+            result:
+              status: Durch einen neueren Musikwunsch ersetzt
+        - stop: Newer request
           response_variable: result
     - action: music_assistant.play_media
       target:
