@@ -69,6 +69,19 @@ services:
       write (POST /dismiss/<id> to an HA webhook, without the token).
       docs/runbooks/homeassistant.md
 
+  music-assistant:
+    description: Music Assistant server, streams Apple Music or Spotify to Home Assistant players
+    runs_on: prod
+    namespace: music-assistant
+    source: kubernetes/apps/music-assistant
+    urls: [https://music.rudek.dev]
+    ip: 10.8.10.94
+    ports: [8097/tcp]
+    storage: local-path
+    notes: >-
+      .94 is the audio stream that players fetch (also from vlan3); the UI goes through
+      Traefik (.90), LAN only, with login. docs/runbooks/music-assistant.md
+
   parakeet-stt:
     description: >-
       Wyoming speech-to-text for HA Assist, Google gemini-transcribe-1 (cloud, key from Deadbolt

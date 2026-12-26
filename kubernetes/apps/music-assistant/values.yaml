@@ -1,0 +1,127 @@
+---
+controllers:
+  music-assistant:
+    strategy: Recreate
+    initContainers:
+      set-addresses:
+        image: &image
+          repository: ghcr.io/music-assistant/server
+          tag: "2.11.2"
+        command: [python3, /seed/set-addresses.py]
+        env:
+          INTERNAL_URL: https://music.rudek.dev
+          STREAM_IP: 10.8.10.94
+        securityContext: &securityContext
+          allowPrivilegeEscalation: false
+          capabilities: {drop: [ALL]}
+    containers:
+      app:
+        image: *image
+        env:
+          TZ: Europe/Berlin
+        probes:
+          startup:
+            enabled: true
+            custom: true
+            spec: &probe
+              httpGet: {path: /info, port: 8095}
+              periodSeconds: 10
+              timeoutSeconds: 5
+              failureThreshold: 30
+          liveness:
+            enabled: true
+            custom: true
+            spec:
+              <<: *probe
+              periodSeconds: 30
+              failureThreshold: 4
+          readiness:
+            enabled: true
+            custom: true
+            spec:
+              <<: *probe
+              failureThreshold: 3
+        securityContext: *securityContext
+        resources:
+          requests:
+            cpu: 100m
+            memory: 512Mi
+          limits:
+            memory: 2Gi
+    pod:
+      hostname: music-assistant
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+
+configMaps:
+  seed:
+    data:
+      set-addresses.py: |
+        import json, os, pathlib
+
+        path = pathlib.Path("/data/settings.json")
+        settings = json.loads(path.read_text()) if path.exists() else {}
+        for domain, key, value in (
+            ("webserver", "base_url", os.environ["INTERNAL_URL"]),
+            ("streams", "publish_ip", os.environ["STREAM_IP"]),
+        ):
+            module = settings.setdefault("core", {}).setdefault(domain, {"domain": domain})
+            module.setdefault("values", {})[key] = value
+        temp = path.with_suffix(".seed")
+        temp.write_text(json.dumps(settings, indent=2))
+        temp.replace(path)
+
+service:
+  app:
+    controller: music-assistant
+    primary: true
+    ports:
+      http:
+        port: 8095
+  stream:
+    controller: music-assistant
+    type: LoadBalancer
+    annotations:
+      metallb.io/loadBalancerIPs: 10.8.10.94
+    ports:
+      stream:
+        port: 8097
+
+ingress:
+  app:
+    className: traefik
+    annotations:
+      traefik.ingress.kubernetes.io/router.entrypoints: websecure
+      traefik.ingress.kubernetes.io/router.tls: "true"
+      cert-manager.io/cluster-issuer: letsencrypt-prod
+    hosts:
+      - host: music.rudek.dev
+        paths:
+          - path: /
+            pathType: Prefix
+            service:
+              identifier: app
+              port: http
+    tls:
+      - hosts:
+          - music.rudek.dev
+        secretName: music-assistant-tls
+
+persistence:
+  data:
+    existingClaim: music-assistant-data
+    globalMounts:
+      - path: /data
+  seed:
+    type: configMap
+    identifier: seed
+    advancedMounts:
+      music-assistant:
+        set-addresses:
+          - path: /seed
+            readOnly: true
