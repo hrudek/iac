@@ -1,12 +1,12 @@
 # Music Assistant
 
-Music server for Home Assistant (MA 2.11, `kubernetes/apps/music-assistant`). It gets the music from Apple Music or Spotify and serves it to players as an HTTP stream.
+Music server for Home Assistant (MA 2.11, `kubernetes/apps/music-assistant`). It gets the music from Apple Music or Spotify and sends it to the players.
 
 | What | Address | Reachable from |
 |---|---|---|
 | Web UI and API | `https://music.rudek.dev` (Traefik, pod port 8095) | LAN, login required |
 | API from HA | `http://music-assistant.music-assistant.svc.cluster.local:8095` | cluster |
-| Audio stream | `http://10.8.10.94:8097` (MetalLB) | LAN, including vlan3 |
+| Audio stream | `http://10.8.10.94:8097` (MetalLB) | LAN, including vlan3; not used by the Echo Dot |
 
 - The init container `set-addresses` writes the internal URL and the published stream IP to `/data/settings.json` on every start; changes to these two in the UI are lost. If the stream IP changes, change `STREAM_IP` and the Service annotation together.
 - `10.8.10.94` is in the MetalLB `auto` pool and pinned by annotation.
@@ -51,16 +51,56 @@ Do every sign-in in a desktop browser at `https://music.rudek.dev`, because the 
 
 Two untested ways to pair Soloist once, both with the phone on vlan1 or mDNS forwarded between the VLANs: run MA with `hostNetwork: true` for the pairing (through a PR), or, without a deployment change, forward the pairing port from a LAN host such as devbox and advertise `_spotify-connect._tcp` there by mDNS during the 300 s pairing window. Start with Apple Music if both are available.
 
-## Home Assistant players
+## Echo Dot
 
-A `media_player` that exists only in HA, such as the Echo Dot (ESPHome), needs two parts in MA:
+The Echo Dot is a **Sendspin** player: MA opens a connection to `10.8.30.103:28928` and sends the audio over it. Do not also add it under "Home Assistant players". That way plays through the ESPHome media player, which has no pause or next, stops at the wake word and drops spoken answers and the doorbell while music plays.
 
-1. Settings → System → Home Assistant → Connect: URL `https://home.rudek.dev`, sign in as an HA **administrator**. MA reads the supported audio formats of an ESPHome player from the HA diagnostics, which only administrators can read.
-2. On the same page, "Home Assistant players" → Add, then choose the player.
+- **Address**: mDNS does not reach the pod, so the address is entered by hand: Settings → Sendspin → advanced → "Manual IP addresses for discovery" = `10.8.30.103:28928`. The port is required; MA's default is 8928.
+- **Pairing**: automatic once MA is connected to HA (Settings → System → Home Assistant → Connect: URL `https://home.rudek.dev`, sign in as an HA **administrator**). MA then reads the pairing token from the Dot through HA. By hand: enable the diagnostic sensor `sensor.echo_dot_3_9c7387_sendspin_pairing_token`; its value is a secret.
+- **While music plays**: the wake word lowers the music by 16 dB ("Music ducking" on the Dot's settings page) until the answer ends. Tones, answers and the doorbell play over it. The action button pauses and resumes.
+- **Volume**: music and speech share one volume.
 
-MA then calls `media_player.play_media` in HA with a URL on `10.8.10.94:8097` and `bypass_proxy`, so HA passes the URL on and the player fetches the audio **directly from MA**. The Echo Dot (vlan3) must therefore reach `10.8.10.94:8097`; no UniFi rule blocks vlan3 → vlan1.
+## Voice control
 
-The HA integration "Music Assistant" is the opposite direction (MA players and `music_assistant.play_media` in HA). Voice control needs both.
+"Alexa, spiele Rock auf Spotify" calls `script.play_music` in HA, which searches MA and starts the music on the Dot. How it behaves and the prompts: [Home Assistant → Music](homeassistant.md#music).
+
+HA cannot tell MA which service to use, but it can act as an MA user. So each service has its own MA user, who may use only that service:
+
+| MA user (role User) | May use |
+|---|---|
+| `apple_music` | Apple Music |
+| `spotify` | Spotify |
+
+Share each music source only with its user, never with everyone, or the choice of service is lost. Nobody signs in as these users; give them random passwords.
+
+### Set it up
+
+Do the steps in order; each one can stay in place if a later one fails. **User** marks steps that need a personal login.
+
+| # | Step | Check | Undo |
+|---|---|---|---|
+| 1 | **User**: create the MA admin ([First login](#first-login)) | `/auth/me` without login gives 401, login works | – |
+| 2 | **User**: connect MA to HA as an HA administrator ([Echo Dot](#echo-dot)) | MA shows Home Assistant as connected | remove the Home Assistant plugin in MA |
+| 3 | Enter the Dot's address in the Sendspin settings | the Dot is an available player in MA; a radio station plays on it | clear the address |
+| 4 | Create the MA users `apple_music` and `spotify` | both are listed under Settings → Users | delete them |
+| 5 | **User**: sign in to [Apple Music](#apple-music), then share the source only with `apple_music`. The same for [Spotify](#spotify) and `spotify`, now or later | a song plays on the Dot from the MA UI | remove the music source |
+| 6 | HA: add the integration "Music Assistant" with `http://music-assistant.music-assistant.svc.cluster.local:8095` and sign in as the MA admin (**User**, unless the login is in Deadbolt). Rename the Dot's new player to `media_player.echo_dot_music`, area Wohnzimmer | the entity is `idle`; pause and volume work from HA | delete the integration |
+| 7 | HA: back up `configuration.yaml`, copy [`media_players/`](../../kubernetes/apps/homeassistant/config/media_players) to `/config/media_players/`, add `media_player: !include_dir_merge_list media_players`, check the configuration, restart HA. Rename `media_player.musik` to `media_player.living_room_music`, area Wohnzimmer | the entity follows the Dot's state and volume | restore the backup, restart |
+| 8 | HA: back up `scripts.yaml`, add [`play_music.yaml`](../../kubernetes/apps/homeassistant/config/scripts/play_music.yaml), reload scripts | Developer tools → Actions → `script.play_music` with genre "Rock" plays and returns `status: Läuft`; with a nonsense artist it returns `error` | restore the backup, reload |
+| 9 | HA: expose `media_player.living_room_music` and `script.play_music` to Assist; stop exposing `media_player.echo_dot_3_9c7387_media_player`; do not expose `media_player.echo_dot_music` | no other player of the Dot is exposed | reverse the three settings |
+| 10 | HA: save both old prompts, then add the [Music paragraph](homeassistant.md#music) to each | "Alexa, spiele Musik", "Alexa, lauter", "Alexa, Musik aus", "Alexa, weiter" | restore the prompts |
+
+Step 7 restarts HA: heating, lights and voice are gone for about a minute.
+
+### Test on the device
+
+These could not be tested without the logins and the Dot:
+
+- "Spiele Musik", a genre, an artist, a song with its artist, a playlist, each once with "auf Spotify": right music, and how long until it starts. Above 15 s Gemini gives up although the music may still start.
+- Wake word while music plays at 70 %, and "Alexa" followed at once by "stopp".
+- After a spoken answer the microphone stays open and the music stays low for 12 s: is the music taken for speech?
+- Doorbell during music: the announcement is audible, the music gets louder with the volume for a moment, and the old volume returns.
+- "Weiter" after a long pause, and playing after a restart of the MA pod.
 
 ## Checks
 

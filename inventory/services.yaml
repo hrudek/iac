@@ -70,7 +70,7 @@ services:
       docs/runbooks/homeassistant.md
 
   music-assistant:
-    description: Music Assistant server, streams Apple Music or Spotify to Home Assistant players
+    description: Music Assistant server, plays Apple Music or Spotify on the Echo Dot
     runs_on: prod
     namespace: music-assistant
     source: kubernetes/apps/music-assistant
@@ -79,8 +79,10 @@ services:
     ports: [8097/tcp]
     storage: local-path
     notes: >-
-      .94 is the audio stream that players fetch (also from vlan3); the UI goes through
-      Traefik (.90), LAN only, with login. docs/runbooks/music-assistant.md
+      .94 is the audio stream for players that fetch it over HTTP; the UI goes through
+      Traefik (.90), LAN only, with login. The Echo Dot is a Sendspin player: the pod
+      connects to 10.8.30.103:28928. Voice control through script.play_music in Home
+      Assistant. docs/runbooks/music-assistant.md
 
   parakeet-stt:
     description: >-
