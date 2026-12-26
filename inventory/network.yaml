@@ -86,7 +86,7 @@ reservations:
     name: echo-dot-3-9c7387
     notes: >-
       Echo Dot 3 on LineageOS, voice satellite on SSID Susi IoT; Home Assistant ESPHome
-      integration on port 26053, settings page :28931. Reserved at its DHCP address inside the pool.
+      integration on port 26053, Sendspin music player on port 28928, settings page :28931. Reserved at its DHCP address inside the pool.
 
 # Classic USG firewall (no zones). Everything else is the controller default.
 firewall_rules:
