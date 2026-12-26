@@ -78,10 +78,10 @@ index e0bcb31..9acca43 100644
                          {**self.entry.data, **self.entry.options}
 diff --git a/custom_components/gemini_live/conversation_mode.py b/custom_components/gemini_live/conversation_mode.py
 new file mode 100644
-index 0000000..7f71108
+index 0000000..3eff156
 --- /dev/null
 +++ b/custom_components/gemini_live/conversation_mode.py
-@@ -0,0 +1,743 @@
+@@ -0,0 +1,873 @@
 +"""Voice turns that tolerate pauses and form a running conversation.
 +
 +Home Assistant's end-of-command detection ends the microphone stream at the
@@ -107,8 +107,8 @@ index 0000000..7f71108
 +
 +from .live import LiveClient, LiveConfig, LiveEvent, LiveTool, LiveToolResponse
 +from .runtime import AudioStream, LiveSessionManager, PipelineTurn, TurnStore
-+from .sounds import PLAY_SOUND_TOOL_NAME, async_sound_response
-+from .utils import PCM24kTo16kStreamResampler
++from .sounds import PLAY_SOUND_TOOL_NAME, async_sound_response, load_sound_pcm
++from .utils import PCM24kTo16kStreamResampler, resample_16k_to_24k
 +
 +_LOGGER = logging.getLogger(__name__)
 +
@@ -125,9 +125,9 @@ index 0000000..7f71108
 +# Without even a transcript by then, the provider took the sound for noise.
 +NO_REACTION_TIMEOUT = 3.0
 +NO_FOLLOW_UP_REACTION_TIMEOUT = 2.0
-+# Longest uninterrupted speech before the model has to judge it. Constant
-+# speech from a television never reaches END_SILENCE. A follow-up round gets
-+# less because nobody said the wake word, and even less when it starts late.
++# Longest speech without a pause of END_SILENCE before the model has to judge
++# it. A television may never pause. A follow-up round gets less because nobody
++# said the wake word, and even less when its first speech starts late.
 +MAX_SPEECH = 13.0
 +MAX_FOLLOW_UP_SPEECH = 8.0
 +MAX_LATE_FOLLOW_UP_SPEECH = 6.0
@@ -136,9 +136,6 @@ index 0000000..7f71108
 +# before that, and the model may answer after it.
 +MAX_LISTENING = 25.0
 +MAX_CONSTANT_LISTENING = 15.0
-+# Speech in a follow-up round that the model never took for a request, counted
-+# from its start: a television that pauses between sentences.
-+MAX_UNCHECKED_LISTENING = 12.0
 +# Backstop in case the model keeps taking a television for the user.
 +MAX_FOLLOW_UP_ROUNDS = 20
 +
@@ -151,6 +148,7 @@ index 0000000..7f71108
 +_ONGOING = (0.5, 10)
 +_PRE_ROLL_BYTES = 32000
 +_SEND_BYTES = 3200
++_OVER_SILENCE = 0.4
 +_TICK = 0.05
 +
 +WAIT_FOR_MORE_TOOL = LiveTool(
@@ -164,6 +162,7 @@ index 0000000..7f71108
 +)
 +
 +_SUPERSEDED = {"error": "Not done: the user went on speaking"}
++_SAY_SO = "Tell the user in one short sentence that it was not done. No sound."
 +
 +_ADDRESSED = "request_or_answer_to_assistant"
 +CHECK_FOLLOW_UP_TOOL = LiveTool(
@@ -204,6 +203,13 @@ index 0000000..7f71108
 +        "additionalProperties": False,
 +    },
 +)
++
++_OWN_TOOLS = {
++    WAIT_FOR_MORE_TOOL_NAME,
++    END_CONVERSATION_TOOL_NAME,
++    CHECK_FOLLOW_UP_TOOL_NAME,
++    PLAY_SOUND_TOOL_NAME,
++}
 +
 +CONVERSATION_INSTRUCTION = (
 +    "This is a running voice conversation with an open microphone. People pause "
@@ -246,6 +252,19 @@ index 0000000..7f71108
 +    """Return whether Core accepted a wake word for the run that just started."""
 +    last_wake_ups = hass.data.get(DATA_LAST_WAKE_UP, {}).values()
 +    return time.monotonic() - max(last_wake_ups, default=float("-inf")) < 1.0
++
++
++def _was_not_done(result: Any) -> bool:
++    """Return whether a tool result reports a failure, also a partial one."""
++    if not isinstance(result, dict):
++        return False
++    data = result.get("data")
++    return (
++        "error" in result
++        or result.get("success") is False
++        or result.get("response_type") == "error"
++        or (isinstance(data, dict) and bool(data.get("failed")))
++    )
 +
 +
 +class SpeechDetector:
@@ -333,15 +352,27 @@ index 0000000..7f71108
 +        # Speech went on when its time was up: the model judges first.
 +        self._held = False
 +        self._spoke_while_held = False
-+        # Nobody talks to an assistant for that long without a pause.
++        # The activity was cut off: nobody talks to an assistant that long
++        # without a pause.
++        self._cut = False
++        # There was no pause since the last cut.
 +        self._constant_speech = False
++        # The model waits for the rest of the request.
++        self._waiting = False
++        # Something was not carried out, and the user has to hear that.
++        self._failed = False
++        self._refused_while_speaking = False
++        # Refused calls the model still has to repeat.
++        self._unchecked_calls = 0
++        self._incomplete = False
++        # The model has spoken since the last failure.
++        self._told = False
 +        self._mic_open = True
 +        self._checked = False
 +        self._acted = False
 +        self._segments = 0
 +
 +        self._started = time.monotonic()
-+        self._first_speech = self._started
 +        self._speech_deadline = 0.0
 +        self._quiet_deadline = self._started + NO_SPEECH_TIMEOUT
 +        self._response_deadline = 0.0
@@ -445,6 +476,8 @@ index 0000000..7f71108
 +                chunk = chunk[chunk.find(b"data") + 8 :]
 +            first = False
 +            self._detector.process(chunk)
++            if self._detector.silence >= END_SILENCE:
++                self._constant_speech = False
 +            if self._speaking:
 +                await self._send(chunk)
 +                if self._detector.silence >= END_SILENCE:
@@ -471,55 +504,57 @@ index 0000000..7f71108
 +    async def _start_speech(self) -> None:
 +        """Open an activity; an answer in the making is obsolete."""
 +        now = time.monotonic()
-+        if not self._segments:
-+            self._first_speech = now
-+        if not self._segments and not self._follow_up:
-+            self._speech_deadline = self._started + MAX_SPEECH
-+        elif not self._awaiting:
-+            self._speech_deadline = min(
-+                self._latest_follow_up_end(now)
-+                if self._follow_up
-+                else now + MAX_SPEECH,
-+                self._listening_deadline,
++        if self._segments:
++            limit = now + (MAX_FOLLOW_UP_SPEECH if self._follow_up else MAX_SPEECH)
++        elif self._follow_up:
++            limit = min(
++                now + MAX_FOLLOW_UP_SPEECH,
++                max(
++                    self._started + FOLLOW_UP_SPEECH_END,
++                    now + MAX_LATE_FOLLOW_UP_SPEECH,
++                ),
 +            )
++        else:
++            limit = self._started + MAX_SPEECH
++        self._speech_deadline = min(limit, self._listening_deadline)
++        # The model decides again about the whole request.
++        self._incomplete |= self._unchecked_calls > 0
++        self._unchecked_calls = 0
 +        self._speaking = True
-+        self._awaiting = self._spoke_while_held = False
++        self._awaiting = self._waiting = self._spoke_while_held = False
 +        self._segments += 1
 +        self._detector.silence = 0.0
 +        audio = bytes(self._pre_roll)
 +        self._pre_roll.clear()
 +        await self._send(audio)
 +
-+    def _latest_follow_up_end(self, now: float) -> float:
-+        return min(
-+            now + MAX_FOLLOW_UP_SPEECH,
-+            max(self._started + FOLLOW_UP_SPEECH_END, now + MAX_LATE_FOLLOW_UP_SPEECH),
-+        )
-+
 +    @property
 +    def _listening_deadline(self) -> float:
 +        """Return when the microphone closes no matter what."""
-+        deadline = self._started + (
++        return self._started + (
 +            MAX_CONSTANT_LISTENING if self._constant_speech else MAX_LISTENING
 +        )
-+        if self._follow_up and self._segments and not self._checked:
-+            deadline = min(deadline, self._first_speech + MAX_UNCHECKED_LISTENING)
-+        return deadline
 +
 +    @property
 +    def _approved(self) -> bool:
 +        """Return whether this round may act and go on: the user is speaking."""
-+        return not self._follow_up or (self._checked and not self._constant_speech)
++        return not self._follow_up or (self._checked and not self._cut)
 +
-+    async def _end_speech(self, held: bool = False) -> None:
++    @property
++    def _undone(self) -> bool:
++        """Return whether the user has to hear that something was not done."""
++        return (
++            self._failed or self._refused_while_speaking or self._unchecked_calls > 0
++        )
++
++    async def _end_speech(self, cut: bool = False) -> None:
 +        """Hand the request to the model."""
 +        self._speaking = False
 +        self._awaiting = True
-+        self._held = held
-+        self._constant_speech |= held
++        self._held = self._cut = self._constant_speech = cut
 +        self._response_deadline = time.monotonic() + (
 +            NO_FOLLOW_UP_REACTION_TIMEOUT
-+            if held and self._follow_up
++            if cut and self._follow_up
 +            else NO_REACTION_TIMEOUT
 +        )
 +        self._ended_at = time.monotonic() - self._detector.silence
@@ -561,18 +596,21 @@ index 0000000..7f71108
 +                    self._finished.set()
 +                continue
 +            if self._speaking and now >= self._speech_deadline:
-+                await self._end_speech(held=True)
++                # Speech that is already over is not cut.
++                await self._end_speech(cut=self._detector.silence < _OVER_SILENCE)
 +            if self._outcome:
 +                continue
 +            if self._awaiting:
 +                if now >= self._response_deadline:
 +                    self._manager.retire_session(self._conversation_id)
-+                    self._finish_silently("no response")
++                    await self._finish("no response")
 +                elif now >= self._listening_deadline and self._turn is None:
 +                    self._mic_open = False
 +                    self._hand_over()
-+            elif not self._speaking and now >= self._quiet_deadline:
-+                self._finish_silently("unfinished" if self._segments else "silence")
++            elif not self._speaking and now >= min(
++                self._quiet_deadline, self._listening_deadline
++            ):
++                await self._finish("unfinished" if self._segments else "silence")
 +
 +    # -- model --------------------------------------------------------------
 +
@@ -595,6 +633,10 @@ index 0000000..7f71108
 +                    await self._react(event)
 +                    if self._outcome and self._outcome != "answer":
 +                        return
++                elif self._waiting and event.tool_calls:
++                    await self._run_late_tools(event.tool_calls)
++                    if self._outcome:
++                        return
 +            if not session.is_open:
 +                raise ConnectionError("live session closed")
 +
@@ -615,11 +657,11 @@ index 0000000..7f71108
 +                and self._follow_up_round < MAX_FOLLOW_UP_ROUNDS,
 +            )
 +        elif event.turn_complete:
-+            if self._acted:
++            if self._acted or self._undone:
 +                # The reaction to the tool result can still follow.
 +                self._response_deadline = time.monotonic() + NO_REACTION_TIMEOUT
 +            else:
-+                self._keep_waiting()
++                await self._keep_waiting()
 +
 +    async def _still_quiet(self) -> bool:
 +        """Wait until sound that just began turns out to be speech or not."""
@@ -643,13 +685,22 @@ index 0000000..7f71108
 +        segment = self._segments
 +        names = {call.name for call in calls}
 +        waits = WAIT_FOR_MORE_TOOL_NAME in names
-+        ended = END_CONVERSATION_TOOL_NAME in names or (
-+            # A television is never finished.
-+            waits and self._follow_up and self._constant_speech and not self._checked
-+        )
++        ended = END_CONVERSATION_TOOL_NAME in names
++        self._judge(calls)
++        dismissed = CHECK_FOLLOW_UP_TOOL_NAME in names and not self._addressed
++        if (
++            self._cut
++            and self._follow_up
++            and self._checked
++            and names - _OWN_TOOLS
++            and not await self._stopped_after_cut()
++            and self._mic_open
++        ):
++            waits = self._refused_while_speaking = True
 +        responses = []
 +        for call in calls:
 +            if await self._resumed(segment):
++                self._incomplete |= call.name not in _OWN_TOOLS
 +                responses.append(
 +                    LiveToolResponse(call.name, call.call_id, dict(_SUPERSEDED), True)
 +                )
@@ -665,28 +716,26 @@ index 0000000..7f71108
 +                        "carry out all parts, also those said before the pause."
 +                    ),
 +                }
++            elif call.name == CHECK_FOLLOW_UP_TOOL_NAME:
++                silent = waits or not self._addressed
++                result = {"success": True, "continue": self._addressed}
++            elif dismissed:
++                result = {"error": "Not done: nobody spoke to you"}
 +            elif waits:
++                self._incomplete |= call.name not in _OWN_TOOLS
 +                result = {"error": "Not done: the request is not complete yet"}
 +            elif call.name == END_CONVERSATION_TOOL_NAME:
 +                result = {"success": True, "conversation_ended": True}
-+            elif call.name == CHECK_FOLLOW_UP_TOOL_NAME:
-+                _LOGGER.debug("[turn=%s] follow-up %s", self._turn_id, call.arguments)
-+                self._checked = call.arguments.get("source") == _ADDRESSED
-+                silent = self._follow_up and not self._checked
-+                result = {"success": True, "continue": not silent}
-+                if silent:
-+                    ended = True
 +            elif self._follow_up and not self._checked:
 +                silent = False
++                self._unchecked_calls += not is_sound
 +                result = {"error": "Not done: call check_follow_up first"}
-+            elif not self._approved and not is_sound:
-+                result = {"error": "Not done: this needs the wake word"}
-+                ended = True
 +            elif is_sound:
++                silent = not (self._undone or self._incomplete)
 +                result = await self._play_sound(call.arguments, segment)
 +            else:
 +                silent = False
-+                result = await self._call_home_assistant(call)
++                result = await self._act(call)
 +            responses.append(LiveToolResponse(call.name, call.call_id, result, silent))
 +        if self._segments != segment:
 +            for response in responses:
@@ -696,10 +745,75 @@ index 0000000..7f71108
 +            self._finished.set()
 +        elif await self._resumed(segment):
 +            return
++        elif dismissed:
++            self._finish_silently("not addressed")
 +        elif ended:
-+            self._finish_silently("ended by the model")
++            await self._finish("ended by the model")
 +        elif waits:
-+            self._keep_waiting()
++            await self._keep_waiting()
++        elif self._undone:
++            # Without a reaction the integration says that it was not done.
++            self._response_deadline = time.monotonic() + NO_REACTION_TIMEOUT
++
++    async def _stopped_after_cut(self) -> bool:
++        """Return whether the user paused right after the cut: it was complete."""
++        self._extend_response_deadline()
++        while self._mic_open and not self._spoke_while_held:
++            if not self._constant_speech:
++                self._cut = False
++                return True
++            await asyncio.sleep(_FRAME_SECONDS)
++        return False
++
++    def _judge(self, calls: list[Any]) -> None:
++        """Learn who is speaking before anything else in the batch runs."""
++        checks = [call for call in calls if call.name == CHECK_FOLLOW_UP_TOOL_NAME]
++        if not checks:
++            return
++        for call in checks:
++            _LOGGER.debug("[turn=%s] follow-up %s", self._turn_id, call.arguments)
++        self._checked = all(
++            call.arguments.get("source") == _ADDRESSED for call in checks
++        )
++
++    @property
++    def _addressed(self) -> bool:
++        return not self._follow_up or self._checked
++
++    async def _run_late_tools(self, calls: list[Any]) -> None:
++        """Handle calls that arrive after wait_for_more, such as the check."""
++        self._judge(calls)
++        dismissed = not self._addressed and any(
++            call.name == CHECK_FOLLOW_UP_TOOL_NAME for call in calls
++        )
++        self._incomplete |= any(call.name not in _OWN_TOOLS for call in calls)
++        responses = [
++            LiveToolResponse(
++                call.name,
++                call.call_id,
++                {"success": True}
++                if call.name in (WAIT_FOR_MORE_TOOL_NAME, CHECK_FOLLOW_UP_TOOL_NAME)
++                else {"error": "Not done: the request is not complete yet"},
++                True,
++            )
++            for call in calls
++        ]
++        await self._guarded(lambda session: session.send_tool_responses(responses))
++        if dismissed and self._waiting:
++            self._finish_silently("not addressed")
++
++    async def _act(self, call: Any) -> Any:
++        """Run a Home Assistant tool and remember whether it was carried out."""
++        if not self._approved:
++            self._failed = True
++            return {"error": f"Not done: too long without a pause. {_SAY_SO}"}
++        result = await self._call_home_assistant(call)
++        if _was_not_done(result):
++            self._failed = True
++        else:
++            self._unchecked_calls = max(0, self._unchecked_calls - 1)
++            self._incomplete = self._refused_while_speaking = False
++        return result
 +
 +    async def _call_home_assistant(self, call: Any) -> Any:
 +        if self._llm_api is None:
@@ -722,21 +836,35 @@ index 0000000..7f71108
 +        pcm, result = await async_sound_response(arguments)
 +        if await self._resumed(segment):
 +            return dict(_SUPERSEDED)
++        if self._undone or self._incomplete:
++            self._failed = True
++            return {"error": f"Something was not carried out. {_SAY_SO}"}
 +        if pcm and not self._outcome:
 +            await self._answer(pcm, "sound", follow_up=False)
 +        return result
 +
-+    def _keep_waiting(self) -> None:
++    async def _keep_waiting(self) -> None:
 +        """Leave the microphone open for the rest of the request."""
 +        if not self._awaiting:
 +            return
 +        self._awaiting = self._held = False
-+        self._quiet_deadline = min(
-+            self._ended_at + UNFINISHED_TIMEOUT,
-+            self._listening_deadline,
-+        )
++        self._waiting = True
++        self._quiet_deadline = self._ended_at + UNFINISHED_TIMEOUT
 +        if not self._mic_open:
-+            self._finish_silently("unfinished")
++            await self._finish("unfinished")
++
++    async def _finish(self, reason: str) -> None:
++        """End the run; say so if a request was not carried out."""
++        if self._undone and not self._outcome:
++            await self._answer(await self._not_done_cue(), "not done", follow_up=False)
++            self._audio.finish()
++            self._finished.set()
++        else:
++            self._finish_silently(reason)
++
++    async def _not_done_cue(self) -> bytes:
++        pcm = await asyncio.to_thread(load_sound_pcm, "not_done")
++        return pcm if self._sound_responses else resample_16k_to_24k(pcm)
 +
 +    # -- outcome ------------------------------------------------------------
 +
@@ -744,6 +872,7 @@ index 0000000..7f71108
 +        """Close the microphone and start the reply."""
 +        self._outcome = outcome
 +        self._mic_open = self._awaiting = False
++        self._told = True
 +        self._extend_response_deadline()
 +        if follow_up:
 +            self._manager.expect_follow_up(
@@ -765,11 +894,14 @@ index 0000000..7f71108
 +    async def _continue_answer(self, event: LiveEvent) -> bool:
 +        """Forward the reply; return whether it is complete."""
 +        if event.audio:
++            self._told = True
 +            await self._audio.add_chunk(self._to_output_rate(event.audio))
 +        if event.tool_calls:
 +            await self._run_tools_while_speaking(event.tool_calls)
 +        if event.turn_complete:
 +            await self._audio.add_chunk(self._resampler.flush())
++            if self._undone and not self._told:
++                await self._audio.add_chunk(await self._not_done_cue())
 +            self._audio.finish()
 +            return True
 +        return False
@@ -777,18 +909,16 @@ index 0000000..7f71108
 +    async def _run_tools_while_speaking(self, calls: list[Any]) -> None:
 +        responses = []
 +        for call in calls:
-+            integration_tool = call.name in (
-+                WAIT_FOR_MORE_TOOL_NAME,
-+                END_CONVERSATION_TOOL_NAME,
-+                CHECK_FOLLOW_UP_TOOL_NAME,
-+                PLAY_SOUND_TOOL_NAME,
-+            )
++            integration_tool = call.name in _OWN_TOOLS
 +            if integration_tool:
 +                result: Any = {"error": "Not possible while you are speaking"}
-+            elif not self._approved:
-+                result = {"error": "Not done: this needs the wake word"}
++            elif not self._addressed:
++                self._failed = True
++                result = {"error": f"Not done: this needs the wake word. {_SAY_SO}"}
 +            else:
-+                result = await self._call_home_assistant(call)
++                result = await self._act(call)
++            if self._failed:
++                self._told = False
 +            responses.append(
 +                LiveToolResponse(call.name, call.call_id, result, integration_tool)
 +            )
@@ -920,6 +1050,875 @@ index c83a4cc..e43cedf 100644
  
      def _lock_for(self, conversation_id: str) -> asyncio.Lock:
          """Return the serialization lock for a conversation."""
+diff --git a/custom_components/gemini_live/sounds.py b/custom_components/gemini_live/sounds.py
+index 97d429e..2330484 100644
+--- a/custom_components/gemini_live/sounds.py
++++ b/custom_components/gemini_live/sounds.py
+@@ -33,11 +33,11 @@ SOUND_INSTRUCTION = (
+ )
+ 
+ 
+-@lru_cache(maxsize=1)
+-def load_sound_pcm() -> bytes:
++@lru_cache(maxsize=2)
++def load_sound_pcm(name: str = "done") -> bytes:
+     """Load a fixed cue, with no user-supplied filesystem paths."""
+     with wave.open(
+-        str(Path(__file__).with_name("sounds") / "done.wav"), "rb"
++        str(Path(__file__).with_name("sounds") / f"{name}.wav"), "rb"
+     ) as sound:
+         if (
+             sound.getnchannels(),
+diff --git a/custom_components/gemini_live/sounds/not_done.wav b/custom_components/gemini_live/sounds/not_done.wav
+new file mode 100644
+index 0000000000000000000000000000000000000000..dad0a3398df24c8e2f3a5126c20547ca060d487e
+GIT binary patch
+literal 43626
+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
+
+literal 0
+HcmV?d00001
+
 diff --git a/custom_components/gemini_live/strings.json b/custom_components/gemini_live/strings.json
 index 633a36f..4b01d27 100644
 --- a/custom_components/gemini_live/strings.json
@@ -1185,10 +2184,10 @@ index 633a36f..4b01d27 100644
            "support_barge_in": "Experimental: keep microphone audio streaming while the live model is speaking so the user can interrupt a response. Requires a full-duplex voice client/satellite that keeps transmitting microphone audio during playback, and may increase realtime audio usage.",
 diff --git a/tests/test_conversation_mode.py b/tests/test_conversation_mode.py
 new file mode 100644
-index 0000000..fb79ddb
+index 0000000..8339346
 --- /dev/null
 +++ b/tests/test_conversation_mode.py
-@@ -0,0 +1,612 @@
+@@ -0,0 +1,621 @@
 +"""Conversation mode: pauses, follow-up rounds, and their bounds."""
 +
 +import asyncio
@@ -1208,6 +2207,7 @@ index 0000000..fb79ddb
 +from gemini_live.conversation import GeminiLiveConversationAgent
 +from gemini_live.gemini import _gemini_config
 +from gemini_live.live import LiveConfig, LiveEvent, LiveToolCall
++from gemini_live.sounds import load_sound_pcm
 +from gemini_live.stt import GeminiLiveSTT, GPTRealtimeSTT
 +from homeassistant.components.assist_pipeline.const import DATA_LAST_WAKE_UP
 +from homeassistant.components.stt import SpeechResultState
@@ -1236,6 +2236,8 @@ index 0000000..fb79ddb
 +
 +ANSWER = [LiveEvent(audio=AUDIO), LiveEvent(turn_complete=True)]
 +SWITCH = [call("HassTurnOn", area="Kitchen"), call("play_sound")]
++DONE = load_sound_pcm()
++NOT_DONE = load_sound_pcm("not_done")
 +WAIT = [call(mode.WAIT_FOR_MORE_TOOL_NAME)]
 +
 +
@@ -1537,8 +2539,28 @@ index 0000000..fb79ddb
 +    end, _ = await _television(
 +        house, call(mode.CHECK_FOLLOW_UP_TOOL_NAME, **ADDRESSED), *SWITCH
 +    )
-+    assert end.result.text is None
++    assert end.audio == NOT_DONE and end.continued is False
 +    assert house.llm.calls == []
++
++
++async def test_goodbye_at_the_cut_ends_silently(home) -> None:
++    house = home(FakeModel())
++    check = call(mode.CHECK_FOLLOW_UP_TOOL_NAME, **ADDRESSED)
++    end, _ = await _television(house, check, call("end_conversation"))
++    assert end.result.text is None
++
++
++async def test_partly_failed_action_plays_no_success_tone(home) -> None:
++    house = home(FakeModel(SWITCH))
++
++    async def partly(_tool_input):
++        return {
++            "response_type": "action_done",
++            "data": {"success": [{"id": "a"}], "failed": [{"id": "b"}]},
++        }
++
++    house.llm.async_call_tool = partly
++    assert (await house.run(SENTENCE, wake_word=True)).audio == NOT_DONE
 +
 +
 +async def test_constant_speech_opens_no_new_round(home) -> None:
@@ -1658,20 +2680,6 @@ index 0000000..fb79ddb
 +    assert (await house.run(SENTENCE, wake_word=True)).continued is True
 +    house.hass.data[DATA_LAST_WAKE_UP].clear()
 +    assert (await house.run(SENTENCE)).continued is True
-+
-+
-+async def test_television_with_pauses_cannot_hold_a_round_open(
-+    home, monkeypatch
-+) -> None:
-+    monkeypatch.setattr(mode, "MAX_UNCHECKED_LISTENING", 0.6)
-+    house = home(FakeModel(ANSWER, *[WAIT] * 20))
-+    await house.run(SENTENCE, wake_word=True)
-+    house.hass.data[DATA_LAST_WAKE_UP].clear()
-+    started = time.monotonic()
-+    end = await house.run(*[step for _ in range(12) for step in (SENTENCE, 0.1)])
-+    assert end.result.text is None
-+    ended = [r for r in house.closed if r[0] >= started]
-+    assert ended[0][0] - started == pytest.approx(0.6, abs=0.15)
 +
 +
 +async def test_resumed_speech_stops_the_rest_of_a_batch(home) -> None:
@@ -1801,6 +2809,271 @@ index 0000000..fb79ddb
 +    detector.process(SPEECH * 20)
 +    assert detector.silence == 0.0
 +    assert detector.opening.reached
+diff --git a/tests/test_conversation_mode_invariants.py b/tests/test_conversation_mode_invariants.py
+new file mode 100644
+index 0000000..1745ac7
+--- /dev/null
++++ b/tests/test_conversation_mode_invariants.py
+@@ -0,0 +1,259 @@
++"""Conversation mode in real time, with the shipped constants.
++
++A fake model reacts to every finished activity after a fixed time: it waits
++while the request is incomplete and acts once it is complete. The cases cover
++speech, pauses, reaction time, and every order and batching of its calls. They
++run at the same time, each against its own home.
++"""
++
++import asyncio
++from dataclasses import dataclass
++from itertools import product
++import os
++import time
++
++import pytest
++
++from gemini_live import conversation_mode as mode
++from gemini_live.live import LiveEvent
++from homeassistant.components.assist_pipeline.const import DATA_LAST_WAKE_UP
++
++from test_conversation_mode import (
++    ADDRESSED,
++    CONVERSATION,
++    DONE,
++    NOT_DONE,
++    QUIET,
++    SPEECH,
++    TELEVISION,
++    FakeModel,
++    Home,
++    call,
++)
++from test_stt_barge_in import MicStream, _metadata
++
++CHECK = mode.CHECK_FOLLOW_UP_TOOL_NAME
++SATELLITE_LIMIT = 30.0
++CAP = mode.MAX_LISTENING
++# Orders of the model's final calls; "|" starts a new event.
++FINAL = (
++    "check switch sound",
++    "switch check sound",
++    "switch sound check",
++    "check | switch | sound",
++    "check switch | sound",
++    # Only after a hold that contained the check.
++    "switch sound",
++)
++HOLD = ("wait", "check wait", "wait check", "check | wait", "wait | check")
++
++
++@dataclass(frozen=True)
++class Case:
++    """One conversation round."""
++
++    follow_up: bool
++    parts: tuple[float, ...]
++    pause: float
++    reaction: float
++    hold: str
++    final: str
++    judged: str = "addressed"
++    result: str = "success"
++
++    @property
++    def length(self) -> float:
++        return 0.3 + sum(self.parts) + self.pause * (len(self.parts) - 1)
++
++
++class Speaker(FakeModel):
++    """React like a model that knows how much of the request it heard."""
++
++    def __init__(self, case: Case) -> None:
++        super().__init__()
++        self.case = case
++        self._said_who = False
++        self._wanted = sum(case.parts)
++        self._heard = 0.0
++        self._reaction: asyncio.Task | None = None
++
++    async def send_audio(self, audio: bytes) -> None:
++        if self._activity is None and self._reaction is not None:
++            self._reaction.cancel()
++        await super().send_audio(audio)
++
++    async def end_audio(self) -> None:
++        if self._activity is None:
++            return
++        self._heard += self._activity.count(SPEECH) / 100
++        await super().end_audio()
++        complete = self._heard >= self._wanted - 0.35
++        self._reaction = asyncio.create_task(
++            self._react(self.case.final if complete else self.case.hold)
++        )
++
++    async def _react(self, script: str) -> None:
++        await asyncio.sleep(self.case.reaction)
++        if script == "switch sound" and not self._said_who:
++            # The user went on before the check could be sent.
++            script = f"check {script}"
++        source = ADDRESSED if self.case.judged == "addressed" else TELEVISION
++        for event in script.split("|"):
++            names = event.split()
++            if not self.case.follow_up or self.case.judged == "unchecked":
++                names = [name for name in names if name != "check"]
++            calls = {
++                "check": call(CHECK, **source),
++                "switch": call("HassTurnOn", area="Kitchen"),
++                "sound": call("play_sound"),
++                "wait": call(mode.WAIT_FOR_MORE_TOOL_NAME),
++            }
++            self._said_who |= "check" in names
++            if names:
++                self._events.put_nowait(
++                    LiveEvent(tool_calls=[calls[n].tool_calls[0] for n in names])
++                )
++                await asyncio.sleep(0.02)
++
++
++async def play(case: Case) -> list[str]:
++    """Play one case in real time and return the broken invariants."""
++    model = Speaker(case)
++    house = Home(model)
++    original = house.llm.async_call_tool
++
++    async def run_tool(tool_input):
++        result = await original(tool_input)
++        return result if case.result == "success" else {"error": "unavailable"}
++
++    house.llm.async_call_tool = run_tool
++    house.hass.data["fake_llm"] = house.llm
++    if case.follow_up:
++        house.manager.expect_follow_up(CONVERSATION, 1)
++    else:
++        house.hass.data[DATA_LAST_WAKE_UP] = {"Alexa": time.monotonic()}
++    mic = MicStream()
++    future = asyncio.get_running_loop().create_future()
++    started = time.monotonic()
++    task = asyncio.create_task(
++        house.entity._async_run_audio_stream_sdk(
++            _metadata(), mic.chunks(), "k", "m", "v", "", False, False,
++            False, future, CONVERSATION, None,
++        )
++    )
++    frames: list[bytes] = [QUIET] * 30
++    for index, seconds in enumerate(case.parts):
++        frames += ([QUIET] * round(case.pause * 100) if index else []) + [
++            SPEECH
++        ] * round(seconds * 100)
++    position = 0
++    while not future.done() and not task.done():
++        due = int((time.monotonic() - started) * 100)
++        while position < due:
++            chunk = b"".join(
++                frames[i] if i < len(frames) else QUIET
++                for i in range(position, position + 2)
++            )
++            mic.put(chunk)
++            position += 2
++        await asyncio.sleep(0.02)
++        if time.monotonic() - started > SATELLITE_LIMIT + 5:
++            break
++    closed = time.monotonic() - started
++    audio = b""
++    broken = []
++    if closed >= SATELLITE_LIMIT:
++        broken.append(f"microphone open for {closed:.1f} s")
++        task.cancel()
++    else:
++        result = future.result() if future.done() else await task
++        if result.text:
++            turn = house.turns.take_voice_turn(CONVERSATION, result.text)
++            async with asyncio.timeout(20):
++                await turn.ready.wait()
++                audio = turn.audio
++                if not isinstance(audio, bytes):
++                    audio = b"".join([part async for part in audio.async_chunks()])
++        await asyncio.wait((task,), timeout=5)
++    ran = len(house.llm.calls)
++    # Pauses below the end-of-turn silence do not count as pauses.
++    unbroken = case.pause < mode.END_SILENCE or len(case.parts) == 1
++    complete = case.length + 0.05 < (
++        mode.MAX_CONSTANT_LISTENING - 0.5 if unbroken else CAP
++    )
++    asked = "switch" in case.final
++    if case.judged != "addressed" and case.follow_up:
++        if ran:
++            broken.append("ran a tool for somebody else")
++        if case.judged == "television" and audio:
++            broken.append("spoke to somebody else")
++    elif complete and asked and ran != 1:
++        broken.append(f"executed {ran} times")
++    done = ran == 1 and case.result == "success"
++    if audio == DONE and not done:
++        broken.append("success tone without success")
++    if done and complete and audio != DONE:
++        broken.append("no success tone after success")
++    if complete and asked and not done and case.judged != "television" and (
++        audio != NOT_DONE
++    ):
++        broken.append("nobody said that it was not done")
++    return [f"{case}: {problem} (closed {closed:.1f} s)" for problem in broken]
++
++
++def grid(full: bool) -> list[Case]:
++    """Return the cases: a compact selection, or a large grid."""
++    parts = [(1.0,), (3.0, 2.0), (3.0, 2.5, 2.5), (7.0, 2.0), (8.2,), (10.0,)]
++    if full:
++        parts += [(7.5,), (1.0, 1.0, 1.0, 1.0), (4.0, 6.0), (0.5, 3.0)]
++        parts += [(3.0, 3.0, 3.0), (9.0, 3.0), (7.9,), (13.0,), (8.2, 1.0)]
++    pauses = (1.0, 1.6, 2.5, 4.0, 6.5, 9.0) if full else (1.0, 1.6, 6.5, 9.0)
++    reactions = (0.3, 0.7, 1.5) if full else (0.3, 0.7)
++    cases = set()
++    for index, (follow_up, part, pause, reaction) in enumerate(
++        product((True, False), parts, pauses, reactions)
++    ):
++        orders = list(product(HOLD, FINAL))
++        count = 5 if full else 1
++        chosen = [orders[(index * 7 + 6 * n) % len(orders)] for n in range(count)]
++        cases |= {
++            Case(follow_up, part, pause, reaction, hold, final)
++            for hold, final in chosen
++            if final != "switch sound" or ("check" in hold and len(part) > 1)
++        }
++    for follow_up, final, reaction in product((True, False), FINAL[:-1], (0.3, 1.5)):
++        one = Case(follow_up, (3.0, 2.0), 2.5, reaction, "wait", final)
++        cases.add(Case(**{**vars(one), "result": "error"}))
++        cases.add(Case(**{**vars(one), "judged": "television"}))
++        late = {"judged": "television", "hold": "wait | check"}
++        cases.add(Case(**{**vars(one), **late}))
++        cases.add(Case(**{**vars(one), "judged": "unchecked"}))
++    for hold in HOLD[1:]:
++        cases.add(Case(True, (3.0, 2.0), 6.5, 0.7, hold, "switch sound"))
++    # The microphone closes under speech that never stops, or never completes.
++    for follow_up, seconds in product((True, False), (12.0, 40.0)):
++        cases.add(Case(follow_up, (seconds,), 1.0, 0.7, "wait", "check"))
++    for follow_up in (True, False):
++        cases.add(Case(follow_up, (2.0,) * 12, 1.6, 0.7, "wait", "check"))
++    return sorted(cases, key=repr)
++
++
++async def test_invariants_in_real_time(monkeypatch: pytest.MonkeyPatch) -> None:
++    async def load(hass, *_args):
++        return hass.data["fake_llm"]
++
++    monkeypatch.setattr("gemini_live.stt._async_load_selected_llm_apis", load)
++    monkeypatch.setattr(
++        mode,
++        "MicroVad",
++        lambda: type(
++            "Vad", (), {"Process10ms": lambda _, f: 1.0 if f == SPEECH else 0.0}
++        )(),
++    )
++    shard, shards = map(int, os.environ.get("CONVERSATION_SHARD", "0/1").split("/"))
++    cases = grid("CONVERSATION_SHARD" in os.environ)[shard::shards]
++    started = time.monotonic()
++    broken = [problem for found in await asyncio.gather(*map(play, cases)) for problem in found]
++    print("\n".join(broken))
++    print(f"{len(cases)} cases, {len(broken)} broken, {time.monotonic() - started:.0f} s")
++    assert not broken
 diff --git a/tests/test_stt_barge_in.py b/tests/test_stt_barge_in.py
 index c78572c..39f848f 100644
 --- a/tests/test_stt_barge_in.py
