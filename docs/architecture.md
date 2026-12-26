@@ -60,7 +60,7 @@ k3s v1.35.4 on homebase, `--disable traefik,servicelb`, storage `local-path` on 
 
 - **GitOps:** Argo CD v3.4.1 from `kubernetes/bootstrap/`; the root Application syncs `kubernetes/clusters/prod` (app-of-apps, sync waves).
 - **Platform** (`kubernetes/platform/`): MetalLB (L2, `.90–.93` fixed, `.94–.99` auto), Traefik, cert-manager (Let's Encrypt, Cloudflare DNS-01), CoreDNS for the LAN, nightly `local-path` backup ([Backups](#backups)).
-- **Apps** (`kubernetes/apps/`): Home Assistant, Mosquitto, Zigbee2MQTT, cloudflared, nest-display (Nest Hub V2 page), Music Assistant ([runbook](runbooks/music-assistant.md)), Wyoming Whisper and Piper (speech for HA Assist; the STT in use is `parakeet-stt` on devbox).
+- **Apps** (`kubernetes/apps/`): Home Assistant, Mosquitto, Zigbee2MQTT, cloudflared, nest-display (Nest Hub V2 page), Music Assistant with a host-network bridge for Spotify Connect ([runbook](runbooks/music-assistant.md)), Wyoming Whisper and Piper (speech for HA Assist; the STT in use is `parakeet-stt` on devbox).
 
 | IP | Service |
 |---|---|

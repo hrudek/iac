@@ -1,0 +1,50 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: spotify-connect-bridge
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: &labels
+      app.kubernetes.io/name: spotify-connect-bridge
+  template:
+    metadata:
+      labels: *labels
+    spec:
+      # mDNS does not cross from the pod network to the LAN.
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: bridge
+          image: ghcr.io/music-assistant/server:2.11.2
+          command: [python3, /bridge/bridge.py]
+          env:
+            - name: LAN_IP
+              valueFrom:
+                fieldRef: {fieldPath: status.hostIP}
+            - name: PORT
+              value: "8099"
+            - name: POD_HOST
+              value: music-assistant-pod
+          ports:
+            - {name: connect, containerPort: 8099, hostPort: 8099}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 10m, memory: 48Mi}
+            limits: {memory: 128Mi}
+          volumeMounts:
+            - {name: script, mountPath: /bridge, readOnly: true}
+      volumes:
+        - name: script
+          configMap: {name: spotify-connect-bridge}
