@@ -1,0 +1,1648 @@
+diff --git a/custom_components/gemini_live/config_flow.py b/custom_components/gemini_live/config_flow.py
+index b16beb8..77d7bca 100644
+--- a/custom_components/gemini_live/config_flow.py
++++ b/custom_components/gemini_live/config_flow.py
+@@ -27,6 +27,7 @@ from .const import (
+     CONF_ELEVENLABS_AGENT_ID,
+     CONF_ENCOURAGE_WEB_SEARCH,
+     CONF_ENABLE_SOUND_RESPONSES,
++    CONF_CONVERSATION_MODE,
+     CONF_FOLLOW_UP_ONLY_AFTER_QUESTION,
+     CONF_MODEL,
+     CONF_PROVIDER,
+@@ -44,6 +45,7 @@ from .const import (
+     DEFAULT_AFFECTIVE_DIALOG,
+     DEFAULT_ENCOURAGE_WEB_SEARCH,
+     DEFAULT_ENABLE_SOUND_RESPONSES,
++    DEFAULT_CONVERSATION_MODE,
+     DEFAULT_FOLLOW_UP_ONLY_AFTER_QUESTION,
+     DEFAULT_MODEL,
+     DEFAULT_RESPONSE_TIMEOUT,
+@@ -465,6 +467,13 @@ def _provider_schema(
+                 ),
+             )
+         ] = selector.BooleanSelector()
++    if is_gemini:
++        fields[
++            vol.Optional(
++                CONF_CONVERSATION_MODE,
++                default=current.get(CONF_CONVERSATION_MODE, DEFAULT_CONVERSATION_MODE),
++            )
++        ] = selector.BooleanSelector()
+     if hass is not None and not is_personaplex:
+         apis = [
+             selector.SelectOptionDict(value=api.id, label=api.name)
+diff --git a/custom_components/gemini_live/const.py b/custom_components/gemini_live/const.py
+index 0ba8ae2..63d37a2 100644
+--- a/custom_components/gemini_live/const.py
++++ b/custom_components/gemini_live/const.py
+@@ -16,6 +16,7 @@ CONF_ENCOURAGE_WEB_SEARCH = "encourage_web_search"
+ CONF_SEARCH_GROUNDING = "search_grounding"
+ CONF_ENABLE_SOUND_RESPONSES = "enable_sound_responses"
+ CONF_FOLLOW_UP_ONLY_AFTER_QUESTION = "follow_up_only_after_question"
++CONF_CONVERSATION_MODE = "conversation_mode"
+ CONF_THINKING_LEVEL = "thinking_level"
+ CONF_SUPPORT_BARGE_IN = "support_barge_in"
+ CONF_AFFECTIVE_DIALOG = "affective_dialog"
+@@ -29,6 +30,7 @@ DEFAULT_ENCOURAGE_WEB_SEARCH = False
+ DEFAULT_SEARCH_GROUNDING = False
+ DEFAULT_ENABLE_SOUND_RESPONSES = False
+ DEFAULT_FOLLOW_UP_ONLY_AFTER_QUESTION = False
++DEFAULT_CONVERSATION_MODE = False
+ DEFAULT_THINKING_LEVEL = "low"
+ DEFAULT_SUPPORT_BARGE_IN = False
+ DEFAULT_AFFECTIVE_DIALOG = False
+diff --git a/custom_components/gemini_live/conversation.py b/custom_components/gemini_live/conversation.py
+index e0bcb31..9acca43 100644
+--- a/custom_components/gemini_live/conversation.py
++++ b/custom_components/gemini_live/conversation.py
+@@ -573,6 +573,8 @@ class LiveModelConversationAgent(conversation.ConversationEntity):
+ 
+         voice_turn = turn_store.take_voice_turn(conversation_id, input_text)
+         if voice_turn:
++            if voice_turn.ready is not None:
++                await voice_turn.ready.wait()
+             if voice_turn.complete_conversation:
+                 session_manager.complete_conversation(conversation_id)
+             user_transcript = input_text
+@@ -641,7 +643,9 @@ class LiveModelConversationAgent(conversation.ConversationEntity):
+             response=intent_response,
+             conversation_id=conversation_id,
+             continue_conversation=(
+-                session_manager.should_continue_conversation(
++                voice_turn.continue_conversation
++                if voice_turn and voice_turn.continue_conversation is not None
++                else session_manager.should_continue_conversation(
+                     conversation_id,
+                     only_after_question=follow_up_only_after_question(
+                         {**self.entry.data, **self.entry.options}
+diff --git a/custom_components/gemini_live/conversation_mode.py b/custom_components/gemini_live/conversation_mode.py
+new file mode 100644
+index 0000000..629e005
+--- /dev/null
++++ b/custom_components/gemini_live/conversation_mode.py
+@@ -0,0 +1,692 @@
++"""Voice turns that tolerate pauses and form a running conversation.
++
++Home Assistant's end-of-command detection ends the microphone stream at the
++first pause. Here the integration owns the stream instead: a pause hands the
++request to the model but the microphone stays open, so speech that resumes
++before the answer starts still belongs to the same request.
++"""
++
++from __future__ import annotations
++
++import asyncio
++from collections.abc import AsyncIterable, Callable
++from contextlib import suppress
++import logging
++import time
++from typing import Any
++
++from homeassistant.components.assist_pipeline.const import DATA_LAST_WAKE_UP
++from homeassistant.components.stt import SpeechResult, SpeechResultState
++from homeassistant.core import HomeAssistant
++from homeassistant.helpers import llm
++from pymicro_vad import MicroVad
++
++from .live import LiveClient, LiveConfig, LiveEvent, LiveTool, LiveToolResponse
++from .runtime import AudioStream, LiveSessionManager, PipelineTurn, TurnStore
++from .sounds import PLAY_SOUND_TOOL_NAME, async_sound_response
++from .utils import PCM24kTo16kStreamResampler
++
++_LOGGER = logging.getLogger(__name__)
++
++WAIT_FOR_MORE_TOOL_NAME = "wait_for_more"
++END_CONVERSATION_TOOL_NAME = "end_conversation"
++CHECK_FOLLOW_UP_TOOL_NAME = "check_follow_up"
++
++# Silence after which the request goes to the model, as Core's "relaxed".
++END_SILENCE = 1.25
++# Shorter after the wake word: the model needs about 0.35 s to act, and speech
++# that resumes until then still belongs to the request.
++WAKE_END_SILENCE = 0.9
++# A round without any speech ends after this long.
++NO_SPEECH_TIMEOUT = 12.0
++# Silence granted after the model asked to wait for the rest of a sentence.
++UNFINISHED_TIMEOUT = 10.0
++# Without even a transcript by then, the provider took the sound for noise.
++NO_REACTION_TIMEOUT = 3.0
++NO_FOLLOW_UP_REACTION_TIMEOUT = 2.0
++# Longest uninterrupted speech before the model has to judge it. Constant
++# speech from a television never reaches END_SILENCE. A follow-up round gets
++# less because nobody said the wake word, and even less when it starts late.
++MAX_SPEECH = 13.0
++MAX_FOLLOW_UP_SPEECH = 8.0
++MAX_LATE_FOLLOW_UP_SPEECH = 6.0
++FOLLOW_UP_SPEECH_END = 10.0
++# Satellites give up on a run that listens for 30 s. The microphone closes
++# before that, and the model may answer after it.
++MAX_LISTENING = 25.0
++MAX_CONSTANT_LISTENING = 15.0
++
++_FRAME_BYTES = 320
++_FRAME_SECONDS = 0.01
++# Speech probability and frames needed. A request may be as short as "Stopp";
++# discarding an answer in the making needs more evidence than that.
++_OPENING = (0.2, 15)
++_RESUMING = (0.35, 20)
++_ONGOING = (0.5, 10)
++_PRE_ROLL_BYTES = 32000
++_SEND_BYTES = 3200
++_TICK = 0.05
++
++WAIT_FOR_MORE_TOOL = LiveTool(
++    name=WAIT_FOR_MORE_TOOL_NAME,
++    description=(
++        "Call this silently when the user stopped in the middle of a sentence, "
++        "so the request is not complete yet. The microphone stays open and the "
++        "rest of the sentence follows. Say nothing before or after the call."
++    ),
++    parameters={"type": "object", "properties": {}, "additionalProperties": False},
++)
++
++_ADDRESSED = "request_or_answer_to_assistant"
++CHECK_FOLLOW_UP_TOOL = LiveTool(
++    name=CHECK_FOLLOW_UP_TOOL_NAME,
++    description=(
++        "Call this silently as the FIRST action for every input that does not "
++        "contain the wake word, before any speech and before any other tool. "
++        "It decides who was speaking: the user talking to you, or a television, "
++        "radio or people talking to each other. News, film dialogue, "
++        "advertising, and sentences addressed to another person are never for "
++        "you, even when they contain a command or a question. Someone who tells "
++        "a story, argues or makes statements without asking you for anything or "
++        "answering your question is not talking to you."
++    ),
++    parameters={
++        "type": "object",
++        "properties": {
++            "scene": {
++                "type": "string",
++                "description": (
++                    "Who speaks to whom, in at most ten words, for example "
++                    "'newsreader to viewers', 'two actors arguing' or 'user to "
++                    "assistant'. Do not quote."
++                ),
++            },
++            "source": {
++                "type": "string",
++                "enum": [
++                    _ADDRESSED,
++                    "news_or_announcer",
++                    "film_or_series_dialogue",
++                    "people_talking_to_each_other",
++                    "unclear",
++                ],
++            },
++        },
++        "required": ["scene", "source"],
++        "additionalProperties": False,
++    },
++)
++
++CONVERSATION_INSTRUCTION = (
++    "This is a running voice conversation with an open microphone. People pause "
++    "while they think. If what you heard so far is not a complete request, for "
++    "example only the wake word, a sentence that breaks off, or one that ends in "
++    "'and' or a filler, call wait_for_more and nothing else: no speech, no other "
++    "tool, no guess. A command that lacks its decisive word also broke off: "
++    "'switch the light' without on or off, 'set a timer' without a duration. "
++    "Never pick the missing word yourself and do not ask for it. The rest "
++    "follows as the next input; treat all parts together as one request. A "
++    "complete request is carried out at once, without wait_for_more.\n"
++    "After each spoken answer the microphone opens again without a wake word. "
++    "What you hear then is often a television, the radio, or people talking to "
++    "each other. So for every input without the wake word call check_follow_up "
++    "first. Continue only if it is a request or an answer to you.\n"
++    "Whenever you call end_conversation, also after a goodbye, stay silent: no "
++    "farewell, no other tool."
++)
++
++
++class _FrameCount:
++    """Count recent speech frames; quiet frames count down again."""
++
++    def __init__(self, threshold: float, needed: int) -> None:
++        self._threshold = threshold
++        self._needed = needed
++        self.frames = 0
++
++    def add(self, probability: float) -> bool:
++        step = 1 if probability > self._threshold else -1
++        self.frames = min(max(self.frames + step, 0), self._needed)
++        return self.reached
++
++    @property
++    def reached(self) -> bool:
++        return self.frames >= self._needed
++
++
++def opened_by_wake_word(hass: HomeAssistant) -> bool:
++    """Return whether Core accepted a wake word for the run that just started."""
++    last_wake_ups = hass.data.get(DATA_LAST_WAKE_UP, {}).values()
++    return time.monotonic() - max(last_wake_ups, default=float("-inf")) < 1.0
++
++
++class SpeechDetector:
++    """Measure speech and silence in 16 kHz, 16-bit mono PCM."""
++
++    def __init__(self, probability: Callable[[bytes], float] | None = None) -> None:
++        """Initialize the detector."""
++        self._probability = probability or MicroVad().Process10ms
++        self._rest = b""
++        self._ongoing = _FrameCount(*_ONGOING)
++        self.reset()
++
++    def reset(self) -> None:
++        """Look for new speech."""
++        self.opening = _FrameCount(*_OPENING)
++        self.resuming = _FrameCount(*_RESUMING)
++        self.silence = 0.0
++
++    def process(self, chunk: bytes) -> None:
++        """Update the counters; short clicks do not break a silence."""
++        data = self._rest + chunk
++        end = len(data) - len(data) % _FRAME_BYTES
++        self._rest = data[end:]
++        for offset in range(0, end, _FRAME_BYTES):
++            probability = self._probability(data[offset : offset + _FRAME_BYTES])
++            self.opening.add(probability)
++            self.resuming.add(probability)
++            self.silence += _FRAME_SECONDS
++            if self._ongoing.add(probability):
++                self.silence = 0.0
++
++
++class ConversationTurn:
++    """One pipeline run of a running conversation."""
++
++    def __init__(
++        self,
++        *,
++        turn_id: str,
++        conversation_id: str,
++        follow_up: bool,
++        session_manager: LiveSessionManager,
++        turn_store: TurnStore,
++        client: LiveClient,
++        config: LiveConfig,
++        llm_api: llm.APIInstance | None,
++        validate_tool_result: Callable[[Any], Any],
++        is_fatal: Callable[[BaseException], bool],
++        sound_responses: bool,
++        response_timeout: float,
++        tts_placeholder: str,
++        result: asyncio.Future[SpeechResult],
++        detector: SpeechDetector | None = None,
++    ) -> None:
++        """Initialize the turn."""
++        self._turn_id = turn_id
++        self._conversation_id = conversation_id
++        self._follow_up = follow_up
++        self._manager = session_manager
++        self._turn_store = turn_store
++        self._client = client
++        self._config = config
++        self._llm_api = llm_api
++        self._validate_tool_result = validate_tool_result
++        self._is_fatal = is_fatal
++        self._sound_responses = sound_responses
++        self._response_timeout = response_timeout
++        self._placeholder = f"{tts_placeholder} {turn_id}"
++        self._result = result
++        self._detector = detector or SpeechDetector()
++        self._end_silence = END_SILENCE if follow_up else WAKE_END_SILENCE
++
++        self._session: Any = None
++        self._send_lock = asyncio.Lock()
++        self._lost: asyncio.Future[BaseException] | None = None
++        self._request = bytearray()
++        self._unsent = bytearray()
++        self._pre_roll = bytearray()
++        self._transcript: list[str] = []
++
++        # The user's activity is open at the provider.
++        self._speaking = False
++        # The model owes a reaction to the last activity.
++        self._awaiting = False
++        # Speech went on when its time was up: the model judges first.
++        self._held = False
++        self._spoke_while_held = False
++        # Nobody talks to an assistant for that long without a pause.
++        self._constant_speech = False
++        self._mic_open = True
++        self._checked = False
++        self._acted = False
++        self._segments = 0
++
++        self._started = time.monotonic()
++        self._speech_deadline = 0.0
++        self._quiet_deadline = self._started + NO_SPEECH_TIMEOUT
++        self._response_deadline = 0.0
++        self._ended_at = 0.0
++
++        self._turn: PipelineTurn | None = None
++        self._outcome = ""
++        self._finished = asyncio.Event()
++        self._audio: AudioStream | None = None
++        self._resampler = PCM24kTo16kStreamResampler()
++
++    async def async_run(self, stream: AsyncIterable[bytes]) -> SpeechResult:
++        """Listen, let the model answer, and return the recognized text."""
++        task = asyncio.current_task()
++        self._audio = AudioStream(lambda: task.cancel() if task else None)
++        listener = asyncio.create_task(self._listen(stream))
++        clock = asyncio.create_task(self._watch_deadlines())
++        try:
++            for attempt in range(2):
++                try:
++                    await self._run_session()
++                    break
++                except Exception as err:
++                    if attempt or self._acted or self._outcome or self._is_fatal(err):
++                        raise
++                    _LOGGER.warning(
++                        "[turn=%s] live session lost (%s); reconnecting",
++                        self._turn_id,
++                        type(err).__name__,
++                    )
++            return await self._result
++        finally:
++            self._mic_open = False
++            for helper in (listener, clock):
++                helper.cancel()
++            await asyncio.gather(listener, clock, return_exceptions=True)
++            self._audio.finish()
++            if self._turn is not None and self._turn.ready is not None:
++                self._turn.ready.set()
++            _LOGGER.warning(
++                "[turn=%s] conversation turn done outcome=%s follow_up=%s "
++                "segments=%d elapsed=%.1fs",
++                self._turn_id,
++                self._outcome or "failed",
++                self._follow_up,
++                self._segments,
++                time.monotonic() - self._started,
++            )
++
++    async def _run_session(self) -> None:
++        """Serve this turn on one provider session."""
++        async with self._manager.acquire(
++            self._conversation_id, self._client, self._config
++        ) as session:
++            # A cancelled turn keeps the session and its context: the next
++            # activity interrupts whatever the model is still producing.
++            self._manager.set_turn_complete(self._conversation_id)
++            self._lost = asyncio.get_running_loop().create_future()
++            receiver = asyncio.create_task(self._receive(session))
++            finished = asyncio.create_task(self._finished.wait())
++            try:
++                async with self._send_lock:
++                    self._session = session
++                    await self._replay_request()
++                await asyncio.wait(
++                    (receiver, finished, self._lost),
++                    return_when=asyncio.FIRST_COMPLETED,
++                )
++                if receiver.done():
++                    receiver.result()
++                elif self._lost.done():
++                    raise self._lost.result()
++            finally:
++                self._session = None
++                for task in (receiver, finished):
++                    task.cancel()
++                await asyncio.gather(receiver, finished, return_exceptions=True)
++                if self._speaking:
++                    with suppress(Exception):
++                        await session.end_audio()
++
++    async def _replay_request(self) -> None:
++        """Send the request again after a reconnect."""
++        if not self._request:
++            return
++        self._unsent.clear()
++        await self._session.send_audio(bytes(self._request))
++        if not self._speaking:
++            await self._session.end_audio()
++
++    # -- microphone ---------------------------------------------------------
++
++    async def _listen(self, stream: AsyncIterable[bytes]) -> None:
++        """Turn the microphone stream into provider activities."""
++        first = True
++        async for chunk in stream:
++            if not self._mic_open:
++                return
++            if first and chunk[:4] == b"RIFF":
++                chunk = chunk[chunk.find(b"data") + 8 :]
++            first = False
++            self._detector.process(chunk)
++            if self._speaking:
++                await self._send(chunk)
++                if self._detector.silence >= self._end_silence:
++                    await self._end_speech()
++                continue
++            self._pre_roll += chunk
++            detector = self._detector
++            speech = (
++                detector.resuming if self._awaiting else detector.opening
++            ).reached
++            if self._held:
++                self._spoke_while_held |= speech
++                continue
++            if speech or self._spoke_while_held:
++                await self._start_speech()
++            else:
++                del self._pre_roll[:-_PRE_ROLL_BYTES]
++        self._mic_open = False
++        if self._speaking:
++            await self._end_speech()
++        elif not self._awaiting:
++            self._finish_silently("microphone closed")
++
++    async def _start_speech(self) -> None:
++        """Open an activity; an answer in the making is obsolete."""
++        now = time.monotonic()
++        if not self._segments and not self._follow_up:
++            self._speech_deadline = self._started + MAX_SPEECH
++        elif not self._awaiting:
++            self._speech_deadline = min(
++                self._latest_follow_up_end(now)
++                if self._follow_up
++                else now + MAX_SPEECH,
++                self._listening_deadline,
++            )
++        self._speaking = True
++        self._awaiting = self._spoke_while_held = False
++        self._segments += 1
++        self._detector.silence = 0.0
++        audio = bytes(self._pre_roll)
++        self._pre_roll.clear()
++        await self._send(audio)
++
++    def _latest_follow_up_end(self, now: float) -> float:
++        return min(
++            now + MAX_FOLLOW_UP_SPEECH,
++            max(self._started + FOLLOW_UP_SPEECH_END, now + MAX_LATE_FOLLOW_UP_SPEECH),
++        )
++
++    @property
++    def _listening_deadline(self) -> float:
++        """Return when the microphone closes no matter what."""
++        return self._started + (
++            MAX_CONSTANT_LISTENING if self._constant_speech else MAX_LISTENING
++        )
++
++    async def _end_speech(self, held: bool = False) -> None:
++        """Hand the request to the model."""
++        self._speaking = False
++        self._awaiting = True
++        self._held = held
++        self._constant_speech |= held
++        self._response_deadline = time.monotonic() + (
++            NO_FOLLOW_UP_REACTION_TIMEOUT
++            if held and self._follow_up
++            else NO_REACTION_TIMEOUT
++        )
++        self._ended_at = time.monotonic() - self._detector.silence
++        self._detector.reset()
++        await self._send(b"", flush=True)
++        await self._guarded(lambda session: session.end_audio())
++
++    async def _send(self, audio: bytes, flush: bool = False) -> None:
++        self._request += audio
++        self._unsent += audio
++        if len(self._unsent) >= _SEND_BYTES or (flush and self._unsent):
++            data = bytes(self._unsent)
++            self._unsent.clear()
++            await self._guarded(lambda session: session.send_audio(data))
++
++    async def _guarded(self, send: Callable[[Any], Any]) -> None:
++        """Send unless the session is being replaced, which replays the request."""
++        async with self._send_lock:
++            if self._session is None:
++                return
++            try:
++                await send(self._session)
++            except Exception as err:  # noqa: BLE001
++                self._session = None
++                if self._lost is not None and not self._lost.done():
++                    self._lost.set_result(err)
++
++    # -- deadlines ----------------------------------------------------------
++
++    async def _watch_deadlines(self) -> None:
++        """Bound every phase by wall-clock time."""
++        while not self._outcome:
++            await asyncio.sleep(_TICK)
++            now = time.monotonic()
++            if self._speaking and now >= self._speech_deadline:
++                await self._end_speech(held=True)
++            if self._outcome:
++                return
++            if self._awaiting:
++                if now >= self._response_deadline:
++                    self._manager.retire_session(self._conversation_id)
++                    self._finish_silently("no response")
++                elif now >= self._listening_deadline and self._turn is None:
++                    self._mic_open = False
++                    self._hand_over()
++            elif not self._speaking and now >= self._quiet_deadline:
++                self._finish_silently("unfinished" if self._segments else "silence")
++
++    # -- model --------------------------------------------------------------
++
++    async def _receive(self, session: Any) -> None:
++        """Process provider events until the answer is complete."""
++        while True:
++            async for event in session.receive():
++                if event.go_away:
++                    self._manager.retire_session(self._conversation_id)
++                if event.input_transcript:
++                    self._transcript.append(event.input_transcript)
++                    self._extend_response_deadline()
++                if self._outcome == "answer":
++                    if await self._continue_answer(event):
++                        return
++                elif self._awaiting:
++                    await self._react(event)
++                    if self._outcome and self._outcome != "answer":
++                        return
++            if not session.is_open:
++                raise ConnectionError("live session closed")
++
++    def _extend_response_deadline(self) -> None:
++        self._response_deadline = time.monotonic() + self._response_timeout
++
++    async def _react(self, event: LiveEvent) -> None:
++        """Handle an event that belongs to the current request."""
++        if (event.audio or event.tool_calls) and not await self._still_quiet():
++            return
++        if event.tool_calls:
++            await self._run_tools(event.tool_calls)
++        elif event.audio:
++            await self._answer(
++                event.audio,
++                "answer",
++                follow_up=not (self._follow_up and self._constant_speech),
++            )
++        elif event.turn_complete:
++            if self._acted:
++                # The reaction to the tool result can still follow.
++                self._response_deadline = time.monotonic() + NO_REACTION_TIMEOUT
++            else:
++                self._keep_waiting()
++
++    async def _still_quiet(self) -> bool:
++        """Wait until sound that just began turns out to be speech or not."""
++        limit = time.monotonic() + 0.4
++        while (
++            self._awaiting
++            and self._mic_open
++            and not self._held
++            and self._detector.resuming.frames > 3
++            and time.monotonic() < limit
++        ):
++            await asyncio.sleep(_FRAME_SECONDS)
++        return self._awaiting
++
++    async def _run_tools(self, calls: list[Any]) -> None:
++        names = {call.name for call in calls}
++        waits = WAIT_FOR_MORE_TOOL_NAME in names
++        ended = END_CONVERSATION_TOOL_NAME in names or (
++            # A television is never finished.
++            waits and self._follow_up and self._constant_speech and not self._checked
++        )
++        responses = []
++        for call in calls:
++            self._extend_response_deadline()
++            silent = True
++            is_sound = call.name == PLAY_SOUND_TOOL_NAME
++            if call.name == WAIT_FOR_MORE_TOOL_NAME:
++                result: Any = {
++                    "success": True,
++                    "note": (
++                        "Nothing was carried out yet. Once the rest arrives, "
++                        "carry out all parts, also those said before the pause."
++                    ),
++                }
++            elif waits:
++                result = {"error": "Not done: the request is not complete yet"}
++            elif call.name == END_CONVERSATION_TOOL_NAME:
++                result = {"success": True, "conversation_ended": True}
++            elif call.name == CHECK_FOLLOW_UP_TOOL_NAME:
++                _LOGGER.debug("[turn=%s] follow-up %s", self._turn_id, call.arguments)
++                self._checked = call.arguments.get("source") == _ADDRESSED
++                silent = self._follow_up and not self._checked
++                result = {"success": True, "continue": not silent}
++                if silent:
++                    ended = True
++            elif self._follow_up and not self._checked:
++                silent = False
++                result = {"error": "Not done: call check_follow_up first"}
++            elif self._follow_up and self._constant_speech and not is_sound:
++                result = {"error": "Not done: this needs the wake word"}
++                ended = True
++            elif is_sound:
++                result = await self._play_sound(call.arguments)
++            else:
++                silent = False
++                result = await self._call_home_assistant(call)
++            responses.append(LiveToolResponse(call.name, call.call_id, result, silent))
++        await self._guarded(lambda session: session.send_tool_responses(responses))
++        if self._outcome:
++            self._finished.set()
++        elif ended:
++            self._finish_silently("ended by the model")
++        elif waits:
++            self._keep_waiting()
++
++    async def _call_home_assistant(self, call: Any) -> Any:
++        if self._llm_api is None:
++            return {"error": "HA LLM API not available"}
++        self._acted = True
++        try:
++            result = await self._llm_api.async_call_tool(
++                llm.ToolInput(tool_name=call.name, tool_args=call.arguments)
++            )
++        except Exception as err:  # noqa: BLE001
++            _LOGGER.error("Tool %s failed: %s", call.name, err)
++            return {"error": str(err)}
++        return self._validate_tool_result(result)
++
++    async def _play_sound(self, arguments: dict[str, Any]) -> dict[str, Any]:
++        if not self._sound_responses:
++            return {"error": "Sound responses are disabled"}
++        pcm, result = await async_sound_response(arguments)
++        if pcm and not self._outcome:
++            await self._answer(pcm, "sound", follow_up=False)
++        return result
++
++    def _keep_waiting(self) -> None:
++        """Leave the microphone open for the rest of the request."""
++        if not self._awaiting:
++            return
++        self._awaiting = self._held = False
++        self._quiet_deadline = min(
++            self._ended_at + UNFINISHED_TIMEOUT,
++            self._listening_deadline,
++        )
++        if not self._mic_open:
++            self._finish_silently("unfinished")
++
++    # -- outcome ------------------------------------------------------------
++
++    async def _answer(self, audio: bytes, outcome: str, *, follow_up: bool) -> None:
++        """Close the microphone and start the reply."""
++        self._outcome = outcome
++        self._mic_open = self._awaiting = False
++        if follow_up:
++            self._manager.expect_follow_up(self._conversation_id)
++        if outcome == "answer":
++            audio = self._to_output_rate(audio)
++        await self._audio.add_chunk(audio)
++        self._hand_over()
++        self._turn.continue_conversation = follow_up
++        self._turn.ready.set()
++        if outcome == "sound":
++            self._audio.finish()
++
++    def _to_output_rate(self, audio: bytes) -> bytes:
++        """Match the rate the TTS entity announces: 16 kHz with sound cues."""
++        return self._resampler.process(audio) if self._sound_responses else audio
++
++    async def _continue_answer(self, event: LiveEvent) -> bool:
++        """Forward the reply; return whether it is complete."""
++        if event.audio:
++            await self._audio.add_chunk(self._to_output_rate(event.audio))
++        if event.tool_calls:
++            await self._run_tools_while_speaking(event.tool_calls)
++        if event.turn_complete:
++            await self._audio.add_chunk(self._resampler.flush())
++            self._audio.finish()
++            return True
++        return False
++
++    async def _run_tools_while_speaking(self, calls: list[Any]) -> None:
++        responses = []
++        for call in calls:
++            integration_tool = call.name in (
++                WAIT_FOR_MORE_TOOL_NAME,
++                END_CONVERSATION_TOOL_NAME,
++                CHECK_FOLLOW_UP_TOOL_NAME,
++                PLAY_SOUND_TOOL_NAME,
++            )
++            result = (
++                {"error": "Not possible while you are speaking"}
++                if integration_tool
++                else await self._call_home_assistant(call)
++            )
++            responses.append(
++                LiveToolResponse(call.name, call.call_id, result, integration_tool)
++            )
++        await self._guarded(lambda session: session.send_tool_responses(responses))
++
++    def _hand_over(self) -> None:
++        """Let the pipeline leave its speech-to-text stage."""
++        if self._turn is not None:
++            return
++        text = "".join(self._transcript).strip() or self._placeholder
++        self._turn = PipelineTurn(
++            conversation_id=self._conversation_id,
++            user_text=text,
++            assistant_text=self._placeholder,
++            audio=self._audio,
++            ready=asyncio.Event(),
++        )
++        self._turn_store.add_voice_turn(self._turn)
++        if not self._result.done():
++            self._result.set_result(SpeechResult(text, SpeechResultState.SUCCESS))
++
++    def _finish_silently(self, reason: str) -> None:
++        """End the run without a reply and without another round."""
++        if self._outcome:
++            return
++        self._outcome = reason
++        self._mic_open = self._awaiting = False
++        if self._turn is not None:
++            self._turn.assistant_text = ""
++            self._turn.audio = b""
++            self._turn.continue_conversation = False
++            self._turn.ready.set()
++        elif not self._result.done():
++            self._result.set_result(SpeechResult(None, SpeechResultState.SUCCESS))
++        self._finished.set()
+diff --git a/custom_components/gemini_live/gemini.py b/custom_components/gemini_live/gemini.py
+index 2541cfc..6f3f6dc 100644
+--- a/custom_components/gemini_live/gemini.py
++++ b/custom_components/gemini_live/gemini.py
+@@ -230,6 +230,12 @@ class GeminiLiveSession:
+                     name=response.name,
+                     id=response.call_id,
+                     response=response.response,
++                    # Only non-blocking tools, used with thinking, can be silent.
++                    scheduling=(
++                        types.FunctionResponseScheduling.SILENT
++                        if response.silent and self._extended_thinking
++                        else None
++                    ),
+                 )
+                 for response in responses
+             ]
+@@ -348,6 +354,10 @@ def _gemini_config(config: LiveConfig) -> dict[str, Any]:
+             "turn_coverage": "TURN_INCLUDES_ONLY_ACTIVITY"
+         },
+     }
++    if config.interrupt_on_activity:
++        result["realtime_input_config"]["activity_handling"] = (
++            "START_OF_ACTIVITY_INTERRUPTS"
++        )
+     if config.support_barge_in:
+         # START_OF_ACTIVITY_INTERRUPTS is Gemini's barge-in mode: new user
+         # speech interrupts the current generation. Set explicitly so the
+diff --git a/custom_components/gemini_live/live.py b/custom_components/gemini_live/live.py
+index 1cecd57..7e2a1ae 100644
+--- a/custom_components/gemini_live/live.py
++++ b/custom_components/gemini_live/live.py
+@@ -31,6 +31,8 @@ class LiveConfig:
+     thinking_level: str | None = None
+     speech_language: str = ""
+     use_extended_voices: bool = False
++    # New user speech discards the response the model is still producing.
++    interrupt_on_activity: bool = False
+ 
+ 
+ @dataclass(slots=True)
+@@ -49,6 +51,8 @@ class LiveToolResponse:
+     name: str
+     call_id: str | None
+     response: Any
++    # The model must not react to this result.
++    silent: bool = False
+ 
+ 
+ @dataclass(slots=True)
+diff --git a/custom_components/gemini_live/runtime.py b/custom_components/gemini_live/runtime.py
+index c83a4cc..7d7f4f1 100644
+--- a/custom_components/gemini_live/runtime.py
++++ b/custom_components/gemini_live/runtime.py
+@@ -43,6 +43,9 @@ class PipelineTurn:
+     audio: bytes | AudioStream
+     assistant_text_stream: TextStream | None = None
+     complete_conversation: bool = False
++    # Set by conversation mode: the outcome may follow after the handoff.
++    ready: asyncio.Event | None = None
++    continue_conversation: bool | None = None
+ 
+ 
+ class AudioStream:
+@@ -308,6 +311,7 @@ class LiveSessionManager:
+         self._completed_conversations: set[str] = set()
+         self._sessions_to_retire: set[str] = set()
+         self._listen_requested: set[str] = set()
++        self._follow_up_expected: set[str] = set()
+         self._conversation_locks: WeakValueDictionary[str, asyncio.Lock] = (
+             WeakValueDictionary()
+         )
+@@ -464,6 +468,16 @@ class LiveSessionManager:
+         """Keep listening after the current reply (the model asked a question)."""
+         self._listen_requested.add(conversation_id)
+ 
++    def expect_follow_up(self, conversation_id: str) -> None:
++        """Remember that the next turn opens without a wake word."""
++        self._follow_up_expected.add(conversation_id)
++
++    def take_follow_up(self, conversation_id: str) -> bool:
++        """Return whether this turn was announced as a follow-up."""
++        expected = conversation_id in self._follow_up_expected
++        self._follow_up_expected.discard(conversation_id)
++        return expected
++
+     def register_chat_session(
+         self,
+         hass: HomeAssistant,
+@@ -493,6 +507,7 @@ class LiveSessionManager:
+             self._completed_conversations.discard(conversation_id)
+             self._sessions_to_retire.discard(conversation_id)
+             self._listen_requested.discard(conversation_id)
++            self._follow_up_expected.discard(conversation_id)
+ 
+     def _lock_for(self, conversation_id: str) -> asyncio.Lock:
+         """Return the serialization lock for a conversation."""
+diff --git a/custom_components/gemini_live/strings.json b/custom_components/gemini_live/strings.json
+index 633a36f..4b01d27 100644
+--- a/custom_components/gemini_live/strings.json
++++ b/custom_components/gemini_live/strings.json
+@@ -30,6 +30,7 @@
+           "encourage_web_search": "Encourage web search",
+           "search_grounding": "Google Search grounding",
+           "enable_sound_responses": "Sound responses",
++          "conversation_mode": "Conversation mode",
+           "follow_up_only_after_question": "Listen for a follow-up only when the model needs more info",
+           "thinking_level": "Thinking level",
+           "support_barge_in": "Support barge-in",
+@@ -56,6 +57,7 @@
+           "encourage_web_search": "Tell the model to use an exposed search-like Assist tool for current or explicitly requested online information.",
+           "search_grounding": "Allow Gemini to use Google's built-in Search tool for current and verifiable web information. Search queries may incur additional Gemini API charges.",
+           "enable_sound_responses": "Allow the model to play short beep cues instead of speaking for simple acknowledgements and action results. Disabled by default.",
++          "conversation_mode": "Keep the microphone open through pauses and hold a running conversation: an unfinished sentence can be continued, every spoken answer is followed by a new listening round, and the conversation ends on a goodbye, after a sound response, or after about 12 seconds of silence. Replaces Home Assistant's end-of-speech detection, 'Follow up only after a question' and barge-in for voice requests.",
+           "follow_up_only_after_question": "Return to wake-word mode after each reply unless the model requests a follow-up with keep_listening before Home Assistant receives the continuation decision. This depends on the model following the instruction; a missing or late call ends listening even if the reply asks a question. Disabled by default, preserving existing follow-up behaviour.",
+           "thinking_level": "Minimal is the fast default on Gemini 4 Live. Low, Medium, and High enable background reasoning and may increase response time. On Gemini 3.8 Live Extended Thinking, Low is the default.",
+           "support_barge_in": "Experimental: keep microphone audio streaming while the live model is speaking so the user can interrupt a response. Requires a full-duplex voice client/satellite that keeps transmitting microphone audio during playback, and may increase realtime audio usage.",
+@@ -87,6 +89,7 @@
+           "encourage_web_search": "Encourage web search",
+           "search_grounding": "Google Search grounding",
+           "enable_sound_responses": "Sound responses",
++          "conversation_mode": "Conversation mode",
+           "follow_up_only_after_question": "Listen for a follow-up only when the model needs more info",
+           "thinking_level": "Thinking level",
+           "support_barge_in": "Support barge-in",
+@@ -106,6 +109,7 @@
+           "model": "After a model change, the form may refresh once to show only settings supported by that model. For ElevenLabs Agents, this is the LLM the agent uses; any model ID from the ElevenLabs Agents documentation can be entered.",
+           "search_grounding": "Allow Gemini to use Google's built-in Search tool for current and verifiable web information. Search queries may incur additional Gemini API charges.",
+           "enable_sound_responses": "Allow the model to play short beep cues instead of speaking for simple acknowledgements and action results. Disabled by default.",
++          "conversation_mode": "Keep the microphone open through pauses and hold a running conversation: an unfinished sentence can be continued, every spoken answer is followed by a new listening round, and the conversation ends on a goodbye, after a sound response, or after about 12 seconds of silence. Replaces Home Assistant's end-of-speech detection, 'Follow up only after a question' and barge-in for voice requests.",
+           "follow_up_only_after_question": "Return to wake-word mode after each reply unless the model requests a follow-up with keep_listening before Home Assistant receives the continuation decision. This depends on the model following the instruction; a missing or late call ends listening even if the reply asks a question. Disabled by default, preserving existing follow-up behaviour.",
+           "thinking_level": "Minimal is the fast default on Gemini 4 Live. Low, Medium, and High enable background reasoning and may increase response time. On Gemini 3.8 Live Extended Thinking, Low is the default.",
+           "support_barge_in": "Experimental: keep microphone audio streaming while the live model is speaking so the user can interrupt a response. Requires a full-duplex voice client/satellite that keeps transmitting microphone audio during playback, and may increase realtime audio usage.",
+@@ -152,6 +156,7 @@
+           "encourage_web_search": "Encourage web search",
+           "search_grounding": "Google Search grounding",
+           "enable_sound_responses": "Sound responses",
++          "conversation_mode": "Conversation mode",
+           "follow_up_only_after_question": "Listen for a follow-up only when the model needs more info",
+           "thinking_level": "Thinking level",
+           "support_barge_in": "Support barge-in",
+@@ -171,6 +176,7 @@
+           "model": "After a model change, the form may refresh once to show only settings supported by that model. For ElevenLabs Agents, this is the LLM the agent uses; any model ID from the ElevenLabs Agents documentation can be entered.",
+           "search_grounding": "Allow Gemini to use Google's built-in Search tool for current and verifiable web information. Search queries may incur additional Gemini API charges.",
+           "enable_sound_responses": "Allow the model to play short beep cues instead of speaking for simple acknowledgements and action results. Disabled by default.",
++          "conversation_mode": "Keep the microphone open through pauses and hold a running conversation: an unfinished sentence can be continued, every spoken answer is followed by a new listening round, and the conversation ends on a goodbye, after a sound response, or after about 12 seconds of silence. Replaces Home Assistant's end-of-speech detection, 'Follow up only after a question' and barge-in for voice requests.",
+           "follow_up_only_after_question": "Return to wake-word mode after each reply unless the model requests a follow-up with keep_listening before Home Assistant receives the continuation decision. This depends on the model following the instruction; a missing or late call ends listening even if the reply asks a question. Disabled by default, preserving existing follow-up behaviour.",
+           "thinking_level": "Minimal is the fast default on Gemini 4 Live. Low, Medium, and High enable background reasoning and may increase response time. On Gemini 3.8 Live Extended Thinking, Low is the default.",
+           "support_barge_in": "Experimental: keep microphone audio streaming while the live model is speaking so the user can interrupt a response. Requires a full-duplex voice client/satellite that keeps transmitting microphone audio during playback, and may increase realtime audio usage.",
+diff --git a/custom_components/gemini_live/stt.py b/custom_components/gemini_live/stt.py
+index 92969f6..4f0aabf 100644
+--- a/custom_components/gemini_live/stt.py
++++ b/custom_components/gemini_live/stt.py
+@@ -34,6 +34,14 @@ from homeassistant.helpers.issue_registry import (
+     async_delete_issue,
+ )
+ 
++from .conversation_mode import (
++    CHECK_FOLLOW_UP_TOOL,
++    CONVERSATION_INSTRUCTION,
++    END_CONVERSATION_TOOL_NAME,
++    WAIT_FOR_MORE_TOOL,
++    ConversationTurn,
++    opened_by_wake_word,
++)
+ from .compat import supports_tts_interruption
+ from .gemini import GeminiLiveClient, async_create_gemini_client
+ from .live import LiveConfig, LiveTool, LiveToolResponse
+@@ -44,6 +52,7 @@ from .const import (
+     CONF_DETAILED_LOGGING,
+     CONF_ENCOURAGE_WEB_SEARCH,
+     CONF_ENABLE_SOUND_RESPONSES,
++    CONF_CONVERSATION_MODE,
+     CONF_FOLLOW_UP_ONLY_AFTER_QUESTION,
+     CONF_MODEL,
+     CONF_PROVIDER,
+@@ -66,6 +75,7 @@ from .const import (
+     DEFAULT_TRANSCRIBE_GPT,
+     DEFAULT_ENCOURAGE_WEB_SEARCH,
+     DEFAULT_ENABLE_SOUND_RESPONSES,
++    DEFAULT_CONVERSATION_MODE,
+     DEFAULT_FOLLOW_UP_ONLY_AFTER_QUESTION,
+     DEFAULT_SYSTEM_INSTRUCTION,
+     DEFAULT_SEARCH_GROUNDING,
+@@ -187,7 +197,6 @@ _QUOTA_USER_MESSAGE = (
+     f"at {_QUOTA_URL}, then try again."
+ )
+ 
+-END_CONVERSATION_TOOL_NAME = "end_conversation"
+ KEEP_LISTENING_TOOL_NAME = "keep_listening"
+ 
+ _END_CONVERSATION_INSTRUCTION = (
+@@ -590,6 +599,7 @@ class LiveModelSTT(SpeechToTextEntity):
+     default_system_instruction = DEFAULT_SYSTEM_INSTRUCTION
+     supported_language_codes = SUPPORTED_LANGUAGES
+     supports_search_grounding = False
++    supports_conversation_mode = False
+ 
+     def __init__(self, entry: ConfigEntry) -> None:
+         """Initialize the STT entity."""
+@@ -631,6 +641,13 @@ class LiveModelSTT(SpeechToTextEntity):
+             and supports_tts_interruption()
+         )
+ 
++    def _conversation_mode(self) -> bool:
++        """Return whether this entity finds the end of a request itself."""
++        config = {**self.entry.data, **self.entry.options}
++        return self.supports_conversation_mode and bool(
++            config.get(CONF_CONVERSATION_MODE, DEFAULT_CONVERSATION_MODE)
++        )
++
+     @property
+     def audio_processing(self) -> SpeechAudioProcessing:
+         """Let the live provider own turn detection while barge-in is enabled.
+@@ -640,7 +657,7 @@ class LiveModelSTT(SpeechToTextEntity):
+         barge-in enabled the provider's own VAD decides when the user stops
+         and starts speaking, so the stream must stay open.
+         """
+-        if not self._effective_support_barge_in():
++        if not (self._effective_support_barge_in() or self._conversation_mode()):
+             return DEFAULT_AUDIO_PROCESSING
+ 
+         return SpeechAudioProcessing(
+@@ -678,6 +695,9 @@ class LiveModelSTT(SpeechToTextEntity):
+             )
+         session_manager.reset_conversation(conversation_id)
+         turn_store = entry_data[self.turn_store_key]
++        follow_up = session_manager.take_follow_up(
++            conversation_id
++        ) and not opened_by_wake_word(self.hass)
+         active_chat_session = chat_session.current_session.get()
+         if (
+             active_chat_session is None
+@@ -710,7 +730,10 @@ class LiveModelSTT(SpeechToTextEntity):
+         sound_responses_enabled = bool(
+             config.get(CONF_ENABLE_SOUND_RESPONSES, DEFAULT_ENABLE_SOUND_RESPONSES)
+         )
+-        only_after_question = follow_up_only_after_question(config)
++        conversation_mode = self._conversation_mode()
++        only_after_question = (
++            follow_up_only_after_question(config) and not conversation_mode
++        )
+         api_ids = config.get(CONF_LLM_HASS_API, [llm.LLM_API_ASSIST])
+ 
+         if api_ids:
+@@ -770,6 +793,8 @@ class LiveModelSTT(SpeechToTextEntity):
+             enable_sound_responses=sound_responses_enabled,
+             keep_listening=only_after_question,
+         )
++        if conversation_mode:
++            system_instruction += f"\n\n{CONVERSATION_INSTRUCTION}"
+ 
+         live_tools = _add_end_conversation_tool(
+             _format_tools_for_live(
+@@ -782,6 +807,8 @@ class LiveModelSTT(SpeechToTextEntity):
+             enable_sound_responses=sound_responses_enabled,
+             keep_listening=only_after_question,
+         )
++        if conversation_mode:
++            live_tools += [WAIT_FOR_MORE_TOOL, CHECK_FOLLOW_UP_TOOL]
+         _LOGGER.debug(
+             "Exposing %d tools to the live model: %s",
+             len(live_tools),
+@@ -803,8 +830,9 @@ class LiveModelSTT(SpeechToTextEntity):
+             use_extended_voices=config.get(CONF_USE_EXTENDED_VOICES, False),
+             system_instruction=system_instruction,
+             tools=live_tools,
+-            transcribe_output=transcribe_output,
+-            support_barge_in=support_barge_in,
++            transcribe_output=transcribe_output and not conversation_mode,
++            support_barge_in=support_barge_in and not conversation_mode,
++            interrupt_on_activity=conversation_mode,
+             affective_dialog=bool(
+                 {**self.entry.data, **self.entry.options}.get(
+                     CONF_AFFECTIVE_DIALOG, DEFAULT_AFFECTIVE_DIALOG
+@@ -836,6 +864,24 @@ class LiveModelSTT(SpeechToTextEntity):
+         if support_barge_in:
+             _LOGGER.debug("[turn=%s] barge-in enabled for provider session", turn_id)
+ 
++        if conversation_mode:
++            return await ConversationTurn(
++                turn_id=turn_id,
++                conversation_id=conversation_id,
++                follow_up=follow_up,
++                session_manager=session_manager,
++                turn_store=turn_store,
++                client=client,
++                config=live_config,
++                llm_api=llm_api,
++                validate_tool_result=_validate_tool_results,
++                is_fatal=lambda err: self._api_error_message(err) is not None,
++                sound_responses=sound_responses_enabled,
++                response_timeout=response_inactivity_timeout,
++                tts_placeholder=self.tts_placeholder,
++                result=result_future,
++            ).async_run(stream)
++
+         native_audio_model = "native-audio" in (model or "")
+         _LOGGER.warning(
+             "[turn=%s] setup model=%s native_audio_model=%s tools=%d",
+@@ -1788,6 +1834,7 @@ class GeminiLiveSTT(LiveModelSTT):
+     transcribe_config_key = CONF_TRANSCRIBE_GEMINI
+     default_transcribe = DEFAULT_TRANSCRIBE_GEMINI
+     supports_search_grounding = True
++    supports_conversation_mode = True
+ 
+     async def _async_create_client(self, api_key: str) -> GeminiLiveClient:
+         """Create the Gemini provider adapter."""
+diff --git a/custom_components/gemini_live/translations/en.json b/custom_components/gemini_live/translations/en.json
+index 633a36f..4b01d27 100644
+--- a/custom_components/gemini_live/translations/en.json
++++ b/custom_components/gemini_live/translations/en.json
+@@ -30,6 +30,7 @@
+           "encourage_web_search": "Encourage web search",
+           "search_grounding": "Google Search grounding",
+           "enable_sound_responses": "Sound responses",
++          "conversation_mode": "Conversation mode",
+           "follow_up_only_after_question": "Listen for a follow-up only when the model needs more info",
+           "thinking_level": "Thinking level",
+           "support_barge_in": "Support barge-in",
+@@ -56,6 +57,7 @@
+           "encourage_web_search": "Tell the model to use an exposed search-like Assist tool for current or explicitly requested online information.",
+           "search_grounding": "Allow Gemini to use Google's built-in Search tool for current and verifiable web information. Search queries may incur additional Gemini API charges.",
+           "enable_sound_responses": "Allow the model to play short beep cues instead of speaking for simple acknowledgements and action results. Disabled by default.",
++          "conversation_mode": "Keep the microphone open through pauses and hold a running conversation: an unfinished sentence can be continued, every spoken answer is followed by a new listening round, and the conversation ends on a goodbye, after a sound response, or after about 12 seconds of silence. Replaces Home Assistant's end-of-speech detection, 'Follow up only after a question' and barge-in for voice requests.",
+           "follow_up_only_after_question": "Return to wake-word mode after each reply unless the model requests a follow-up with keep_listening before Home Assistant receives the continuation decision. This depends on the model following the instruction; a missing or late call ends listening even if the reply asks a question. Disabled by default, preserving existing follow-up behaviour.",
+           "thinking_level": "Minimal is the fast default on Gemini 4 Live. Low, Medium, and High enable background reasoning and may increase response time. On Gemini 3.8 Live Extended Thinking, Low is the default.",
+           "support_barge_in": "Experimental: keep microphone audio streaming while the live model is speaking so the user can interrupt a response. Requires a full-duplex voice client/satellite that keeps transmitting microphone audio during playback, and may increase realtime audio usage.",
+@@ -87,6 +89,7 @@
+           "encourage_web_search": "Encourage web search",
+           "search_grounding": "Google Search grounding",
+           "enable_sound_responses": "Sound responses",
++          "conversation_mode": "Conversation mode",
+           "follow_up_only_after_question": "Listen for a follow-up only when the model needs more info",
+           "thinking_level": "Thinking level",
+           "support_barge_in": "Support barge-in",
+@@ -106,6 +109,7 @@
+           "model": "After a model change, the form may refresh once to show only settings supported by that model. For ElevenLabs Agents, this is the LLM the agent uses; any model ID from the ElevenLabs Agents documentation can be entered.",
+           "search_grounding": "Allow Gemini to use Google's built-in Search tool for current and verifiable web information. Search queries may incur additional Gemini API charges.",
+           "enable_sound_responses": "Allow the model to play short beep cues instead of speaking for simple acknowledgements and action results. Disabled by default.",
++          "conversation_mode": "Keep the microphone open through pauses and hold a running conversation: an unfinished sentence can be continued, every spoken answer is followed by a new listening round, and the conversation ends on a goodbye, after a sound response, or after about 12 seconds of silence. Replaces Home Assistant's end-of-speech detection, 'Follow up only after a question' and barge-in for voice requests.",
+           "follow_up_only_after_question": "Return to wake-word mode after each reply unless the model requests a follow-up with keep_listening before Home Assistant receives the continuation decision. This depends on the model following the instruction; a missing or late call ends listening even if the reply asks a question. Disabled by default, preserving existing follow-up behaviour.",
+           "thinking_level": "Minimal is the fast default on Gemini 4 Live. Low, Medium, and High enable background reasoning and may increase response time. On Gemini 3.8 Live Extended Thinking, Low is the default.",
+           "support_barge_in": "Experimental: keep microphone audio streaming while the live model is speaking so the user can interrupt a response. Requires a full-duplex voice client/satellite that keeps transmitting microphone audio during playback, and may increase realtime audio usage.",
+@@ -152,6 +156,7 @@
+           "encourage_web_search": "Encourage web search",
+           "search_grounding": "Google Search grounding",
+           "enable_sound_responses": "Sound responses",
++          "conversation_mode": "Conversation mode",
+           "follow_up_only_after_question": "Listen for a follow-up only when the model needs more info",
+           "thinking_level": "Thinking level",
+           "support_barge_in": "Support barge-in",
+@@ -171,6 +176,7 @@
+           "model": "After a model change, the form may refresh once to show only settings supported by that model. For ElevenLabs Agents, this is the LLM the agent uses; any model ID from the ElevenLabs Agents documentation can be entered.",
+           "search_grounding": "Allow Gemini to use Google's built-in Search tool for current and verifiable web information. Search queries may incur additional Gemini API charges.",
+           "enable_sound_responses": "Allow the model to play short beep cues instead of speaking for simple acknowledgements and action results. Disabled by default.",
++          "conversation_mode": "Keep the microphone open through pauses and hold a running conversation: an unfinished sentence can be continued, every spoken answer is followed by a new listening round, and the conversation ends on a goodbye, after a sound response, or after about 12 seconds of silence. Replaces Home Assistant's end-of-speech detection, 'Follow up only after a question' and barge-in for voice requests.",
+           "follow_up_only_after_question": "Return to wake-word mode after each reply unless the model requests a follow-up with keep_listening before Home Assistant receives the continuation decision. This depends on the model following the instruction; a missing or late call ends listening even if the reply asks a question. Disabled by default, preserving existing follow-up behaviour.",
+           "thinking_level": "Minimal is the fast default on Gemini 4 Live. Low, Medium, and High enable background reasoning and may increase response time. On Gemini 3.8 Live Extended Thinking, Low is the default.",
+           "support_barge_in": "Experimental: keep microphone audio streaming while the live model is speaking so the user can interrupt a response. Requires a full-duplex voice client/satellite that keeps transmitting microphone audio during playback, and may increase realtime audio usage.",
+diff --git a/tests/test_conversation_mode.py b/tests/test_conversation_mode.py
+new file mode 100644
+index 0000000..f45130c
+--- /dev/null
++++ b/tests/test_conversation_mode.py
+@@ -0,0 +1,493 @@
++"""Conversation mode: pauses, follow-up rounds, and their bounds."""
++
++import asyncio
++from collections.abc import Callable
++import time
++from types import SimpleNamespace
++
++import pytest
++
++from gemini_live import conversation_mode as mode
++from gemini_live.const import (
++    CONF_CONVERSATION_MODE,
++    CONF_ENABLE_SOUND_RESPONSES,
++    CONF_FOLLOW_UP_ONLY_AFTER_QUESTION,
++    CONF_RESPONSE_TIMEOUT,
++)
++from gemini_live.conversation import GeminiLiveConversationAgent
++from gemini_live.gemini import _gemini_config
++from gemini_live.live import LiveConfig, LiveEvent, LiveToolCall
++from gemini_live.stt import GeminiLiveSTT, GPTRealtimeSTT
++from homeassistant.components.assist_pipeline.const import DATA_LAST_WAKE_UP
++from homeassistant.components.stt import SpeechResultState
++from homeassistant.const import CONF_LLM_HASS_API
++
++from test_stt_barge_in import (
++    FakeHass,
++    MicStream,
++    ScriptedClient,
++    _make_entity,
++    _metadata,
++)
++
++CONVERSATION = "conversation-1"
++AUDIO = b"\x01\x00" * 2400
++SPEECH = b"\x7f\x00" * 160
++QUIET = b"\x00\x00" * 160
++CHUNK = len(SPEECH) * 2
++ADDRESSED = {"scene": "user to assistant", "source": "request_or_answer_to_assistant"}
++TELEVISION = {"scene": "newsreader", "source": "news_or_announcer"}
++
++
++def call(name: str, **arguments) -> LiveEvent:
++    return LiveEvent(tool_calls=[LiveToolCall(name, f"id-{name}", arguments)])
++
++
++ANSWER = [LiveEvent(audio=AUDIO), LiveEvent(turn_complete=True)]
++SWITCH = [call("HassTurnOn", area="Kitchen"), call("play_sound")]
++WAIT = [call(mode.WAIT_FOR_MORE_TOOL_NAME)]
++
++
++class FakeModel:
++    """A live session whose reactions are scripted per finished activity."""
++
++    def __init__(self, *reactions: list[LiveEvent] | Exception) -> None:
++        self.reactions = list(reactions)
++        self.activities: list[bytes] = []
++        self.responses: list = []
++        self.is_open = True
++        self._activity: bytearray | None = None
++        self._events: asyncio.Queue = asyncio.Queue()
++
++    async def send_audio(self, audio: bytes) -> None:
++        if self._activity is None:
++            self._activity = bytearray()
++        self._activity += audio
++
++    async def end_audio(self) -> None:
++        if self._activity is None:
++            return
++        self.activities.append(bytes(self._activity))
++        self._activity = None
++        reaction = self.reactions.pop(0) if self.reactions else []
++        for event in [reaction] if isinstance(reaction, Exception) else reaction:
++            self._events.put_nowait(event)
++
++    async def send_tool_responses(self, responses) -> None:
++        self.responses += responses
++
++    async def receive(self):
++        while True:
++            event = await self._events.get()
++            if isinstance(event, Exception):
++                self.is_open = False
++                raise event
++            yield event
++
++
++class FakeLLM:
++    """Records Home Assistant tool calls."""
++
++    tools: list = []
++    api_prompt = ""
++    custom_serializer = None
++
++    def __init__(self) -> None:
++        self.calls: list[str] = []
++
++    async def async_call_tool(self, tool_input):
++        self.calls.append(tool_input.tool_name)
++        return {"success": True}
++
++
++class Home:
++    """One satellite talking to the integration."""
++
++    def __init__(self, model: FakeModel) -> None:
++        self.hass = FakeHass()
++        self.entity, self.manager, self.turns = _make_entity(
++            self.hass,
++            {
++                "api_key": "k",
++                CONF_CONVERSATION_MODE: True,
++                CONF_ENABLE_SOUND_RESPONSES: True,
++                CONF_FOLLOW_UP_ONLY_AFTER_QUESTION: True,
++                CONF_RESPONSE_TIMEOUT: 15,
++                CONF_LLM_HASS_API: ["assist"],
++            },
++            GeminiLiveSTT,
++        )
++        self.agent = GeminiLiveConversationAgent(self.hass, self.entity.entry)
++        self.llm = FakeLLM()
++        self.client = ScriptedClient(model)
++
++        async def create_client(_api_key: str) -> ScriptedClient:
++            return self.client
++
++        self.entity._async_create_client = create_client
++
++    async def run(
++        self, *script: float | bytes | Callable[[], object], wake_word: bool = False
++    ):
++        """Run one pipeline: bytes are heard at once, floats pause."""
++        if wake_word:
++            self.hass.data[DATA_LAST_WAKE_UP] = {"Alexa": time.monotonic()}
++        mic = MicStream()
++        future = asyncio.get_running_loop().create_future()
++        task = asyncio.create_task(
++            self.entity._async_run_audio_stream_sdk(
++                _metadata(), mic.chunks(), "k", "m", "v", "", False, False,
++                False, future, CONVERSATION, None,
++            )
++        )
++        for step in script:
++            if isinstance(step, bytes):
++                for start in range(0, len(step), CHUNK):
++                    mic.put(step[start : start + CHUNK])
++            else:
++                await asyncio.sleep(step)
++        async with asyncio.timeout(5):
++            await asyncio.wait((task, future), return_when=asyncio.FIRST_COMPLETED)
++            result = future.result() if future.done() else await task
++        if not result.text:
++            await task
++            return SimpleNamespace(result=result, continued=False, audio=b"")
++        turn = self.turns.take_voice_turn(CONVERSATION, result.text)
++        async with asyncio.timeout(5):
++            await turn.ready.wait()
++            audio = turn.audio
++            if not isinstance(audio, bytes):
++                audio = b"".join([chunk async for chunk in audio.async_chunks()])
++            await task
++        return SimpleNamespace(
++            result=result, continued=turn.continue_conversation, audio=audio
++        )
++
++
++@pytest.fixture
++def home(monkeypatch: pytest.MonkeyPatch) -> Callable[..., Home]:
++    """Create a home with fast deadlines and a trivial speech detector."""
++    for name, seconds in (
++        ("NO_SPEECH_TIMEOUT", 0.6),
++        ("UNFINISHED_TIMEOUT", 0.5),
++        ("NO_REACTION_TIMEOUT", 0.5),
++        ("NO_FOLLOW_UP_REACTION_TIMEOUT", 0.3),
++        ("MAX_SPEECH", 1.0),
++        ("MAX_FOLLOW_UP_SPEECH", 0.4),
++        ("MAX_LATE_FOLLOW_UP_SPEECH", 0.3),
++        ("FOLLOW_UP_SPEECH_END", 0.5),
++        ("MAX_LISTENING", 1.6),
++        ("MAX_CONSTANT_LISTENING", 1.2),
++        ("_TICK", 0.005),
++        ("END_SILENCE", 0.2),
++        ("WAKE_END_SILENCE", 0.15),
++    ):
++        monkeypatch.setattr(mode, name, seconds)
++    monkeypatch.setattr(
++        mode,
++        "MicroVad",
++        lambda: SimpleNamespace(Process10ms=lambda f: 1.0 if f == SPEECH else 0.0),
++    )
++
++    def create(model: FakeModel) -> Home:
++        home = Home(model)
++
++        async def load(*_args):
++            return home.llm
++
++        monkeypatch.setattr("gemini_live.stt._async_load_selected_llm_apis", load)
++        return home
++
++    return create
++
++
++SENTENCE = SPEECH * 50 + QUIET * 25
++
++
++async def test_pause_becomes_one_request(home) -> None:
++    model = FakeModel(WAIT, SWITCH)
++    house = home(model)
++    end = await house.run(SENTENCE, 0.2, SENTENCE, wake_word=True)
++    assert len(model.activities) == 2
++    assert all(SPEECH * 50 in activity for activity in model.activities)
++    assert house.llm.calls == ["HassTurnOn"]
++    assert end.audio and end.continued is False
++
++
++async def test_speech_before_the_answer_discards_it(home) -> None:
++    """Tool calls of an obsolete response must not run."""
++    model = FakeModel([], SWITCH)
++    house = home(model)
++
++    async def late_reaction() -> None:
++        while not model._activity or len(model.activities) != 1:
++            await asyncio.sleep(0.001)
++        model._events.put_nowait(call("HassTurnOff", area="Bedroom"))
++
++    late = asyncio.create_task(late_reaction())
++    await house.run(SENTENCE, 0.05, SPEECH * 50, 0.05, QUIET * 25, wake_word=True)
++    await late
++    assert house.llm.calls == ["HassTurnOn"]
++
++
++async def test_unfinished_then_silence_ends_quietly(home) -> None:
++    house = home(FakeModel(WAIT))
++    end = await house.run(SENTENCE, wake_word=True)
++    assert end.result.text is None
++    assert end.result.result is SpeechResultState.SUCCESS
++    assert house.llm.calls == []
++
++
++async def test_other_tools_wait_with_the_request(home) -> None:
++    house = home(FakeModel([LiveEvent(tool_calls=[
++        *call("HassTurnOn").tool_calls, *WAIT[0].tool_calls,
++    ])]))
++    await house.run(SENTENCE, wake_word=True)
++    assert house.llm.calls == []
++
++
++async def test_answer_opens_a_round_that_ends_without_the_model(home) -> None:
++    model = FakeModel(ANSWER)
++    house = home(model)
++    assert (await house.run(SENTENCE, wake_word=True)).continued is True
++    house.hass.data[DATA_LAST_WAKE_UP].clear()
++    silent = await house.run(QUIET * 100)
++    assert silent.result.text is None
++    assert len(model.activities) == 1
++
++
++async def test_goodbye_ends_silently(home) -> None:
++    house = home(FakeModel(ANSWER, [call("end_conversation"), *ANSWER]))
++    await house.run(SENTENCE, wake_word=True)
++    house.hass.data[DATA_LAST_WAKE_UP].clear()
++    end = await house.run(SENTENCE)
++    assert end.result.text is None and not end.audio
++
++
++async def test_sound_keeps_the_session(home) -> None:
++    house = home(FakeModel(SWITCH, SWITCH))
++    await house.run(SENTENCE, wake_word=True)
++    await house.run(SENTENCE, wake_word=True)
++    assert house.client.connect_count == 1
++    assert house.client.close_count == 0
++    assert "play_sound" in [r.name for r in house.client._session.responses]
++
++
++async def test_lost_session_is_replaced_and_the_request_repeated(home) -> None:
++    broken = FakeModel(ConnectionError("gone"))
++    house = home(broken)
++    working = FakeModel(ANSWER)
++
++    class Context:
++        def __init__(self, session):
++            self.session = session
++
++        async def __aenter__(self):
++            return self.session
++
++        async def __aexit__(self, *_exc):
++            return None
++
++    sessions = [broken, working]
++    house.client.connect = lambda _config: Context(sessions.pop(0))
++    end = await house.run(SENTENCE, wake_word=True)
++    assert end.continued is True
++    assert SPEECH * 50 in working.activities[0]
++
++
++async def test_go_away_reconnects_for_the_next_turn(home) -> None:
++    house = home(FakeModel([LiveEvent(go_away="soon"), *ANSWER], SWITCH))
++    await house.run(SENTENCE, wake_word=True)
++    await house.run(SENTENCE, wake_word=True)
++    assert house.client.connect_count == 2
++
++
++async def _follow_up(house: Home, *script):
++    await house.run(SENTENCE, wake_word=True)
++    house.hass.data[DATA_LAST_WAKE_UP].clear()
++    return await house.run(*script)
++
++
++async def test_follow_up_tools_need_the_check(home) -> None:
++    check = mode.CHECK_FOLLOW_UP_TOOL_NAME
++    house = home(FakeModel(ANSWER, [SWITCH[0], call(check, **ADDRESSED), *SWITCH]))
++    end = await _follow_up(house, SENTENCE)
++    assert house.llm.calls == ["HassTurnOn"]
++    assert end.audio
++
++
++async def test_television_ends_the_conversation(home) -> None:
++    check = mode.CHECK_FOLLOW_UP_TOOL_NAME
++    house = home(FakeModel(ANSWER, [call(check, **TELEVISION), *SWITCH]))
++    end = await _follow_up(house, SENTENCE)
++    assert end.result.text is None
++    assert house.llm.calls == []
++
++
++async def _television(house: Home, *reaction: LiveEvent):
++    """Play speech without any pause into a follow-up round."""
++    steps = [step for _ in range(100) for step in (SPEECH * 2, 0.01)]
++    house.client._session.reactions = [ANSWER, list(reaction)]
++    started = time.monotonic()
++    end = await _follow_up(house, *steps)
++    return end, time.monotonic() - started
++
++
++async def test_constant_speech_runs_no_tool(home) -> None:
++    house = home(FakeModel())
++    end, _ = await _television(
++        house, call(mode.CHECK_FOLLOW_UP_TOOL_NAME, **ADDRESSED), *SWITCH
++    )
++    assert end.result.text is None
++    assert house.llm.calls == []
++
++
++async def test_constant_speech_opens_no_new_round(home) -> None:
++    house = home(FakeModel())
++    end, _ = await _television(house, *ANSWER)
++    assert end.audio and end.continued is False
++
++
++async def test_constant_speech_after_the_wake_word_is_bounded(home) -> None:
++    model = FakeModel(SWITCH)
++    house = home(model)
++    steps = [step for _ in range(150) for step in (SPEECH * 2, 0.01)]
++    end = await house.run(*steps, wake_word=True)
++    assert house.llm.calls == ["HassTurnOn"] and end.audio
++    assert len(model.activities) == 1
++
++
++async def test_constant_speech_closes_the_microphone_before_a_late_answer(
++    home,
++) -> None:
++    """A model that has not answered in time answers with the microphone closed."""
++    model = FakeModel([])
++    house = home(model)
++    steps = [step for _ in range(200) for step in (SPEECH * 2, 0.01)]
++    handed_over = asyncio.Event()
++    add_voice_turn = house.turns.add_voice_turn
++    started = time.monotonic()
++    closed_after = 0.0
++
++    def record(turn) -> None:
++        nonlocal closed_after
++        closed_after = time.monotonic() - started
++        add_voice_turn(turn)
++        handed_over.set()
++
++    house.turns.add_voice_turn = record
++
++    async def answer_late() -> None:
++        await handed_over.wait()
++        for event in SWITCH:
++            model._events.put_nowait(event)
++
++    late = asyncio.create_task(answer_late())
++    end = await house.run(*steps, wake_word=True)
++    await late
++    assert closed_after == pytest.approx(1.2, abs=0.15)
++    assert end.audio and end.continued is False
++
++
++async def test_constant_speech_cannot_extend_a_wake_word_round(home) -> None:
++    """Asking for the rest does not restart the clock under a television."""
++    house = home(FakeModel(WAIT, []))
++    steps = [step for _ in range(200) for step in (SPEECH * 2, 0.01)]
++    closed_after = []
++    add_voice_turn = house.turns.add_voice_turn
++    started = time.monotonic()
++
++    def record(turn) -> None:
++        closed_after.append(time.monotonic() - started)
++        add_voice_turn(turn)
++
++    house.turns.add_voice_turn = record
++    await house.run(*steps, wake_word=True)
++    assert closed_after == [pytest.approx(1.2, abs=0.15)]
++    assert house.llm.calls == []
++
++
++async def test_late_noise_without_a_reaction_closes_the_follow_up(home) -> None:
++    """Music counts as speech for the detector, but the model ignores it."""
++    model = FakeModel(ANSWER, [])
++    house = home(model)
++    await house.run(SENTENCE, wake_word=True)
++    house.hass.data[DATA_LAST_WAKE_UP].clear()
++    steps = [step for _ in range(200) for step in (SPEECH * 2, 0.01)]
++    turns = []
++    finish = mode.ConversationTurn._finish_silently
++
++    def record(turn, reason: str) -> None:
++        turns.append((reason, time.monotonic() - turn._started))
++        finish(turn, reason)
++
++    with pytest.MonkeyPatch.context() as patch:
++        patch.setattr(mode.ConversationTurn, "_finish_silently", record)
++        end = await house.run(0.15, *steps)
++    assert end.result.text is None
++    assert turns[0] == ("no response", pytest.approx(0.8, abs=0.15))
++
++
++async def test_only_wake_word_rounds_end_speech_early(home, monkeypatch) -> None:
++    """The shorter silence must not split speech in a follow-up round."""
++    monkeypatch.setattr(mode, "END_SILENCE", 0.4)
++    model = FakeModel(ANSWER, ANSWER)
++    house = home(model)
++    await house.run(SPEECH * 50 + QUIET * 16, wake_word=True)
++    house.hass.data[DATA_LAST_WAKE_UP].clear()
++    await house.run(SPEECH * 15 + QUIET * 30 + SPEECH * 15 + QUIET * 41)
++    assert len(model.activities) == 2
++
++
++async def test_wake_word_over_a_reply_is_no_follow_up(home) -> None:
++    house = home(FakeModel(ANSWER, SWITCH))
++    await house.run(SENTENCE, wake_word=True)
++    await house.run(SENTENCE, wake_word=True)
++    assert house.llm.calls == ["HassTurnOn"]
++
++
++async def test_slow_answer_is_handed_over_before_the_satellite_gives_up(
++    home, monkeypatch
++) -> None:
++    monkeypatch.setattr(mode, "NO_REACTION_TIMEOUT", 5.0)
++    monkeypatch.setattr(mode, "MAX_LISTENING", 0.3)
++    model = FakeModel([])
++    house = home(model)
++
++    async def answer_late() -> None:
++        await asyncio.sleep(0.6)
++        assert model.activities
++        for event in SWITCH:
++            model._events.put_nowait(event)
++
++    late = asyncio.create_task(answer_late())
++    end = await house.run(SENTENCE, wake_word=True)
++    await late
++    assert end.audio and end.continued is False
++
++
++def test_only_conversation_mode_changes_the_microphone_and_session() -> None:
++    entity, _, _ = _make_entity(FakeHass(), {CONF_CONVERSATION_MODE: True}, GeminiLiveSTT)
++    assert entity.audio_processing.requires_external_vad is False
++    entity, _, _ = _make_entity(FakeHass(), {CONF_CONVERSATION_MODE: True}, GPTRealtimeSTT)
++    assert entity.audio_processing.requires_external_vad is True
++    entity, _, _ = _make_entity(FakeHass(), {}, GeminiLiveSTT)
++    assert entity.audio_processing.requires_external_vad is True
++    for enabled, handling in (
++        (True, "START_OF_ACTIVITY_INTERRUPTS"),
++        (False, "NO_INTERRUPTION"),
++    ):
++        config = LiveConfig("m", "v", "", interrupt_on_activity=enabled)
++        activity = _gemini_config(config)["realtime_input_config"]
++        assert activity["activity_handling"] == handling
++        assert activity["automatic_activity_detection"] == {"disabled": True}
++
++
++def test_detector_ignores_clicks_but_not_words() -> None:
++    detector = mode.SpeechDetector(lambda frame: 1.0 if frame == SPEECH else 0.0)
++    detector.process(QUIET * 50 + SPEECH * 5 + QUIET * 50)
++    assert detector.silence == pytest.approx(1.05)
++    assert not detector.opening.reached
++    detector.process(SPEECH * 20)
++    assert detector.silence == 0.0
++    assert detector.opening.reached
+diff --git a/tests/test_stt_barge_in.py b/tests/test_stt_barge_in.py
+index c78572c..39f848f 100644
+--- a/tests/test_stt_barge_in.py
++++ b/tests/test_stt_barge_in.py
+@@ -121,7 +121,7 @@ class FakeConfig:
+ class FakeIssueRegistry:
+     """No-op issue registry so HA never constructs a real one."""
+ 
+-    def async_delete(self, _domain: str, _issue_id: str) -> None:
++    def async_delete(self, _domain: str, _issue_id: str, **_kwargs: Any) -> None:
+         return None
+ 
+ 
