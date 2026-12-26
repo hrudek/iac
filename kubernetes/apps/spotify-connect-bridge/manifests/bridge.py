@@ -5,6 +5,8 @@ forwards a fixed port to the port the device picked.
 """
 
 import asyncio
+import http.client
+import json
 import os
 import signal
 import socket
@@ -21,11 +23,17 @@ SERVICE = "_spotify-connect._tcp.local."
 # Not the device's display name: apps read that from the device itself.
 LAN_NAME = "music-assistant-connect"
 MDNS = ("224.0.0.251", 5353)
+POD_INTERFACE = "cni0"
+# Music Assistant's own servers: ingress, UI and API, audio stream, Sendspin.
+FORBIDDEN_PORTS = {8094, 8095, 8097, 8927}
+# Missing in the socket module; value from linux/in.h.
+IP_MULTICAST_ALL = 49
 CLASS_IN = 1
 TYPE_PTR, TYPE_TXT, TYPE_SRV = 12, 16, 33
 FLAGS_QUERY = 0
 INTERVAL_S = 5
-CONNECT_TIMEOUT_S = 3
+CHECK_TIMEOUT_S = 3
+INFO_LIMIT_BYTES = 65536
 CONNECTION_LIMIT_S = 60
 # How long phones may show the device after a crash that sends no goodbye.
 TTL_S = 120
@@ -55,6 +63,9 @@ class PodBrowser(asyncio.DatagramProtocol):
             route.connect((pod_ip, 9))
             interface = socket.inet_aton(route.getsockname()[0])
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        # Without both options the socket also hears the LAN, where the pod's address can be forged.
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, POD_INTERFACE.encode())
+        sock.setsockopt(socket.IPPROTO_IP, IP_MULTICAST_ALL, 0)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         sock.bind(MDNS)
         sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, socket.inet_aton(MDNS[0]) + interface)
@@ -79,7 +90,7 @@ class PodBrowser(asyncio.DatagramProtocol):
             self.transport.sendto(packet, MDNS)
 
     def datagram_received(self, data: bytes, addr: tuple[str, int]) -> None:
-        # The host also hears the LAN and every other pod here.
+        # Other pods share this interface.
         if addr[0] != self.pod_ip:
             return
         message = DNSIncoming(data)
@@ -100,14 +111,29 @@ class PodBrowser(asyncio.DatagramProtocol):
                 self.device.txt = record.text
 
 
-async def reachable(host: str, port: int) -> bool:
+def get_info(host: str, port: int, path: str) -> object:
+    connection = http.client.HTTPConnection(host, port, timeout=CHECK_TIMEOUT_S)
     try:
-        async with asyncio.timeout(CONNECT_TIMEOUT_S):
-            _, writer = await asyncio.open_connection(host, port)
-    except OSError:
+        connection.request("GET", f"{path}?action=getInfo")
+        response = connection.getresponse()
+        return json.loads(response.read(INFO_LIMIT_BYTES)) if response.status == 200 else None
+    finally:
+        connection.close()
+
+
+async def is_connect_device(host: str, device: Device) -> bool:
+    """Tell whether the port answers like a Spotify Connect device and is not Music Assistant itself."""
+    if device.port in FORBIDDEN_PORTS:
         return False
-    writer.close()
-    return True
+    path = ServiceInfo(SERVICE, device.name, properties=device.txt).properties.get(b"CPath") or b"/"
+    try:
+        async with asyncio.timeout(CHECK_TIMEOUT_S):
+            info = await asyncio.to_thread(get_info, host, device.port, path.decode())
+    except (OSError, ValueError, http.client.HTTPException):
+        return False
+    return isinstance(info, dict) and all(
+        isinstance(info.get(key), str) and info[key] for key in ("deviceID", "publicKey")
+    )
 
 
 class Bridge:
@@ -153,7 +179,8 @@ class Bridge:
             await self.withdraw()
             return
         target = (self.browser.pod_ip, device.port)
-        if not await reachable(*target):
+        if not await is_connect_device(self.browser.pod_ip, device):
+            log(f"Dropped {device.name} on port {device.port}: no Spotify Connect device answers there")
             # Forgotten, so that a device with another name can take its place.
             self.browser.device = None
             await self.withdraw()
