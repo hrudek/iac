@@ -14,6 +14,16 @@ Infrastructure for the home network: k3s `prod` on `homebase`, VMs on `pve`, NAS
 
 Account `872096535821` ([runbook](docs/runbooks/aws.md)). Build only through stacks under `terraform/stacks/`, run as `AWS_PROFILE=agent-admin`; the backend keeps `profile = "terraform-state"`. Do not touch `aws-bootstrap`, the CloudTrail trail or the IAM users `agent`/`terraform-state` (owner only). Every IAM role or user you create **must** set `path = "/agent/"` and `permissions_boundary = "arn:aws:iam::872096535821:policy/agent-boundary"`; identities outside `/agent/` without the boundary are off limits; IAM groups are not available.
 
+## Paid Google API tests
+
+Tests that use Google API tokens (Gemini, Gemini Live, Google TTS or transcription) cost at most **1 USD per development**: one feature or fix from start to merge, all agents, subagents, retries and fix rounds together.
+
+- Keep them to a minimum: first use unit tests, fake models and recorded responses; call the API only for what these cannot show, with the fewest and shortest runs.
+- Before the first call, estimate the cost from current prices and state it. Keep a running total from the token usage in the responses, and give every test script a hard limit on calls. If the usage cannot be measured, count the estimate, rounded up.
+- Stop before the total would pass 1 USD, report what is untested and ask the user. Only the user can raise the limit.
+- When delegating, put the remaining budget in the brief; parallel agents share it.
+- The household's voice control uses the same Google project and spending cap: on a quota or spending-cap error (429), stop at once and do not retry.
+
 ## UniFi sites
 
 The controller (`unifi.beary.cloud`, API `unifi-api.rudek.dev`, Executor app `unifi-network`) manages several sites. **Only one is this home network:**
