@@ -1,0 +1,181 @@
+---
+play_music:
+  alias: Musik abspielen
+  description: >-
+    Spielt Musik auf dem Echo Dot im Wohnzimmer, über Apple Music oder Spotify.
+    Benutze das für jeden Musikwunsch, zum Beispiel "Spiele Musik", "Spiele
+    Rock", "Spiele Queen", "Spiele Bohemian Rhapsody von Queen" oder "Spiele
+    meine Playlist Abendessen auf Spotify". Fülle nur Felder aus, die genannt
+    wurden; bei "Spiele Musik" bleiben alle leer. Nicht für Pause, Weiter,
+    nächstes Lied und Lautstärke.
+  icon: mdi:music
+  mode: queued
+  fields:
+    genre:
+      name: Genre
+      description: >-
+        Musikrichtung, Stimmung, Jahrzehnt oder Anlass, zum Beispiel "Rock",
+        "Entspannung", "80er" oder "Weihnachten".
+      selector:
+        text:
+    artist:
+      name: Künstler
+      description: >-
+        Künstler oder Band, zum Beispiel "Queen". Auch zusammen mit track oder
+        album, wenn beides genannt wurde.
+      selector:
+        text:
+    album:
+      name: Album
+      description: Titel des Albums, ohne den Künstler.
+      selector:
+        text:
+    track:
+      name: Song
+      description: Titel des Songs, ohne den Künstler.
+      selector:
+        text:
+    playlist:
+      name: Playlist
+      description: >-
+        Name der Playlist, ohne das Wort "Playlist". Nur wenn ausdrücklich eine
+        Playlist gewünscht ist.
+      selector:
+        text:
+    service:
+      name: Musikdienst
+      description: >-
+        Nur ausfüllen, wenn "auf Apple Music" oder "auf Spotify" gesagt wurde.
+        Sonst weglassen, dann gilt Apple Music.
+      selector:
+        select:
+          options:
+            - label: Apple Music
+              value: apple_music
+            - label: Spotify
+              value: spotify
+  sequence:
+    - variables:
+        player: media_player.echo_dot_music
+        # Each service is also a Music Assistant user who may only use that service.
+        services:
+          apple_music: Apple Music
+          spotify: Spotify
+        wanted: >-
+          {% set ns = namespace(wish={'type': 'mix', 'name': '', 'artist': ''}) %}
+          {% for type, name in [('track', track), ('album', album), ('playlist', playlist),
+                                ('artist', artist), ('genre', genre)] %}
+            {% set name = name | default('', true) | string | trim %}
+            {% if name and ns.wish.type == 'mix' %}
+              {% set by = artist | default('', true) | string | trim if type in ['track', 'album'] else '' %}
+              {% set ns.wish = {'type': type, 'name': name, 'artist': by} %}
+            {% endif %}
+          {% endfor %}
+          {{ ns.wish }}
+        choices: >-
+          {{ [service] if service | default('', true) in services else services.keys() | list }}
+        hit: {}
+        missing: []
+    - if: "{{ states(player) in ['unavailable', 'unknown'] }}"
+      then:
+        - variables:
+            result:
+              error: Die Musik geht gerade nicht, der Echo Dot ist in Music Assistant nicht erreichbar.
+        - stop: Player unavailable
+          response_variable: result
+    - repeat:
+        for_each: "{{ choices }}"
+        sequence:
+          - if: "{{ not hit }}"
+            then:
+              - variables:
+                  found: {}
+                  library: {}
+              - if: "{{ wanted.type == 'mix' }}"
+                then:
+                  - action: music_assistant.get_library
+                    continue_on_error: true
+                    data:
+                      config_entry_id: "{{ config_entry_id(player) }}"
+                      username: "{{ repeat.item }}"
+                      media_type: track
+                      limit: 1
+                    response_variable: library
+              - if: "{{ not library.get('items') }}"
+                then:
+                  - action: music_assistant.search
+                    continue_on_error: true
+                    data: >-
+                      {% set types = {'genre': ['playlist', 'radio'], 'mix': ['playlist', 'radio']} %}
+                      {{ dict({'config_entry_id': config_entry_id(player), 'username': repeat.item,
+                               'name': wanted.name or 'Hits', 'limit': 10,
+                               'media_type': types.get(wanted.type, [wanted.type])},
+                              **({'artist': wanted.artist} if wanted.artist else {})) }}
+                    response_variable: found
+              - variables:
+                  hit: >-
+                    {% set items = found.get('tracks', []) + found.get('albums', []) + found.get('artists', [])
+                                   + found.get('playlists', []) + found.get('radio', []) %}
+                    {% set ns = namespace(best={}, score=-1) %}
+                    {% for item in items %}
+                      {% set by = item.get('artists', []) | map(attribute='name') | join(', ') %}
+                      {% set score = (2 if wanted.artist and wanted.artist | lower in by | lower else 0)
+                                     + (1 if item.name | lower == wanted.name | lower else 0) %}
+                      {% if score > ns.score %}
+                        {% set ns.score = score %}
+                        {% set ns.best = {'uri': item.uri, 'title': item.name ~ (' von ' ~ by if by else ''),
+                                          'service': repeat.item} %}
+                      {% endif %}
+                    {% endfor %}
+                    {% if library.get('items') %}
+                      {{ {'uri': 'builtin://playlist/infinite_mix', 'title': 'Mix aus der eigenen Mediathek',
+                          'service': repeat.item} }}
+                    {% else %}
+                      {{ ns.best }}
+                    {% endif %}
+              # A service that finds nothing for a common word is not signed in or does not answer.
+              - if: "{{ not hit }}"
+                then:
+                  - variables:
+                      probe: {}
+                  - action: music_assistant.search
+                    continue_on_error: true
+                    data:
+                      config_entry_id: "{{ config_entry_id(player) }}"
+                      username: "{{ repeat.item }}"
+                      name: love
+                      media_type: track
+                      limit: 1
+                    response_variable: probe
+                  - variables:
+                      missing: "{{ missing + ([] if probe.get('tracks') else [repeat.item]) }}"
+    - if: "{{ not hit }}"
+      then:
+        - variables:
+            result: >-
+              {% set searched = services.items() | selectattr(0, 'in', choices) | rejectattr(0, 'in', missing)
+                                | map(attribute=1) | join(' und ') %}
+              {% set absent = services.items() | selectattr(0, 'in', missing) | map(attribute=1) | join(', ') %}
+              {% if searched %}
+                {{ {'error': 'Auf ' ~ searched ~ ' wurde nichts gefunden zu: '
+                             ~ [wanted.name or 'Musik', wanted.artist] | select | join(' von ')} }}
+              {% else %}
+                {{ {'error': 'In Music Assistant nicht angemeldet oder gerade nicht erreichbar: ' ~ absent} }}
+              {% endif %}
+        - stop: Nothing to play
+          response_variable: result
+    - action: music_assistant.play_media
+      target:
+        entity_id: "{{ player }}"
+      data:
+        media_id: "{{ hit.uri }}"
+        username: "{{ hit.service }}"
+        enqueue: replace
+        shuffle: "{{ wanted.type in ['mix', 'genre', 'artist'] }}"
+    - variables:
+        result:
+          status: Läuft
+          playing: "{{ hit.title }}"
+          service: "{{ services[hit.service] }}"
+    - stop: Playing
+      response_variable: result

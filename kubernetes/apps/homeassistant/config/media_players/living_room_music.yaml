@@ -1,0 +1,42 @@
+---
+# The only player of the Echo Dot exposed to Assist. No children: they would bring Music
+# Assistant's search feature, and HA would then answer "Spiele Rock" itself instead of asking
+# the assistant.
+- platform: universal
+  name: Musik
+  unique_id: living_room_music
+  device_class: speaker
+  state_template: "{{ states('media_player.echo_dot_music') }}"
+  attributes:
+    volume_level: media_player.echo_dot_music|volume_level
+  commands:
+    turn_on: &play
+      action: media_player.media_play
+      target: &player
+        entity_id: media_player.echo_dot_music
+    turn_off: &pause
+      action: media_player.media_pause
+      target: *player
+    media_play: *play
+    media_pause: *pause
+    media_next_track:
+      action: media_player.media_next_track
+      target: *player
+    media_previous_track:
+      action: media_player.media_previous_track
+      target: *player
+    volume_set:
+      action: media_player.volume_set
+      target: *player
+      data:
+        volume_level: "{{ volume_level }}"
+    volume_up:
+      action: media_player.volume_set
+      target: *player
+      data:
+        volume_level: "{{ [state_attr('media_player.echo_dot_music', 'volume_level') | float + 0.1, 1] | min }}"
+    volume_down:
+      action: media_player.volume_set
+      target: *player
+      data:
+        volume_level: "{{ [state_attr('media_player.echo_dot_music', 'volume_level') | float - 0.1, 0] | max }}"
