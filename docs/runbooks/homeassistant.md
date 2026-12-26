@@ -258,13 +258,26 @@ Our patch to Gemini Live. "Alexa" starts a conversation that tolerates pauses an
 | Sentence breaks off ("mach das Licht …") | Gemini calls `wait_for_more`; nothing is switched. The rest within 10 s completes the request, otherwise it ends silently |
 | Spoken answer | the microphone opens again; 12 s without speech end the conversation, without asking Gemini |
 | "Tschüss", "Danke, das war's" | the conversation ends silently |
-| Speech without "Alexa" | Gemini must first call `check_follow_up` (who is speaking?). Until it says "to the assistant", the integration refuses all other tools |
+| Speech without "Alexa" | Gemini must first call `check_follow_up` (who is speaking?). Until it says "to the assistant" in this round, the integration refuses every Home Assistant tool, and an answer opens no further round |
 
-Silence that ends a request: 0.9 s after "Alexa", 1.25 s in follow-ups. The integration detects this itself; the Dot's setting "Finished speaking detection" does not apply.
+A request ends after 1.25 s of silence. The integration detects this itself; the Dot's setting "Finished speaking detection" does not apply.
 
-**Television**: speech without a pause is cut off after 8 s in a follow-up (6 s, but not before second 10, when it starts late). Such a round switches nothing, even if Gemini takes it for a request, and opens no further round. After "Alexa" the cut comes after 13 s and the microphone closes after 15 s at the latest. With pauses in the speech the limit is 25 s, below the Dot's own 30 s. There is no loudness gate: in 126 recordings real commands were up to 19 dB quieter than their own wake word, and the Dot's automatic gain raises a television to speech level within about 2 s.
+Light commands reply about 0.3 s later than without conversation mode (about 2.0 instead of 1.7 s after the last word).
 
-**Measured with the real Gemini API on 26 December 2026, before the last timing changes** (fake devices, synthetic speech):
+**Television**: the protection is Gemini's own judgement in `check_follow_up`, plus limits in the code. If Gemini takes television speech for the user, it can still switch something and keep the conversation going. Speech without any pause for 8 s in a follow-up (6 s when it starts late) never switches anything and opens no further round. After 20 follow-ups in a row the next one needs "Alexa".
+
+Latest time at which the microphone closes, counted from its opening:
+
+| Situation | Follow-up | After "Alexa" |
+|---|---|---|
+| No speech | 12 s | 12 s |
+| Speech or music without a pause | 15 s; 18 s when it starts in the last seconds of the window | 15 s |
+| Speech with pauses that Gemini does not take for the user | 12 s after the first word, so at most 24 s | 25 s |
+| Speech with pauses that Gemini takes for the user | 25 s | 25 s |
+
+Usually it closes earlier, as soon as Gemini judges the speech. A shorter limit for speech with pauses would cut off people who start late or pause. The Dot itself gives up after 30 s. There is no loudness gate: in 126 recordings real commands were up to 19 dB quieter than their own wake word, and the Dot's automatic gain raises a television to speech level within about 2 s.
+
+**Measured with the real Gemini API on 26 December 2026, on an earlier version of the patch** (fake devices, synthetic speech):
 
 | Case | Correct |
 |---|---|
@@ -280,7 +293,7 @@ Silence that ends a request: 0.9 s after "Alexa", 1.25 s in follow-ups. The inte
 | Silence after an answer | 4 of 5 ended after 12 s; the other hit the spending cap |
 | "Alexa" plus a light command over a television | 6 of 6 |
 
-**Changed afterwards, not measured with Gemini**: 0.9 instead of 1.25 s of silence after "Alexa" (to win back the 0.3 s), the 13 and 15 s limits after "Alexa" (were 15 and about 16–17 s), and the limits for speech or music that starts late in a follow-up. Unit tests and a replay of the test audio with a fake model cover them: music closes after 12.3 s (was 15.3 s), a television in a follow-up after 9–11 s, "Alexa" with a television after 15 s at the latest. Open: Gemini sometimes answers loud television speech with a sentence. This needs prompt work with measurements.
+**Changed afterwards, not measured with Gemini**: earlier limits for speech without a pause (after "Alexa" the microphone closed after 16–17 s, with music in a follow-up after 15.3 s), no further round and no tool without the check, the limit for speech with pauses, the end after 20 rounds, and tools of an outdated request are dropped when the user goes on speaking. Unit tests and a replay of the test audio with a fake model cover them. If Gemini answers a real follow-up without calling `check_follow_up`, the conversation now ends after that answer. Open: Gemini sometimes answers loud television speech with a sentence. This needs prompt work with measurements.
 
 **Switch off** (no reinstall, no restart): Gemini Live → Configure → conversation mode off, and put the previous prompt back from `system_instruction.txt` in the backup folder. With the option off but the new prompt, commands work, but Gemini may refer to tools it does not have and may close the microphone after a question.
 
