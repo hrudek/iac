@@ -76,22 +76,24 @@ Share each music source only with its user, never with everyone, or the choice o
 
 ### Set it up
 
+Done on 26 December 2026, except step 5.
+
 Do the steps in order. You can stop after any finished step: the voice assistants see nothing new until step 9, as long as steps 6 and 7 hide their players.
 
 **Agent** steps need the login from Deadbolt ("Music Assistant") and, for HA, a long-lived token of an HA administrator. Only the Apple and Spotify sign-ins need the **user**. **Dot** marks the steps that change the Echo Dot: together they pair it with MA.
 
 | # | Who | Step | Check | Undo |
 |---|---|---|---|---|
-| 1 | done | Create the MA admin ([First login](#first-login)) | `/auth/me` without login gives 401, login works | – |
-| 2 | agent, **Dot** | Connect MA to HA with the administrator's token ([Echo Dot](#echo-dot)) | MA shows Home Assistant as connected | remove the connection in MA, revoke the token in HA |
+| 1 | agent | Create the MA admin ([First login](#first-login)) | `/auth/me` without login gives 401, login works | – |
+| 2 | agent, **Dot** | Connect MA to HA with the administrator's token ([Echo Dot](#echo-dot)), named "Music Assistant" in HA | MA shows Home Assistant as connected | remove the connection in MA, revoke the token in HA |
 | 3 | agent, **Dot** | Enter the Dot's address in the Sendspin settings; MA then pairs the Dot | the Dot is available and "paired" in MA; "White noise" from the built-in source Ambient Sounds plays on it (no account needed) | [unpair](#echo-dot): remove the HA connection (step 2), Unpair, clear the address |
 | 4 | agent | Create the MA users `apple_music` and `spotify` | both are listed under Settings → Users | delete them |
 | 5 | **user**, then agent | User: sign in to [Apple Music](#apple-music). Agent: **at once** share the source only with `apple_music`; until then a new source is open to every MA user. The same for [Spotify](#spotify) and `spotify`, now or later | a song plays on the Dot from the MA UI | remove the music source |
-| 6 | agent | HA: add the integration "Music Assistant" with `https://music.rudek.dev` and sign in as the MA admin. The cluster address does not work here, because the browser opens the login at this URL. **At once** stop exposing the Dot's new player to Assist: HA exposes new media players by itself, and until then "Spiele Rock" and "Lauter" go wrong. Then rename it to `media_player.echo_dot_music` and set the area Wohnzimmer on its **device**; HA refuses an area on the entity | the player is not exposed; pause and volume work from HA | delete the integration |
+| 6 | agent | HA: add the integration "Music Assistant" with `https://music.rudek.dev` and sign in as the MA admin. The Home Assistant app in Executor stops at this sign-in; use the browser or a script with an HA admin login. The cluster address does not work here, because the browser opens the login at this URL. **At once** stop exposing the Dot's new player to Assist: HA exposes new media players by itself, and until then "Spiele Rock" and "Lauter" go wrong. Then rename it to `media_player.echo_dot_music` and set the area Wohnzimmer on its **device**; HA refuses an area on the entity | the player is not exposed; pause and volume work from HA | delete the integration |
 | 7 | agent | HA: back up `configuration.yaml`, copy [`media_players/`](../../kubernetes/apps/homeassistant/config/media_players) to `/config/media_players/`, add `media_player: !include_dir_merge_list media_players`, check the configuration, restart HA. **At once** stop exposing the new `media_player.musik` until step 9. Rename it to `media_player.living_room_music`, area Wohnzimmer (on the entity, it has no device) | the entity follows the Dot's state and volume and is not exposed | restore the backup, restart |
-| 8 | agent | HA: back up `scripts.yaml`, add [`play_music.yaml`](../../kubernetes/apps/homeassistant/config/scripts/play_music.yaml), reload scripts | Developer tools → Actions → `script.play_music` with genre "Rock" returns `status: Läuft` and plays; with a nonsense artist it returns `error` | restore the backup, reload |
+| 8 | agent | HA: back up `scripts.yaml`, add [`play_music.yaml`](../../kubernetes/apps/homeassistant/config/scripts/play_music.yaml), reload scripts | Developer tools → Actions → `script.play_music` with genre "Rock" returns `status: Läuft` and plays, with a nonsense artist `error`; before step 5 it returns the error "In Music Assistant nicht angemeldet …" | restore the backup, reload |
 | 9 | agent | HA: expose `media_player.living_room_music` and `script.play_music` to Assist; stop exposing `media_player.echo_dot_3_9c7387_media_player` | "Musik" is the only exposed player of the Dot | reverse the three settings |
-| 10 | agent | HA: save both old prompts, then add the [Music paragraph](homeassistant.md#music) to each | someone at the Dot says "Alexa, spiele Musik", "Alexa, lauter", "Alexa, Musik aus", "Alexa, weiter" | restore the prompts |
+| 10 | agent | HA: save both old prompts, then add the [Music paragraph](homeassistant.md#music) to each. The Gemini Live options form returns the API key in clear text, so do not print it | someone at the Dot says "Alexa, spiele Musik", "Alexa, lauter", "Alexa, Musik aus", "Alexa, weiter" | restore the prompts |
 
 Step 7 restarts HA: heating, lights and voice are gone for about a minute.
 
