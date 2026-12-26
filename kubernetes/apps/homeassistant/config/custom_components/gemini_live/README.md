@@ -20,7 +20,7 @@ tar --exclude __pycache__ -cf - gemini_live | ha tar -C /config/custom_component
 
 The backup contains the API key, so it stays on the volume. Restart Home Assistant when no timer runs and the Echo Dot is idle. Then set the option and the prompt under Gemini Live → Configure.
 
-The patch includes tests that need no API key. Run them in the checkout with `pytest`, against Home Assistant 2026.12. `tests/test_conversation_mode_invariants.py` plays about 180 conversations in real time (30 s). `CONVERSATION_SHARD=0/8` to `7/8`, run at the same time, play the large grid.
+The patch includes tests that need no API key. Run them in the checkout with `pytest`, against Home Assistant 2026.12. `tests/test_conversation_mode_invariants.py` plays about 210 conversations in real time (30 s). `CONVERSATION_SHARD=0/8` to `7/8`, run at the same time, play the large grid.
 
 `sounds/not_done.wav` ("Das hat nicht geklappt.") was made with Piper, voice `de_DE-kerstin-medium`.
 

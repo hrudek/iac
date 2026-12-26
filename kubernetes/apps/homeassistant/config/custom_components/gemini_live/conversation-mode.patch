@@ -78,10 +78,10 @@ index e0bcb31..9acca43 100644
                          {**self.entry.data, **self.entry.options}
 diff --git a/custom_components/gemini_live/conversation_mode.py b/custom_components/gemini_live/conversation_mode.py
 new file mode 100644
-index 0000000..3eff156
+index 0000000..bcc9cde
 --- /dev/null
 +++ b/custom_components/gemini_live/conversation_mode.py
-@@ -0,0 +1,873 @@
+@@ -0,0 +1,877 @@
 +"""Voice turns that tolerate pauses and form a running conversation.
 +
 +Home Assistant's end-of-command detection ends the microphone stream at the
@@ -95,6 +95,7 @@ index 0000000..3eff156
 +import asyncio
 +from collections.abc import AsyncIterable, Callable
 +from contextlib import suppress
++import json
 +import logging
 +import time
 +from typing import Any
@@ -359,14 +360,19 @@ index 0000000..3eff156
 +        self._constant_speech = False
 +        # The model waits for the rest of the request.
 +        self._waiting = False
-+        # Something was not carried out, and the user has to hear that.
-+        self._failed = False
-+        self._refused_while_speaking = False
-+        # Refused calls the model still has to repeat.
-+        self._unchecked_calls = 0
++        # The latest action failed or was refused, and the user has to hear that.
++        # Failures are not kept per action because a retry often names another
++        # target. So with two different actions, a success after a failure can
++        # end in the success tone; the model still sees the error.
++        self._undone = False
++        # An action waits for the rest of the request.
 +        self._incomplete = False
-+        # The model has spoken since the last failure.
-+        self._told = False
++        self._carried_out: list[str] = []
++        self._read_only = {
++            tool.name
++            for tool in (llm_api.tools if llm_api else ())
++            if tool.annotations.read_only
++        }
 +        self._mic_open = True
 +        self._checked = False
 +        self._acted = False
@@ -517,9 +523,6 @@ index 0000000..3eff156
 +        else:
 +            limit = self._started + MAX_SPEECH
 +        self._speech_deadline = min(limit, self._listening_deadline)
-+        # The model decides again about the whole request.
-+        self._incomplete |= self._unchecked_calls > 0
-+        self._unchecked_calls = 0
 +        self._speaking = True
 +        self._awaiting = self._waiting = self._spoke_while_held = False
 +        self._segments += 1
@@ -540,12 +543,9 @@ index 0000000..3eff156
 +        """Return whether this round may act and go on: the user is speaking."""
 +        return not self._follow_up or (self._checked and not self._cut)
 +
-+    @property
-+    def _undone(self) -> bool:
-+        """Return whether the user has to hear that something was not done."""
-+        return (
-+            self._failed or self._refused_while_speaking or self._unchecked_calls > 0
-+        )
++    def _is_action(self, call: Any) -> bool:
++        """Return whether the call changes something at home."""
++        return call.name not in _OWN_TOOLS and call.name not in self._read_only
 +
 +    async def _end_speech(self, cut: bool = False) -> None:
 +        """Hand the request to the model."""
@@ -696,11 +696,12 @@ index 0000000..3eff156
 +            and not await self._stopped_after_cut()
 +            and self._mic_open
 +        ):
-+            waits = self._refused_while_speaking = True
++            waits = True
++            self._undone |= any(self._is_action(call) for call in calls)
 +        responses = []
 +        for call in calls:
 +            if await self._resumed(segment):
-+                self._incomplete |= call.name not in _OWN_TOOLS
++                self._incomplete |= self._is_action(call)
 +                responses.append(
 +                    LiveToolResponse(call.name, call.call_id, dict(_SUPERSEDED), True)
 +                )
@@ -711,10 +712,7 @@ index 0000000..3eff156
 +            if call.name == WAIT_FOR_MORE_TOOL_NAME:
 +                result: Any = {
 +                    "success": True,
-+                    "note": (
-+                        "Nothing was carried out yet. Once the rest arrives, "
-+                        "carry out all parts, also those said before the pause."
-+                    ),
++                    "note": self._waiting_note(),
 +                }
 +            elif call.name == CHECK_FOLLOW_UP_TOOL_NAME:
 +                silent = waits or not self._addressed
@@ -722,13 +720,13 @@ index 0000000..3eff156
 +            elif dismissed:
 +                result = {"error": "Not done: nobody spoke to you"}
 +            elif waits:
-+                self._incomplete |= call.name not in _OWN_TOOLS
++                self._incomplete |= self._is_action(call)
 +                result = {"error": "Not done: the request is not complete yet"}
 +            elif call.name == END_CONVERSATION_TOOL_NAME:
 +                result = {"success": True, "conversation_ended": True}
 +            elif self._follow_up and not self._checked:
 +                silent = False
-+                self._unchecked_calls += not is_sound
++                self._undone |= self._is_action(call)
 +                result = {"error": "Not done: call check_follow_up first"}
 +            elif is_sound:
 +                silent = not (self._undone or self._incomplete)
@@ -786,7 +784,7 @@ index 0000000..3eff156
 +        dismissed = not self._addressed and any(
 +            call.name == CHECK_FOLLOW_UP_TOOL_NAME for call in calls
 +        )
-+        self._incomplete |= any(call.name not in _OWN_TOOLS for call in calls)
++        self._incomplete |= any(self._is_action(call) for call in calls)
 +        responses = [
 +            LiveToolResponse(
 +                call.name,
@@ -804,16 +802,30 @@ index 0000000..3eff156
 +
 +    async def _act(self, call: Any) -> Any:
 +        """Run a Home Assistant tool and remember whether it was carried out."""
-+        if not self._approved:
-+            self._failed = True
-+            return {"error": f"Not done: too long without a pause. {_SAY_SO}"}
-+        result = await self._call_home_assistant(call)
-+        if _was_not_done(result):
-+            self._failed = True
++        # The tool may replace names in the arguments by IDs.
++        action = f"{call.name} {json.dumps(call.arguments, ensure_ascii=False)}"
++        if self._approved:
++            result = await self._call_home_assistant(call)
 +        else:
-+            self._unchecked_calls = max(0, self._unchecked_calls - 1)
-+            self._incomplete = self._refused_while_speaking = False
++            result = {"error": f"Not done: this needs the wake word. {_SAY_SO}"}
++        if self._is_action(call):
++            self._undone = _was_not_done(result)
++            if not self._undone:
++                self._incomplete = False
++                self._carried_out.append(action)
 +        return result
++
++    def _waiting_note(self) -> str:
++        """Tell the model what is left to do once the rest arrives."""
++        if self._carried_out:
++            return (
++                f"Already carried out: {'; '.join(self._carried_out)}. Do not "
++                "repeat that. Once the rest arrives, carry out only what is missing."
++            )
++        return (
++            "Nothing was carried out yet. Once the rest arrives, carry out all "
++            "parts, also those said before the pause."
++        )
 +
 +    async def _call_home_assistant(self, call: Any) -> Any:
 +        if self._llm_api is None:
@@ -837,7 +849,7 @@ index 0000000..3eff156
 +        if await self._resumed(segment):
 +            return dict(_SUPERSEDED)
 +        if self._undone or self._incomplete:
-+            self._failed = True
++            self._undone = True
 +            return {"error": f"Something was not carried out. {_SAY_SO}"}
 +        if pcm and not self._outcome:
 +            await self._answer(pcm, "sound", follow_up=False)
@@ -872,7 +884,6 @@ index 0000000..3eff156
 +        """Close the microphone and start the reply."""
 +        self._outcome = outcome
 +        self._mic_open = self._awaiting = False
-+        self._told = True
 +        self._extend_response_deadline()
 +        if follow_up:
 +            self._manager.expect_follow_up(
@@ -894,14 +905,11 @@ index 0000000..3eff156
 +    async def _continue_answer(self, event: LiveEvent) -> bool:
 +        """Forward the reply; return whether it is complete."""
 +        if event.audio:
-+            self._told = True
 +            await self._audio.add_chunk(self._to_output_rate(event.audio))
 +        if event.tool_calls:
 +            await self._run_tools_while_speaking(event.tool_calls)
 +        if event.turn_complete:
 +            await self._audio.add_chunk(self._resampler.flush())
-+            if self._undone and not self._told:
-+                await self._audio.add_chunk(await self._not_done_cue())
 +            self._audio.finish()
 +            return True
 +        return False
@@ -910,15 +918,11 @@ index 0000000..3eff156
 +        responses = []
 +        for call in calls:
 +            integration_tool = call.name in _OWN_TOOLS
-+            if integration_tool:
-+                result: Any = {"error": "Not possible while you are speaking"}
-+            elif not self._addressed:
-+                self._failed = True
-+                result = {"error": f"Not done: this needs the wake word. {_SAY_SO}"}
-+            else:
-+                result = await self._act(call)
-+            if self._failed:
-+                self._told = False
++            result = (
++                {"error": "Not possible while you are speaking"}
++                if integration_tool
++                else await self._act(call)
++            )
 +            responses.append(
 +                LiveToolResponse(call.name, call.call_id, result, integration_tool)
 +            )
@@ -2184,10 +2188,10 @@ index 633a36f..4b01d27 100644
            "support_barge_in": "Experimental: keep microphone audio streaming while the live model is speaking so the user can interrupt a response. Requires a full-duplex voice client/satellite that keeps transmitting microphone audio during playback, and may increase realtime audio usage.",
 diff --git a/tests/test_conversation_mode.py b/tests/test_conversation_mode.py
 new file mode 100644
-index 0000000..8339346
+index 0000000..1573540
 --- /dev/null
 +++ b/tests/test_conversation_mode.py
-@@ -0,0 +1,621 @@
+@@ -0,0 +1,704 @@
 +"""Conversation mode: pauses, follow-up rounds, and their bounds."""
 +
 +import asyncio
@@ -2196,6 +2200,7 @@ index 0000000..8339346
 +from types import SimpleNamespace
 +
 +import pytest
++import voluptuous as vol
 +
 +from gemini_live import conversation_mode as mode
 +from gemini_live.const import (
@@ -2212,6 +2217,7 @@ index 0000000..8339346
 +from homeassistant.components.assist_pipeline.const import DATA_LAST_WAKE_UP
 +from homeassistant.components.stt import SpeechResultState
 +from homeassistant.const import CONF_LLM_HASS_API
++from homeassistant.helpers import llm
 +
 +from test_stt_barge_in import (
 +    FakeHass,
@@ -2281,7 +2287,15 @@ index 0000000..8339346
 +class FakeLLM:
 +    """Records Home Assistant tool calls."""
 +
-+    tools: list = []
++    tools = [
++        SimpleNamespace(
++            name=name,
++            description="",
++            parameters=vol.Schema({}),
++            annotations=llm.ToolAnnotations(read_only=read_only),
++        )
++        for name, read_only in (("HassTurnOn", False), ("GetLiveContext", True))
++    ]
 +    api_prompt = ""
 +    custom_serializer = None
 +
@@ -2541,6 +2555,79 @@ index 0000000..8339346
 +    )
 +    assert end.audio == NOT_DONE and end.continued is False
 +    assert house.llm.calls == []
++
++
++def fail_first(house: Home, failures: int = 1) -> None:
++    """Let the first tool calls fail."""
++    original = house.llm.async_call_tool
++
++    async def run(tool_input):
++        result = await original(tool_input)
++        if len(house.llm.calls) <= failures:
++            return {"error": "no such device"}
++        return result
++
++    house.llm.async_call_tool = run
++
++
++async def test_successful_retry_plays_the_success_tone(home) -> None:
++    house = home(FakeModel([call("HassTurnOn", area="Lamp"), *SWITCH]))
++    fail_first(house)
++    assert (await house.run(SENTENCE, wake_word=True)).audio == DONE
++
++
++async def test_failure_after_a_success_plays_no_tone(home) -> None:
++    house = home(FakeModel([call("HassTurnOn"), call("HassTurnOff"), SWITCH[1]]))
++    original = house.llm.async_call_tool
++
++    async def run(tool_input):
++        await original(tool_input)
++        return {"success": tool_input.tool_name == "HassTurnOn"}
++
++    house.llm.async_call_tool = run
++    assert (await house.run(SENTENCE, wake_word=True)).audio == NOT_DONE
++
++
++async def test_reading_neither_hides_nor_causes_a_failure(home) -> None:
++    read = call("GetLiveContext")
++    house = home(FakeModel([call("HassTurnOn"), read, SWITCH[1]], SWITCH))
++    fail_first(house)
++    assert (await house.run(SENTENCE, wake_word=True)).audio == NOT_DONE
++
++    house = home(FakeModel([read, *SWITCH]))
++    fail_first(house)
++    assert (await house.run(SENTENCE, wake_word=True)).audio == DONE
++
++
++async def test_refused_batch_repeated_in_part_counts_as_done(home) -> None:
++    check = call(mode.CHECK_FOLLOW_UP_TOOL_NAME, **ADDRESSED)
++    batch = LiveEvent(
++        tool_calls=[*call("GetLiveContext").tool_calls, *SWITCH[0].tool_calls]
++    )
++    house = home(FakeModel(ANSWER, [batch, check, *SWITCH]))
++    assert (await _follow_up(house, SENTENCE)).audio == DONE
++    assert house.llm.calls == ["HassTurnOn"]
++
++
++async def test_waiting_after_an_action_asks_only_for_the_rest(home) -> None:
++    model = FakeModel([call("HassStartTimer", minutes=5), *WAIT], SWITCH, WAIT)
++    house = home(model)
++    await house.run(SENTENCE, 0.2, SENTENCE, wake_word=True)
++    note = next(r for r in model.responses if r.name == "wait_for_more").response["note"]
++    assert 'HassStartTimer {"minutes": 5}' in note
++    assert "Nothing was carried out" not in note
++
++    await house.run(SENTENCE, wake_word=True)
++    assert "Nothing was carried out" in model.responses[-1].response["note"]
++
++
++async def test_failure_while_speaking_adds_no_clip(home) -> None:
++    house = home(FakeModel([ANSWER[0], SWITCH[0], ANSWER[1]]))
++    fail_first(house)
++    end = await house.run(SENTENCE, wake_word=True)
++    assert end.audio and NOT_DONE not in end.audio
++    failed = house.client._session.responses[0]
++    assert "error" in failed.response and not failed.silent
 +
 +
 +async def test_goodbye_at_the_cut_ends_silently(home) -> None:
@@ -2811,10 +2898,10 @@ index 0000000..8339346
 +    assert detector.opening.reached
 diff --git a/tests/test_conversation_mode_invariants.py b/tests/test_conversation_mode_invariants.py
 new file mode 100644
-index 0000000..1745ac7
+index 0000000..ed32846
 --- /dev/null
 +++ b/tests/test_conversation_mode_invariants.py
-@@ -0,0 +1,259 @@
+@@ -0,0 +1,311 @@
 +"""Conversation mode in real time, with the shipped constants.
 +
 +A fake model reacts to every finished activity after a fixed time: it waits
@@ -2850,6 +2937,7 @@ index 0000000..1745ac7
 +from test_stt_barge_in import MicStream, _metadata
 +
 +CHECK = mode.CHECK_FOLLOW_UP_TOOL_NAME
++SPOKEN = b"\x05\x00" * 24000
 +SATELLITE_LIMIT = 30.0
 +CAP = mode.MAX_LISTENING
 +# Orders of the model's final calls; "|" starts a new event.
@@ -2862,6 +2950,17 @@ index 0000000..1745ac7
 +    # Only after a hold that contained the check.
 +    "switch sound",
 +)
++# Failures, retries and partial repeats: "broken" is a switch call that fails.
++SEQUENCES = (
++    "check broken | switch sound",
++    "check | broken | switch | sound",
++    "check broken switch sound",
++    "live switch | check | switch | sound",
++    "live switch | check | switch sound",
++    "check switch | live | sound",
++)
++# An action before the pause; the model repeats it only if told to.
++ACT_THEN_HOLD = "check switch | wait"
 +HOLD = ("wait", "check wait", "wait check", "check | wait", "wait | check")
 +
 +
@@ -2890,6 +2989,7 @@ index 0000000..1745ac7
 +        super().__init__()
 +        self.case = case
 +        self._said_who = False
++        self._carried_out = False
 +        self._wanted = sum(case.parts)
 +        self._heard = 0.0
 +        self._reaction: asyncio.Task | None = None
@@ -2909,8 +3009,18 @@ index 0000000..1745ac7
 +            self._react(self.case.final if complete else self.case.hold)
 +        )
 +
++    async def send_tool_responses(self, responses) -> None:
++        await super().send_tool_responses(responses)
++        self._carried_out |= any(
++            response.name == mode.WAIT_FOR_MORE_TOOL_NAME
++            and "Already carried out" in response.response.get("note", "")
++            for response in responses
++        )
++
 +    async def _react(self, script: str) -> None:
 +        await asyncio.sleep(self.case.reaction)
++        if script == self.case.final and self._carried_out:
++            script = script.replace("switch ", "")
 +        if script == "switch sound" and not self._said_who:
 +            # The user went on before the check could be sent.
 +            script = f"check {script}"
@@ -2922,9 +3032,18 @@ index 0000000..1745ac7
 +            calls = {
 +                "check": call(CHECK, **source),
 +                "switch": call("HassTurnOn", area="Kitchen"),
++                "broken": call("HassTurnOn", area="Nowhere"),
++                "live": call("GetLiveContext"),
 +                "sound": call("play_sound"),
 +                "wait": call(mode.WAIT_FOR_MORE_TOOL_NAME),
 +            }
++            if names == ["speak"]:
++                self._events.put_nowait(LiveEvent(audio=SPOKEN))
++                await asyncio.sleep(0.02)
++                continue
++            if names == ["end"]:
++                self._events.put_nowait(LiveEvent(turn_complete=True))
++                continue
 +            self._said_who |= "check" in names
 +            if names:
 +                self._events.put_nowait(
@@ -2941,6 +3060,9 @@ index 0000000..1745ac7
 +
 +    async def run_tool(tool_input):
 +        result = await original(tool_input)
++        if tool_input.tool_args.get("area") == "Nowhere":
++            house.llm.calls.remove("HassTurnOn")
++            return {"error": "no such area"}
 +        return result if case.result == "success" else {"error": "unavailable"}
 +
 +    house.llm.async_call_tool = run_tool
@@ -2992,7 +3114,7 @@ index 0000000..1745ac7
 +                if not isinstance(audio, bytes):
 +                    audio = b"".join([part async for part in audio.async_chunks()])
 +        await asyncio.wait((task,), timeout=5)
-+    ran = len(house.llm.calls)
++    ran = house.llm.calls.count("HassTurnOn")
 +    # Pauses below the end-of-turn silence do not count as pauses.
 +    unbroken = case.pause < mode.END_SILENCE or len(case.parts) == 1
 +    complete = case.length + 0.05 < (
@@ -3006,6 +3128,10 @@ index 0000000..1745ac7
 +            broken.append("spoke to somebody else")
 +    elif complete and asked and ran != 1:
 +        broken.append(f"executed {ran} times")
++    if "speak" in case.final:
++        if not audio or NOT_DONE in audio or DONE in audio:
++            broken.append("added a sound to a spoken answer")
++        return [f"{case}: {problem}" for problem in broken]
 +    done = ran == 1 and case.result == "success"
 +    if audio == DONE and not done:
 +        broken.append("success tone without success")
@@ -3047,6 +3173,19 @@ index 0000000..1745ac7
 +        cases.add(Case(**{**vars(one), "judged": "unchecked"}))
 +    for hold in HOLD[1:]:
 +        cases.add(Case(True, (3.0, 2.0), 6.5, 0.7, hold, "switch sound"))
++    for follow_up, reaction, pause in product(
++        (True, False), reactions, pauses if full else (1.6,)
++    ):
++        one = Case(follow_up, (2.0, 2.0), pause, reaction, "check wait", "")
++        for final in SEQUENCES + ("check | speak | broken | end",):
++            # Only a follow-up refuses calls, and only until the check.
++            refused = final.startswith("live switch")
++            if follow_up or not refused:
++                hold = "wait" if refused else one.hold
++                cases.add(Case(**{**vars(one), "hold": hold, "final": final}))
++        for final in ("check switch sound", "check | switch sound"):
++            acted = {"hold": ACT_THEN_HOLD, "final": final}
++            cases.add(Case(**{**vars(one), **acted}))
 +    # The microphone closes under speech that never stops, or never completes.
 +    for follow_up, seconds in product((True, False), (12.0, 40.0)):
 +        cases.add(Case(follow_up, (seconds,), 1.0, 0.7, "wait", "check"))
