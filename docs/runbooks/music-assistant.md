@@ -47,11 +47,13 @@ The MA plugin "Spotify Connect" runs one device per connected player, here only 
 
 ### How phones find the Dot
 
-Soloist announces its device by mDNS (`_spotify-connect._tcp`) with a random port, and neither leaves the pod network. The pod `spotify-connect-bridge` runs in the host network of homebase and closes this gap:
+Assumed until the live test, because Spotify does not document it for Soloist: the device is announced by mDNS as `_spotify-connect._tcp` with a random port and a `CPath` in the TXT record, and answers `getInfo`, as in Spotify's [ZeroConf API](https://developer.spotify.com/documentation/commercial-hardware/implementation/guides/zeroconf). None of this leaves the pod network. The pod `spotify-connect-bridge` runs in the host network of homebase and closes this gap:
 
-- It listens for the announcement on the pod network, accepts only answers from the MA pod, and announces the device on vlan1 as `music-assistant-connect` with the address `10.8.10.71:8099`. UniFi repeats mDNS into the other VLANs. The app shows the name the device itself reports, not this one.
+- It listens only on the pod interface `cni0`, for announcements with the address of the MA pod, and announces the device on vlan1 as `music-assistant-connect` with the address `10.8.10.71:8099`. UniFi repeats mDNS into the other VLANs. The app shows the name the device itself reports, not this one.
 - It forwards port 8099 to the device's port. Only the sign-in handover of the app uses it; the audio comes from the internet.
-- It checks every 5 s. A new port or a new MA pod is picked up by itself. When the device is gone, the bridge says goodbye on the LAN; if the bridge itself crashes, phones forget the device after 2 minutes.
+- It forwards only while the port answers a valid `getInfo`, and never to MA's own ports (8094, 8095, 8097, 8927). It checks every 5 s and drops a wrong target by itself.
+- A device on the LAN cannot forge an announcement. A pod in the cluster that may send raw packets still can, because all pods share `cni0`. It could make the Dot disappear, but not open another MA port.
+- A new port or a new MA pod is picked up by itself. When the device is gone, the bridge says goodbye on the LAN. After a hard kill of the bridge, phones may show the device until its records expire after 120 s.
 - It shows one device. With a second connected player, one of the two stays invisible.
 - MA is unchanged: its UI is still reachable only through Traefik. The host network was not used for MA itself, because that would open port 8095 without TLS on the LAN.
 
@@ -61,7 +63,7 @@ Not done yet. The **user** creates the key, everything else is for the agent. Me
 
 | # | Who | Step | Check | Undo |
 |---|---|---|---|---|
-| 1 | agent | Merge the bridge and let Argo CD sync it | the log ends with `Watching pod …`; the MA pod was not restarted | revert the PR |
+| 1 | agent | Merge the bridge and let Argo CD sync it | the log ends with `Watching pod …`; the MA pod was not restarted | [Remove an app](new-app.md#remove-an-app) |
 | 2 | **user** | With one Premium account, create a key at `developer.spotify.com/dashboard/soloist` and store it in Deadbolt as "Spotify Soloist" | the item exists | delete the key there |
 | 3 | agent | In MA, check that the Dot's player is called "Echo Dot"; the voice hint uses this name | Settings → Players | rename it back |
 | 4 | **user** or agent with the user's OK | MA → Settings → Plugins → add "Spotify Connect". Engine: Spotify Soloist. Agree to the download from Spotify, enter the key, choose **only** the Echo Dot | the plugin loads without an error | remove the plugin |
@@ -69,9 +71,10 @@ Not done yet. The **user** creates the key, everything else is for the agent. Me
 | 6 | **user** | Phone on SSID "Susi": Spotify app → devices → Echo Dot, play a song. Repeat with a Free account | it plays on the Dot | – |
 | 7 | agent | Update the [voice control](#remove-spotify-from-voice-control) | "Alexa, spiele Rock auf Spotify" gives the hint | restore the script |
 
-- **Key**: MA stores it encrypted in `/data`. Spotify says the key is for the person who generated it and must not be shared. It does not say whether other accounts may play through that device; MA's documentation says Free and Premium accounts can.
+- **Key**: MA stores it encrypted in `/data`. Spotify says ["The key is for the person who generated it"](https://developer.spotify.com/documentation/soloist/concepts/authentication) and does not say whether others may play through the device; MA's documentation says Free and Premium accounts can.
+- **Voice**: Spotify's [Developer Policy](https://developer.spotify.com/policy), effective 7 January 2027, says "Do not create an agent or assistant (including any AI agent or AI assistant) or any SDA that enables a user to control Spotify with their voice, eyes, haptics, or any other gesture or biological output". It names neither Soloist nor an exception for private setups. "Alexa, Pause", "weiter" and "nächstes Lied" while Spotify plays are such voice control; the user decides whether to keep them.
 - **Expiry**: a Soloist build stops working 90 days after its build date. MA replaces it in time, which needs internet access.
-- **Rollback**: remove the plugin in MA; the device disappears from the apps within seconds. Then revert the bridge if it is no longer wanted.
+- **Rollback**: remove the plugin in MA; the device disappears from the apps within seconds. If the bridge is no longer wanted either, follow [Remove an app](new-app.md#remove-an-app) with `spotify-connect-bridge`: reverting the PR alone leaves its pod and port 8099 running. Skip its last step, because the namespace `music-assistant` belongs to MA.
 
 ### Several accounts
 
@@ -184,4 +187,5 @@ curl -s 'http://10.8.10.71:8099<CPath>?action=getInfo'    # remoteName "Echo Dot
 |---|---|
 | only `Listening` | no MA pod found |
 | `Watching pod` and nothing after it | the pod announces no device: plugin missing, failed, or the Dot not connected to MA |
+| `Dropped …` again and again | the announced port gives no valid `getInfo`: Soloist differs from the assumption above |
 | `Announced on the LAN`, but the phone does not show the Dot | mDNS between the VLANs, or the phone is not in the home WiFi |
