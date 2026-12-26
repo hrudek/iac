@@ -259,7 +259,7 @@ Our patch to Gemini Live. "Alexa" starts a conversation that tolerates pauses an
 | Spoken answer | the microphone opens again; 12 s without speech end the conversation, without asking Gemini |
 | "Tschüss", "Danke, das war's" | the conversation ends silently |
 | Speech without "Alexa" | Gemini must first call `check_follow_up` (who is speaking?). Until it says "to the assistant" in this round, the integration refuses every Home Assistant tool, and an answer opens no further round |
-| Something was refused or failed | never the success tone: Gemini says so, and if it stays silent for 3 s the Dot says "Das hat nicht geklappt". Speech judged as not meant for the assistant stays without any reaction |
+| The latest action was refused or failed | no success tone: Gemini says so, and if it stays silent for 3 s the Dot says "Das hat nicht geklappt". A successful retry counts as done. Limit: with two different actions, the tone can play when the first failed and the second worked. Speech judged as not meant for the assistant stays without any reaction |
 
 A request ends after 1.25 s of silence. The integration detects this itself; the Dot's setting "Finished speaking detection" does not apply.
 
@@ -293,7 +293,7 @@ It closes earlier as soon as Gemini judges the speech or a request is complete. 
 | Silence after an answer | 4 of 5 ended after 12 s; the other hit the spending cap |
 | "Alexa" plus a light command over a television | 6 of 6 |
 
-**Changed afterwards, not measured with Gemini**: everything about follow-up rounds and refusals above, namely no tool and no further round without the check, the limits for speech without a pause (after "Alexa" the microphone closed after 16–17 s), the end after 20 rounds, no success tone after a refusal or failure, and dropping an outdated batch of tools when the user goes on speaking. A real-time test with a fake model covers them: about 2,500 combinations of speech, pauses of 1–9 s, reaction times of 0.3–1.5 s and tool orders. If Gemini answers a real follow-up without calling `check_follow_up`, the conversation ends after that answer. Open: Gemini sometimes answers loud television speech with a sentence. This needs prompt work with measurements.
+**Changed afterwards, not measured with Gemini**: everything about follow-up rounds and refusals above, namely no tool and no further round without the check, the limits for speech without a pause (after "Alexa" the microphone closed after 16–17 s), the end after 20 rounds, no success tone when the latest action was refused or failed, telling Gemini after a pause what it already carried out, and dropping an outdated batch of tools when the user goes on speaking. A real-time test with a fake model covers them: about 2,800 combinations of speech, pauses of 1–9 s, reaction times of 0.3–1.5 s and tool orders. If Gemini answers a real follow-up without calling `check_follow_up`, the conversation ends after that answer. Open: Gemini sometimes answers loud television speech with a sentence. This needs prompt work with measurements.
 
 **Switch off** (no reinstall, no restart): Gemini Live → Configure → conversation mode off, and put the previous prompt back from `system_instruction.txt` in the backup folder. With the option off but the new prompt, commands work, but Gemini may refer to tools it does not have and may close the microphone after a question.
 
