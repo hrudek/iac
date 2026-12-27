@@ -1,0 +1,11 @@
+---
+# Headless: the name resolves to the address of the Music Assistant pod.
+apiVersion: v1
+kind: Service
+metadata:
+  name: music-assistant-pod
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: music-assistant
+    app.kubernetes.io/component: music-assistant

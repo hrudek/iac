@@ -70,7 +70,7 @@ services:
       docs/runbooks/homeassistant.md
 
   music-assistant:
-    description: Music Assistant server, plays Apple Music or Spotify on the Echo Dot
+    description: Music Assistant server, plays Apple Music on the Echo Dot
     runs_on: prod
     namespace: music-assistant
     source: kubernetes/apps/music-assistant
@@ -83,6 +83,18 @@ services:
       Traefik (.90), LAN only, with login. The Echo Dot is a Sendspin player: the pod
       connects to 10.8.30.103:28928. Voice control through script.play_music in Home
       Assistant. docs/runbooks/music-assistant.md
+
+  spotify-connect-bridge:
+    description: Shows Music Assistant's Spotify Connect device (Echo Dot) to the Spotify apps on the LAN
+    runs_on: prod
+    namespace: music-assistant
+    source: kubernetes/apps/spotify-connect-bridge
+    ip: 10.8.10.71
+    ports: [8099/tcp, 5353/udp]
+    storage: none
+    notes: >-
+      Host network, because mDNS does not leave the pod network. No login: the Spotify app
+      hands over its sign-in here. docs/runbooks/music-assistant.md#spotify-connect
 
   parakeet-stt:
     description: >-
