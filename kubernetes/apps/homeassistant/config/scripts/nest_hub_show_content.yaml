@@ -25,6 +25,7 @@ nest_hub_show_content:
         Personenzahl oder der Zeitraum. Nicht "das", "ihm" oder "die beiden",
         sondern zum Beispiel "Vergleich von Wärmepumpe und Gasheizung als
         Tabelle" oder "Bild des Schauspielers Christoph Maria Herbst".
+        Links funktionieren: Übernimm sie vollständig und unverändert.
       required: true
       selector:
         text:
