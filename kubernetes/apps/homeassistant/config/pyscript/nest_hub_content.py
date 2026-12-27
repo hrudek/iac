@@ -68,7 +68,13 @@ NUMBER_WORDS = {
     "eine": 1, "einer": 1, "zwei": 2, "drei": 3, "vier": 4, "fünf": 5, "sechs": 6,
     "sieben": 7, "acht": 8, "neun": 9, "zehn": 10, "elf": 11, "zwölf": 12,
 }
-WANTED_SERVINGS = re.compile(
+COUNT = rf"(?<![\w.,])([1-9][0-9]{{0,2}}|{'|'.join(NUMBER_WORDS)})"
+PEOPLE = r"\s+(?:Portion(?:en)?|Person(?:en)?|Leute)\b"
+WANTED_SERVINGS = [
+    re.compile(rf"\bfür\s+{COUNT}(?:{PEOPLE}|(?=\s+(?:an)?statt\b))", re.IGNORECASE),
+    re.compile(rf"{COUNT}{PEOPLE}", re.IGNORECASE),
+]
+SERVINGS = re.compile(
     rf"(?<![\w.,])([1-9][0-9]{{0,2}}|{'|'.join(NUMBER_WORDS)})\s+(?:Portion(?:en)?|Person(?:en)?|Leute)\b", re.IGNORECASE
 )
 SERVINGS = re.compile(
@@ -83,7 +89,7 @@ STEP_LABEL = re.compile(
 )
 LARGE_UNITS = ("kg", "l", "Liter")
 FRACTIONS = "½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞"
-NUMBER = rf"(?:\d+\s+\d+/\d+|\d+/\d+|\d+\s*[{FRACTIONS}]|[{FRACTIONS}]|\d+(?:[.,]\d+)?)"
+NUMBER = rf"(?:\d+(?:\s+|-)\d+/\d+|\d+/\d+|\d+\s*[{FRACTIONS}]|[{FRACTIONS}]|\d+(?:[.,]\d+)?)"
 AMOUNTS = rf"(?P<amount>{NUMBER}(?:\s*(?:-|–|—|bis|to)\s*{NUMBER})?)"
 UNIT = (
     r"(?:(?:kg|mg|g|ml|cl|dl|l|Liter|cm|EL|TL|Esslöffel|Teelöffel|Msp\.?|Pck\.?|Pkt\.?|Päckchen|Stk\.?|Stück|Bund|Becher"
@@ -93,12 +99,22 @@ UNIT = (
     r"(?:/?(?:en|n|e)|\((?:en|n|e)\))?(?:,? (?:gestr\.|geh\.|gehäufte?r?|gestrichene?r?))?(?![\w.]))"
 )
 AMOUNT = re.compile(
-    rf"(?P<about>(?:ca\.?|circa|etwa|about)\s+)?{AMOUNTS}(?:\s*(?P<unit>{UNIT})|(?=\s*$|\s+[^\s%]|\s*[x(]))", re.IGNORECASE
+    rf"(?P<about>(?:ca\.?|circa|etwa|about)\s+)?{AMOUNTS}(?:\s*(?P<unit>{UNIT})|(?=\s*$|\s+[^\s\d%]|\s*[x(]))", re.IGNORECASE
 )
-SECOND_AMOUNT = re.compile(
-    rf"(?P<joint>\s*(?:[/+–-]|bis|plus|und|oder|and|or)\s*){AMOUNTS}\s*(?P<unit>{UNIT})", re.IGNORECASE
+# Numbers in an ingredient that do not depend on the servings.
+SIZE = re.compile(
+    rf"(?:à|^x)\s*{NUMBER}\s*{UNIT}|{NUMBER}\s*%|(?:Type|Typ|Größe)\s*\d+|\d+(?:er\b|-(?=[^\W\d]))",
+    re.IGNORECASE,
 )
-OTHER_AMOUNT = re.compile(rf"(?P<joint>\s(?:\+|plus|und|oder|and|or)\s+){AMOUNTS}(?=\s*(?P<unit>{UNIT})|\s+[^\W\d])", re.IGNORECASE)
+# A size only beside another amount: "1 Tortenboden, 26 cm", but not "Lauch, 15 cm".
+LENGTH = re.compile(r"\d\d(?:\s*[x×]\s*\d\d)?\s*cm\b(?!\s+[^\W\d])", re.IGNORECASE)
+PACK = re.compile(r"(?:Dose|Pck|Päckchen|Packung|Pkt|Beutel|Becher|Glas|Gläser|Flasche|Tüte|can|pack)", re.IGNORECASE)
+PACK_SIZE = re.compile(rf"\({NUMBER}\s*{UNIT}\)", re.IGNORECASE)
+NUMBER_WORD = re.compile(
+    rf"\b(?:ein(?:e[nmrs]?)?|{'|'.join(NUMBER_WORDS)}|halbe?[nmrs]?|anderthalb|viertel|drittel|dutzend"
+    r"|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half|quarter|dozen)\b",
+    re.IGNORECASE,
+)
 NO_IMAGE = "Dazu habe ich kein passendes Bild gefunden."
 NO_NUMBERS = "Dazu habe ich keine belegten Zahlen gefunden."
 NO_HOME_DATA = "Dazu gibt es für diesen Zeitraum keine Daten."
@@ -764,10 +780,14 @@ def _recipe_link(request):
 
 @pyscript_compile
 def _wanted_servings(request, link):
-    named = WANTED_SERVINGS.search(LINK.sub(" ", request))
-    if named:
-        count = named[1].lower()
-        return int(count) if count.isdecimal() else NUMBER_WORDS[count]
+    text = LINK.sub(" ", request)
+    for pattern in WANTED_SERVINGS:
+        named = {count.lower() for count in pattern.findall(text)}
+        if len(named) == 1:
+            count = named.pop()
+            return int(count) if count.isdecimal() else NUMBER_WORDS[count]
+        if named:
+            break
     count = parse_qs(urlsplit(link).query).get("portionen", [""])[0]
     return int(count) if re.fullmatch(r"[0-9]{1,3}", count) else 0
 
@@ -850,22 +870,28 @@ def _scaled(amount, unit, factor):
 
 
 @pyscript_compile
+def _holds_amount(text, amount, unit):
+    """Whether a text still has a number that is not clearly a size."""
+    if PACK.match(unit or ""):
+        text = PACK_SIZE.sub(" ", text)
+    if amount:
+        text = LENGTH.sub(" ", text)
+    text = SIZE.sub(" ", text)
+    return any(char.isnumeric() for char in text) or bool(NUMBER_WORD.search(text))
+
+
+@pyscript_compile
 def _ingredient(text, factor):
-    """Return the amount with its unit, and the name."""
+    """Return the amount with its unit, and the name. An amount that stays unconverted is marked."""
     match = AMOUNT.match(text)
-    if not match:
-        unscaled = factor != 1 and re.search(rf"\d\s*{UNIT}", text)
-        return ["", f"{text} (nicht umgerechnet)" if unscaled else text]
-    amount = f"{match['about'] or ''}{_scaled(match['amount'], match['unit'], factor)}"
-    if match["unit"]:
-        amount += f" {match['unit']}"
-    rest = text[match.end() :]
-    second = SECOND_AMOUNT.match(rest) if match["unit"] else None
-    if second:
-        amount += f"{second['joint']}{_scaled(second['amount'], second['unit'], factor)} {second['unit']}"
-        rest = rest[second.end() :]
-    rest = OTHER_AMOUNT.sub(lambda other: other["joint"] + _scaled(other["amount"], other["unit"], factor), rest)
-    return [amount, rest.strip()]
+    amount, unit, name = "", None, text
+    if match:
+        unit = match["unit"]
+        amount = f"{match['about'] or ''}{_scaled(match['amount'], unit, factor)}{f' {unit}' if unit else ''}"
+        name = text[match.end() :].strip()
+    if factor != 1 and _holds_amount(name, amount, unit):
+        name += " (nicht alles umgerechnet)" if match else " (nicht umgerechnet)"
+    return [amount, name]
 
 
 @pyscript_compile
