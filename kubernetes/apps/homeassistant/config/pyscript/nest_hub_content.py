@@ -75,9 +75,6 @@ WANTED_SERVINGS = [
     re.compile(rf"{COUNT}{PEOPLE}", re.IGNORECASE),
 ]
 SERVINGS = re.compile(
-    rf"(?<![\w.,])([1-9][0-9]{{0,2}}|{'|'.join(NUMBER_WORDS)})\s+(?:Portion(?:en)?|Person(?:en)?|Leute)\b", re.IGNORECASE
-)
-SERVINGS = re.compile(
     r"\D*?\b([1-9]\d{0,2})\s*(?:Portion(?:en|\(en\))?|Person(?:en|\(en\))?|servings?|people)(?!\w)"
     r"|(?:serves|für)\s+([1-9]\d{0,2})$",
     re.IGNORECASE,
