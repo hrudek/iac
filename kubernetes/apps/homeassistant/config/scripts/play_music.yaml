@@ -97,7 +97,6 @@ play_music:
     - if: "{{ station.name != '' }}"
       then:
         - variables:
-            # Played by address, so they need neither the search nor radio-browser.info.
             favourites:
               1live:
                 title: 1LIVE
@@ -116,10 +115,11 @@ play_music:
                 url: https://st01.sslstream.dlf.de/dlf/01/128/mp3/stream.mp3
             aliases:
               wdr1live: 1live
+              wdr2rheinruhr: wdr2
               wdr2rheinundruhr: wdr2
+              wdr4rheinruhr: wdr4
               wdr4rheinundruhr: wdr4
               dlf: deutschlandfunk
-            # "WDR zwei" -> "WDR 2"
             digits: >-
               {% set ns = namespace(name=station.name) %}
               {% for word, digit in [('eins', 1), ('zwei', 2), ('zwo', 2), ('drei', 3), ('vier', 4), ('fünf', 5)] %}
@@ -157,8 +157,6 @@ play_music:
                           media_type: radio
                           limit: 100
                         response_variable: found
-                      # Best: the same name, then one ending in it ("Hit Radio FFH"; side channels add
-                      # a suffix), then one starting with it. The shortest wins a tie.
                       - variables:
                           best: >-
                             {% set wish = repeat.item | lower | regex_replace('[\\W_]', '') %}
@@ -205,26 +203,34 @@ play_music:
               response_variable: result
         - if: "{{ state_attr(this.entity_id, 'last_triggered') | string == run | string }}"
           then:
-            - action: music_assistant.play_media
-              continue_on_error: true
-              target:
-                entity_id: "{{ player }}"
-              data:
-                media_id: "{{ hit.uri }}"
-                media_type: radio
-                username: radio
-                enqueue: replace
-                shuffle: false
-            # A dead stream is only seen by the player not starting.
-            - wait_template: >-
-                {{ (is_state(player, 'playing') and state_attr(player, 'media_content_id') == hit.uri)
-                   or state_attr(this.entity_id, 'last_triggered') | string != run | string }}
-              timeout: 6
+            - variables:
+                accepted: false
+            # A failing step ends this sequence, so accepted stays false.
+            - continue_on_error: true
+              sequence:
+                - action: music_assistant.play_media
+                  target:
+                    entity_id: "{{ player }}"
+                  data:
+                    media_id: "{{ hit.uri }}"
+                    media_type: radio
+                    username: radio
+                    enqueue: replace
+                    shuffle: false
+                - variables:
+                    accepted: true
+            - if: "{{ accepted }}"
+              then:
+                # The player's new state reaches HA separately from the answer to play_media.
+                - wait_template: >-
+                    {{ (is_state(player, 'playing') and state_attr(player, 'media_content_id') == hit.uri)
+                       or state_attr(this.entity_id, 'last_triggered') | string != run | string }}
+                  timeout: 6
         - variables:
             result: >-
               {% if state_attr(this.entity_id, 'last_triggered') | string != run | string %}
                 {{ {'status': 'Durch einen neueren Musikwunsch ersetzt'} }}
-              {% elif is_state(player, 'playing') and state_attr(player, 'media_content_id') == hit.uri %}
+              {% elif accepted and is_state(player, 'playing') and state_attr(player, 'media_content_id') == hit.uri %}
                 {{ {'status': 'Läuft', 'playing': hit.title, 'service': 'Radio'} }}
               {% else %}
                 {{ {'error': 'Der Radiosender ist gerade nicht erreichbar: ' ~ hit.title} }}
