@@ -113,6 +113,9 @@ play_music:
               deutschlandfunk:
                 title: Deutschlandfunk
                 url: https://st01.sslstream.dlf.de/dlf/01/128/mp3/stream.mp3
+              bob:
+                title: RADIO BOB!
+                url: https://streams.radiobob.de/bob-national/mp3-192/mediaplayer
             aliases:
               wdr1live: 1live
               wdr2rheinruhr: wdr2
@@ -120,6 +123,7 @@ play_music:
               wdr4rheinruhr: wdr4
               wdr4rheinundruhr: wdr4
               dlf: deutschlandfunk
+              radiobob: bob
             digits: >-
               {% set ns = namespace(name=station.name) %}
               {% for word, digit in [('eins', 1), ('zwei', 2), ('zwo', 2), ('drei', 3), ('vier', 4), ('fünf', 5)] %}
