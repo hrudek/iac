@@ -2,12 +2,12 @@
 play_music:
   alias: Musik abspielen
   description: >-
-    Spielt Musik auf dem Echo Dot im Wohnzimmer, über Apple Music oder Spotify.
-    Benutze das für jeden Musikwunsch, zum Beispiel "Spiele Musik", "Spiele
-    Rock", "Spiele Queen", "Spiele Bohemian Rhapsody von Queen" oder "Spiele
-    meine Playlist Abendessen auf Spotify". Fülle nur Felder aus, die genannt
-    wurden; bei "Spiele Musik" bleiben alle leer. Nicht für Pause, Weiter,
-    nächstes Lied und Lautstärke.
+    Spielt Musik über Apple Music oder Spotify oder einen Radiosender live auf
+    dem Echo Dot im Wohnzimmer. Benutze das für jeden Musik- und Radiowunsch,
+    zum Beispiel "Spiele Musik", "Spiele Rock", "Spiele Queen", "Spiele Bohemian
+    Rhapsody von Queen", "Spiele meine Playlist Abendessen auf Spotify" oder
+    "Spiele 1LIVE". Fülle nur Felder aus, die genannt wurden; bei "Spiele Musik"
+    bleiben alle leer. Nicht für Pause, Weiter, nächstes Lied und Lautstärke.
   icon: mdi:music
   # Not restart: HA drops the replaced call without an answer.
   mode: parallel
@@ -43,6 +43,13 @@ play_music:
         Playlist gewünscht ist.
       selector:
         text:
+    radio:
+      name: Radiosender
+      description: >-
+        Name des Radiosenders, zum Beispiel "1LIVE", "WDR 2" oder
+        "Deutschlandfunk". Nur für Sender; dann bleiben alle anderen Felder leer.
+      selector:
+        text:
     service:
       name: Musikdienst
       description: >-
@@ -75,6 +82,8 @@ play_music:
           {{ ns.wish }}
         choices: >-
           {{ [service] if service | default('', true) in services else services.keys() | list }}
+        # In a dict, or HA turns a name such as "100,5" into numbers.
+        station: "{{ {'name': radio | default('', true) | string | trim} }}"
         hit: {}
         missing: []
         run: "{{ state_attr(this.entity_id, 'last_triggered') }}"
@@ -84,6 +93,149 @@ play_music:
             result:
               error: Die Musik geht gerade nicht, der Echo Dot ist in Music Assistant nicht erreichbar.
         - stop: Player unavailable
+          response_variable: result
+    - if: "{{ station.name != '' }}"
+      then:
+        - variables:
+            favourites:
+              1live:
+                title: 1LIVE
+                url: https://wdr-1live-live.icecastssl.wdr.de/wdr/1live/live/mp3/128/stream.mp3
+              wdr2:
+                title: WDR 2 Rhein und Ruhr
+                url: https://wdr-wdr2-rheinruhr.icecastssl.wdr.de/wdr/wdr2/rheinruhr/mp3/128/stream.mp3
+              wdr4:
+                title: WDR 4 Rhein und Ruhr
+                url: https://icecast.wdr.de/wdr/wdr4/rheinruhr/mp3/128/stream.mp3
+              wdr5:
+                title: WDR 5
+                url: https://wdr-wdr5-live.icecastssl.wdr.de/wdr/wdr5/live/mp3/128/stream.mp3
+              deutschlandfunk:
+                title: Deutschlandfunk
+                url: https://st01.sslstream.dlf.de/dlf/01/128/mp3/stream.mp3
+            aliases:
+              wdr1live: 1live
+              wdr2rheinruhr: wdr2
+              wdr2rheinundruhr: wdr2
+              wdr4rheinruhr: wdr4
+              wdr4rheinundruhr: wdr4
+              dlf: deutschlandfunk
+            digits: >-
+              {% set ns = namespace(name=station.name) %}
+              {% for word, digit in [('eins', 1), ('zwei', 2), ('zwo', 2), ('drei', 3), ('vier', 4), ('fünf', 5)] %}
+                {% set ns.name = ns.name | regex_replace('\\b' ~ word ~ '\\b', digit | string, true) %}
+              {% endfor %}
+              {{ {'name': ns.name | regex_replace('^einslive', '1live', true)} }}
+            key: >-
+              {{ digits.name | lower | regex_replace('^radio ', '') | regex_replace('[\\W_]', '') }}
+            favourite: "{{ favourites.get(aliases.get(key, key), {}) }}"
+            hit: >-
+              {{ {'uri': 'builtin://radio/' ~ favourite.url, 'title': favourite.title} if favourite else {} }}
+            # The search takes a name literally: "SWR 3" does not find "SWR3".
+            spellings: >-
+              {{ [station.name, digits.name, digits.name | regex_replace('(?<=[^\\W\\d_]) (?=\\d)', ''),
+                  digits.name | regex_replace('(?<=[^\\W\\d_])(?=\\d)', ' '),
+                  digits.name | regex_replace('^radio ', '', true)] | unique | list }}
+            score: 0
+            offline: false
+        - if: "{{ not hit }}"
+          then:
+            - repeat:
+                for_each: "{{ spellings }}"
+                sequence:
+                  - if: "{{ score < 4 and not offline }}"
+                    then:
+                      - variables:
+                          found: {}
+                          started: "{{ now().timestamp() }}"
+                      - action: music_assistant.search
+                        continue_on_error: true
+                        data:
+                          config_entry_id: "{{ config_entry_id(player) }}"
+                          username: radio
+                          name: "{{ repeat.item }}"
+                          media_type: radio
+                          limit: 100
+                        response_variable: found
+                      - variables:
+                          best: >-
+                            {% set wish = repeat.item | lower | regex_replace('[\\W_]', '') %}
+                            {% set ns = namespace(best={}, score=0, length=0) %}
+                            {% for item in found.get('radio', []) %}
+                              {% set name = item.name | lower | regex_replace('[\\W_]', '') %}
+                              {% set points = 4 if name == wish else 3 if name.endswith(wish)
+                                              else 2 if name.startswith(wish) else 1 %}
+                              {% if points > ns.score or (points == ns.score and name | length < ns.length) %}
+                                {% set ns.score = points %}
+                                {% set ns.length = name | length %}
+                                {% set ns.best = {'uri': item.uri, 'title': item.name | trim, 'score': points} %}
+                              {% endif %}
+                            {% endfor %}
+                            {{ ns.best }}
+                      - variables:
+                          hit: "{{ best if best.get('score', 0) > score else hit }}"
+                          # Music Assistant retries for 6 s, gives up after 8 s and returns nothing.
+                          offline: "{{ not best and now().timestamp() - started > 5 }}"
+                      - variables:
+                          score: "{{ hit.get('score', 0) }}"
+        - if: "{{ not hit and not offline }}"
+          then:
+            - variables:
+                probe: {}
+            - action: music_assistant.search
+              continue_on_error: true
+              data:
+                config_entry_id: "{{ config_entry_id(player) }}"
+                username: radio
+                name: radio
+                media_type: radio
+                limit: 1
+              response_variable: probe
+            - variables:
+                offline: "{{ not probe.get('radio') }}"
+        - if: "{{ not hit }}"
+          then:
+            - variables:
+                result: >-
+                  {{ {'error': 'Die Radiosuche ist gerade nicht erreichbar.' if offline
+                               else 'Es wurde kein Radiosender gefunden zu: ' ~ station.name} }}
+            - stop: No station
+              response_variable: result
+        - if: "{{ state_attr(this.entity_id, 'last_triggered') | string == run | string }}"
+          then:
+            - variables:
+                accepted: false
+            # A failing step ends this sequence, so accepted stays false.
+            - continue_on_error: true
+              sequence:
+                - action: music_assistant.play_media
+                  target:
+                    entity_id: "{{ player }}"
+                  data:
+                    media_id: "{{ hit.uri }}"
+                    media_type: radio
+                    username: radio
+                    enqueue: replace
+                    shuffle: false
+                - variables:
+                    accepted: true
+            - if: "{{ accepted }}"
+              then:
+                # The player's new state reaches HA separately from the answer to play_media.
+                - wait_template: >-
+                    {{ (is_state(player, 'playing') and state_attr(player, 'media_content_id') == hit.uri)
+                       or state_attr(this.entity_id, 'last_triggered') | string != run | string }}
+                  timeout: 6
+        - variables:
+            result: >-
+              {% if state_attr(this.entity_id, 'last_triggered') | string != run | string %}
+                {{ {'status': 'Durch einen neueren Musikwunsch ersetzt'} }}
+              {% elif accepted and is_state(player, 'playing') and state_attr(player, 'media_content_id') == hit.uri %}
+                {{ {'status': 'Läuft', 'playing': hit.title, 'service': 'Radio'} }}
+              {% else %}
+                {{ {'error': 'Der Radiosender ist gerade nicht erreichbar: ' ~ hit.title} }}
+              {% endif %}
+        - stop: Radio
           response_variable: result
     - repeat:
         for_each: "{{ choices }}"

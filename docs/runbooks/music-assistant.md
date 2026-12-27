@@ -1,6 +1,6 @@
 # Music Assistant
 
-Music server for Home Assistant (MA 2.11, `kubernetes/apps/music-assistant`). It gets the music from Apple Music or Spotify and sends it to the players.
+Music server for Home Assistant (MA 2.11, `kubernetes/apps/music-assistant`). It gets the music from Apple Music or Spotify and live radio from RadioBrowser, and sends it to the players.
 
 | What | Address | Reachable from |
 |---|---|---|
@@ -51,6 +51,10 @@ Do every sign-in in a desktop browser at `https://music.rudek.dev`, because the 
 
 Two untested ways to pair Soloist once, both with the phone on vlan1 or mDNS forwarded between the VLANs: run MA with `hostNetwork: true` for the pairing (through a PR), or, without a deployment change, forward the pairing port from a LAN host such as devbox and advertise `_spotify-connect._tcp` there by mDNS during the 300 s pairing window. Start with Apple Music if both are available.
 
+### RadioBrowser
+
+Free directory of radio stations ([radio-browser.info](https://www.radio-browser.info)), no login, no settings. Only needed to search stations; the [favourites](homeassistant.md#music) in `script.play_music` play without it.
+
 ## Echo Dot
 
 The Echo Dot is a **Sendspin** player: MA opens a connection to `10.8.30.103:28928` and sends the audio over it. Do not also add it under "Home Assistant players". That way plays through the ESPHome media player, which has no pause or next, stops at the wake word and drops spoken answers and the doorbell while music plays.
@@ -71,12 +75,13 @@ HA cannot tell MA which service to use, but it can act as an MA user. So each se
 |---|---|
 | `apple_music` | Apple Music |
 | `spotify` | Spotify |
+| `radio` | RadioBrowser |
 
 Share each music source only with its user, never with everyone, or the choice of service is lost. Nobody signs in as these users; give them random passwords.
 
 ### Set it up
 
-Done on 26 December 2026, except step 5.
+Done on 26 December 2026, step 11 on 27 December 2026. Open: Spotify in step 5.
 
 Do the steps in order. You can stop after any finished step: the voice assistants see nothing new until step 9, as long as steps 6 and 7 hide their players.
 
@@ -94,6 +99,7 @@ Do the steps in order. You can stop after any finished step: the voice assistant
 | 8 | agent | HA: back up `scripts.yaml`, add [`play_music.yaml`](../../kubernetes/apps/homeassistant/config/scripts/play_music.yaml), reload scripts | Developer tools → Actions → `script.play_music` with genre "Rock" returns `status: Läuft` and plays, with a nonsense artist `error`; before step 5 it returns the error "In Music Assistant nicht angemeldet …" | restore the backup, reload |
 | 9 | agent | HA: expose `media_player.living_room_music` and `script.play_music` to Assist; stop exposing `media_player.echo_dot_3_9c7387_media_player` | "Musik" is the only exposed player of the Dot | reverse the three settings |
 | 10 | agent | HA: save both old prompts, then add the [Music paragraph](homeassistant.md#music) to each. The Gemini Live options form returns the API key in clear text, so do not print it | someone at the Dot says "Alexa, spiele Musik", "Alexa, lauter", "Alexa, Musik aus", "Alexa, weiter" | restore the prompts |
+| 11 | agent | Radio: create the MA user `radio`, add RadioBrowser (Settings → Music → Add a music source) and **at once** share it only with `radio`, without an owner. Update the script (step 8) and the prompts (step 10) | `script.play_music` with radio "1LIVE" and with a station that is not a favourite returns `status: Läuft`, with a nonsense name `error`; a search as `apple_music` finds no RadioBrowser station | remove the source and the user, restore the script and the prompts |
 
 Step 7 restarts HA: heating, lights and voice are gone for about a minute.
 
@@ -102,6 +108,7 @@ Step 7 restarts HA: heating, lights and voice are gone for about a minute.
 These could not be tested without the logins and the Dot:
 
 - "Spiele Musik", a genre, an artist, a song with its artist, a playlist, each once with "auf Spotify": right music, and how long until it starts. Above 15 s Gemini gives up although the music may still start. A service that does not answer costs 8 s before the other one is asked; if neither answers, the error comes after 16 s, too late to be spoken.
+- "Alexa, spiel 1LIVE", "spiel WDR 2" and a station that is not a favourite: Gemini Live understands the name and the right station plays. Pause and "weiter" on a station.
 - Wake word while music plays at 70 %, and "Alexa" followed at once by "stopp".
 - After a spoken answer the microphone stays open and the music stays low for 12 s: is the music taken for speech?
 - Doorbell during music: the announcement is audible, the music gets louder with the volume for a moment, and the old volume returns.
