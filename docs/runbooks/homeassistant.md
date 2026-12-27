@@ -257,26 +257,26 @@ Our patch to Gemini Live. "Alexa" starts a conversation that tolerates pauses an
 
 | Situation | What happens |
 |---|---|
-| Complete command or question | after the first pause of 0.6 s Gemini judges it. As soon as it calls a tool or starts to answer, the microphone closes and nothing said later changes the request. Then the tone or the answer; the context stays for the next "Alexa" |
+| Complete command or question | after the first pause (0.6 s after "Alexa", 1.25 s in a follow-up) Gemini judges it. As soon as it calls a tool or starts to answer, the microphone closes and nothing said later changes the request. Then the tone or the answer; the context stays for the next "Alexa" |
 | Sentence breaks off ("mach das Licht …") | Gemini calls `wait_for_more`; nothing is switched. The rest within 10 s completes the request, also after several pauses, in follow-ups, and when it was said while Gemini was still judging; otherwise it ends silently. The whole request has to fit into 25 s |
 | Spoken answer | the microphone opens again; 12 s without speech end the conversation, without asking Gemini |
 | "Tschüss", "Danke, das war's" | the conversation ends silently |
 | Speech without "Alexa" | Gemini must first call `check_follow_up` (who is speaking?). Until it says "to the assistant" in this round, the integration refuses every Home Assistant tool, and an answer opens no further round |
 | The latest action was refused or failed | no success tone: Gemini says so, and if it stays silent for 3 s the Dot says "Das hat nicht geklappt". A successful retry counts as done. Limit: with two different actions, the tone can play when the first failed and the second worked. Speech judged as not meant for the assistant stays without any reaction |
 
-The integration detects the pause itself; the Dot's setting "Finished speaking detection" does not apply. "Licht im Wohnzimmer an … und in der Küche" can therefore carry out only the first part: say "und" before the pause, or give the second part after the tone. A very short, faint rest such as a single "an" may go unnoticed by the speech detector.
+The integration detects the pause itself; the Dot's setting "Finished speaking detection" does not apply. "Licht im Wohnzimmer an … und in der Küche" can therefore carry out only the first part: say "und" before the pause, or give the second part after the tone. A very short, faint rest such as a single "an" may go unnoticed by the speech detector; after "Alexa" this can happen from a pause of 0.6 s on, before from 1.25 s. When Gemini first reads a state and only then notices that a word is missing, the microphone is already closed: it is told to ask for the word, and the integration refuses every action in that round.
 
 Measured with a fake model that reacts after 0.7 s, in real time, time from the last word to the closed microphone:
 
-| Case | Before (1.25 s pause) | Now (0.6 s) |
+| Case after "Alexa" | Before (1.25 s pause) | Now (0.6 s) |
 |---|---|---|
 | Complete command or question, then silence | 2.0 s | 1.3 s |
 | "spiele WDR 2", others keep talking (speech times of a real recording) | 20.7 s | 1.3 s |
 | "spiele Weihnachtsmusik", same | 7.3 s | 1.3 s |
 
-With the real speech detector it takes about 0.5 s longer, before and now.
+With the real speech detector it takes about 0.5 s longer. A follow-up still needs 1.25 s of silence, but also closes at the first action or answer.
 
-**Television**: the protection is Gemini's own judgement in `check_follow_up`. If Gemini takes television speech for the user, it can switch something and keep the conversation going. Television speech goes to Gemini after its first pause of 0.6 s, without a pause after 8 s in a follow-up (6 s when it starts late), and usually ends the conversation there. If Gemini takes speech that was cut off after 8 s for a request, nothing is switched until there is a pause of 1.25 s. After 20 follow-ups in a row the next one needs "Alexa".
+**Television**: the protection is Gemini's own judgement in `check_follow_up`. If Gemini takes television speech for the user, it can switch something and keep the conversation going. This is why a follow-up keeps the longer pause: speech without a pause of 1.25 s goes to Gemini after 8 s in a follow-up (6 s when it starts late), so a television usually ends the conversation there. If Gemini takes it for a request, nothing is switched until there is a pause of 1.25 s. After 20 follow-ups in a row the next one needs "Alexa".
 
 Latest time at which the microphone closes, counted from its opening:
 
@@ -288,7 +288,7 @@ Latest time at which the microphone closes, counted from its opening:
 
 It closes earlier as soon as Gemini judges the speech or a request is complete. Pauses take priority over closing early: a shorter limit cut off people who pause, so a television or music with pauses can keep the microphone open for the full 25 s when Gemini does not judge it. The Dot itself gives up after 30 s. A request spoken for 15 s without any pause is not carried out in a follow-up. There is no loudness gate: in 126 recordings real commands were up to 19 dB quieter than their own wake word, and the Dot's automatic gain raises a television to speech level within about 2 s.
 
-**Real Gemini API with the 0.6 s pause: one single run on 27 December 2026**, each case once, fake devices, synthetic speech, the prompt from the [README](../../kubernetes/apps/homeassistant/config/custom_components/gemini_live/README.md#prompt). It shows that it works in principle, not how often:
+**Real Gemini API with the 0.6 s pause: one single run on 27 December 2026**, before the last fixes (longer pause in follow-ups, sound after `wait_for_more`, asking for a missing word), each case once, fake devices, synthetic speech, the prompt from the [README](../../kubernetes/apps/homeassistant/config/custom_components/gemini_live/README.md#prompt). It shows that it works in principle, not how often:
 
 | Case | Result |
 |---|---|
@@ -296,7 +296,7 @@ It closes earlier as soon as Gemini judges the speech or a request is complete. 
 | "Warum ist der Himmel blau?" | answer started 1.2 s after the last word |
 | "Mach das Licht" … 2.5 s … "in der Küche an" | `wait_for_more`, then one switch call and the tone 2.7 s after the last word |
 
-Not measured: how reliably Gemini judges completeness after 0.6 s, other phrases ("Küche aus und", timers, a bare "Alexa"), follow-ups and television with the shorter pause, and tool arguments (the test declared its tools without any).
+Not measured: how reliably Gemini judges completeness after 0.6 s, other phrases ("Küche aus und", timers, a bare "Alexa"), follow-ups and television, asking for a missing word, and tool arguments (the test declared its tools without any).
 
 **Older measurement, 26 December 2026, with a pause of 1.25 s and an earlier version of the patch; not valid for the current behaviour** (fake devices, synthetic speech):
 

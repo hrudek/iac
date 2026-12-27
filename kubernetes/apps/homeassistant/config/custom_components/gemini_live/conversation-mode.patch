@@ -78,10 +78,10 @@ index e0bcb31..9acca43 100644
                          {**self.entry.data, **self.entry.options}
 diff --git a/custom_components/gemini_live/conversation_mode.py b/custom_components/gemini_live/conversation_mode.py
 new file mode 100644
-index 0000000..bf21204
+index 0000000..0cae1f8
 --- /dev/null
 +++ b/custom_components/gemini_live/conversation_mode.py
-@@ -0,0 +1,878 @@
+@@ -0,0 +1,908 @@
 +"""Voice turns that tolerate pauses and form a running conversation.
 +
 +Home Assistant's end-of-command detection ends the microphone stream at the
@@ -119,8 +119,9 @@ index 0000000..bf21204
 +
 +# Silence after which the model judges whether the request is complete.
 +END_SILENCE = 0.6
-+# Silence that shows that somebody who spoke for long has finished.
-+LONG_SPEECH_END_SILENCE = 1.25
++# The same without the wake word, where a television may be speaking, and after
++# speech that had to be cut.
++LONG_END_SILENCE = 1.25
 +# A round without any speech ends after this long.
 +NO_SPEECH_TIMEOUT = 12.0
 +# Silence granted after the model asked to wait for the rest of a sentence.
@@ -128,7 +129,7 @@ index 0000000..bf21204
 +# Without even a transcript by then, the provider took the sound for noise.
 +NO_REACTION_TIMEOUT = 3.0
 +NO_FOLLOW_UP_REACTION_TIMEOUT = 2.0
-+# Longest speech without a pause of END_SILENCE before the model has to judge
++# Longest speech without such a pause before the model has to judge
 +# it. A television may never pause. A follow-up round gets less because nobody
 +# said the wake word, and even less when its first speech starts late.
 +MAX_SPEECH = 13.0
@@ -152,6 +153,8 @@ index 0000000..bf21204
 +_PRE_ROLL_BYTES = 32000
 +_SEND_BYTES = 3200
 +_OVER_SILENCE = 0.4
++# How long events of an interrupted turn can still be on their way.
++_STALE_EVENTS = 0.3
 +_TICK = 0.05
 +
 +WAIT_FOR_MORE_TOOL = LiveTool(
@@ -170,8 +173,10 @@ index 0000000..bf21204
 +    "also those said before the pause."
 +)
 +_TOO_LATE = (
-+    "The microphone is closed because you already acted. Finish the request now."
++    "The microphone is closed, so the rest cannot follow. If a word is missing, "
++    "never guess it and change nothing: ask for it in one short question."
 +)
++_NO_GUESS = "Not done: a word is missing. Ask for it in one short question."
 +_SAY_SO = "Tell the user in one short sentence that it was not done. No sound."
 +
 +_ADDRESSED = "request_or_answer_to_assistant"
@@ -339,6 +344,7 @@ index 0000000..bf21204
 +        self._conversation_id = conversation_id
 +        self._follow_up_round = follow_up_round
 +        self._follow_up = follow_up_round > 0
++        self._end_silence = LONG_END_SILENCE if self._follow_up else END_SILENCE
 +        self._manager = session_manager
 +        self._turn_store = turn_store
 +        self._client = client
@@ -376,6 +382,11 @@ index 0000000..bf21204
 +        self._waiting = False
 +        # It said so itself instead of just staying silent.
 +        self._asked_to_wait = False
++        # The turn that asked for the rest has not ended at the provider.
++        self._old_turn_open = False
++        self._old_turn_until = 0.0
++        # The model noticed too late that the request is incomplete.
++        self._must_ask = False
 +        # The latest action failed or was refused, and the user has to hear that.
 +        # Failures are not kept per action because a retry often names another
 +        # target. So with two different actions, a success after a failure can
@@ -506,11 +517,11 @@ index 0000000..bf21204
 +                chunk = chunk[chunk.find(b"data") + 8 :]
 +            first = False
 +            self._detector.process(chunk)
-+            if self._detector.silence >= LONG_SPEECH_END_SILENCE:
++            if self._detector.silence >= LONG_END_SILENCE:
 +                self._constant_speech = False
 +            if self._speaking:
 +                await self._send(chunk)
-+                if self._detector.silence >= END_SILENCE:
++                if self._detector.silence >= self._end_silence:
 +                    await self._end_speech()
 +                continue
 +            self._pre_roll += chunk
@@ -551,6 +562,7 @@ index 0000000..bf21204
 +        self._speech_deadline = min(limit, self._listening_deadline)
 +        self._speaking = True
 +        self._waiting = self._asked_to_wait = self._spoke_meanwhile = False
++        self._old_turn_until = now + _STALE_EVENTS if self._old_turn_open else 0.0
 +        self._segments += 1
 +        audio = bytes(self._pre_roll)
 +        self._pre_roll.clear()
@@ -658,15 +670,24 @@ index 0000000..bf21204
 +                    if await self._continue_answer(event):
 +                        return
 +                    self._extend_response_deadline()
++                elif self._awaiting and time.monotonic() < self._old_turn_until:
++                    if event.tool_calls:
++                        await self._run_late_tools(event.tool_calls)
 +                elif self._awaiting:
 +                    await self._react(event)
 +                    if self._outcome and self._outcome != "answer":
 +                        return
-+                elif self._asked_to_wait and event.tool_calls:
++                elif (
++                    self._asked_to_wait or self._old_turn_open
++                ) and event.tool_calls:
 +                    await self._run_late_tools(event.tool_calls)
 +                    if self._outcome:
 +                        return
-+                elif self._waiting and (event.audio or event.tool_calls):
++                elif (
++                    self._waiting
++                    and not self._asked_to_wait
++                    and (event.audio or event.tool_calls)
++                ):
 +                    # The turn that ended silently was an earlier one.
 +                    self._awaiting = True
 +                    self._waiting = False
@@ -674,6 +695,9 @@ index 0000000..bf21204
 +                    await self._react(event)
 +                    if self._outcome and self._outcome != "answer":
 +                        return
++                if event.turn_complete or event.interrupted:
++                    self._old_turn_open = False
++                    self._old_turn_until = 0.0
 +            if not session.is_open:
 +                raise ConnectionError("live session closed")
 +
@@ -691,9 +715,9 @@ index 0000000..bf21204
 +                follow_up=self._approved
 +                and self._follow_up_round < MAX_FOLLOW_UP_ROUNDS,
 +            )
-+        elif event.turn_complete:
-+            if self._committed or self._undone:
-+                # The reaction to the tool result can still follow.
++        elif event.turn_complete and not event.interrupted:
++            if self._committed or self._undone or not self._mic_open:
++                # The reaction to the tool result or to the rest can still follow.
 +                self._response_deadline = time.monotonic() + NO_REACTION_TIMEOUT
 +            else:
 +                await self._keep_waiting()
@@ -701,6 +725,9 @@ index 0000000..bf21204
 +    async def _run_tools(self, calls: list[Any]) -> None:
 +        names = {call.name for call in calls}
 +        waits = WAIT_FOR_MORE_TOOL_NAME in names and not self._committed
++        if WAIT_FOR_MORE_TOOL_NAME in names and self._committed:
++            self._must_ask = True
++            self._incomplete |= not self._carried_out
 +        ended = END_CONVERSATION_TOOL_NAME in names
 +        self._judge(calls)
 +        dismissed = CHECK_FOLLOW_UP_TOOL_NAME in names and not self._addressed
@@ -756,6 +783,7 @@ index 0000000..bf21204
 +        elif ended:
 +            await self._finish("ended by the model")
 +        elif waits:
++            self._old_turn_open = True
 +            await self._keep_waiting(asked=True)
 +        elif self._undone:
 +            # Without a reaction the integration says that it was not done.
@@ -810,7 +838,9 @@ index 0000000..bf21204
 +
 +    async def _act(self, call: Any) -> Any:
 +        """Run a Home Assistant tool and remember whether it was carried out."""
-+        if self._approved:
++        if self._must_ask and self._is_action(call):
++            result = {"error": _NO_GUESS}
++        elif self._approved:
 +            self._commit()
 +            result = await self._call_home_assistant(call)
 +        else:
@@ -2189,10 +2219,10 @@ index 633a36f..4b01d27 100644
            "support_barge_in": "Experimental: keep microphone audio streaming while the live model is speaking so the user can interrupt a response. Requires a full-duplex voice client/satellite that keeps transmitting microphone audio during playback, and may increase realtime audio usage.",
 diff --git a/tests/test_conversation_mode.py b/tests/test_conversation_mode.py
 new file mode 100644
-index 0000000..e3e29bb
+index 0000000..c636636
 --- /dev/null
 +++ b/tests/test_conversation_mode.py
-@@ -0,0 +1,795 @@
+@@ -0,0 +1,882 @@
 +"""Conversation mode: pauses, follow-up rounds, and their bounds."""
 +
 +import asyncio
@@ -2245,7 +2275,7 @@ index 0000000..e3e29bb
 +SWITCH = [call("HassTurnOn", area="Kitchen"), call("play_sound")]
 +DONE = load_sound_pcm()
 +NOT_DONE = load_sound_pcm("not_done")
-+WAIT = [call(mode.WAIT_FOR_MORE_TOOL_NAME)]
++WAIT = [call(mode.WAIT_FOR_MORE_TOOL_NAME), LiveEvent(turn_complete=True)]
 +
 +
 +class FakeModel:
@@ -2388,7 +2418,7 @@ index 0000000..e3e29bb
 +        ("MAX_CONSTANT_LISTENING", 1.2),
 +        ("_TICK", 0.005),
 +        ("END_SILENCE", 0.2),
-+        ("LONG_SPEECH_END_SILENCE", 0.2),
++        ("LONG_END_SILENCE", 0.2),
 +    ):
 +        monkeypatch.setattr(mode, name, seconds)
 +    monkeypatch.setattr(
@@ -2476,16 +2506,86 @@ index 0000000..e3e29bb
 +    assert end.audio == DONE
 +
 +
++@pytest.mark.parametrize(
++    "end_of_turn",
++    [
++        [LiveEvent(turn_complete=True)],
++        [LiveEvent(interrupted=True), LiveEvent(turn_complete=True)],
++        [LiveEvent(interrupted=True, turn_complete=True)],
++    ],
++)
 +async def test_rest_said_before_the_microphone_closed_is_not_lost(
-+    home, monkeypatch
++    home, monkeypatch, end_of_turn
 +) -> None:
 +    monkeypatch.setattr(mode, "MAX_LISTENING", 0.3)
-+    model = FakeModel([], SWITCH)
++    model = FakeModel([], [])
 +    house = home(model)
-+    late = asyncio.create_task(_react_late(model, 0.4, *WAIT))
++    late = asyncio.create_task(_react_late(model, 0.4, WAIT[0]))
++
++    async def react_after_the_old_turn_ended() -> None:
++        while len(model.activities) < 2:
++            await asyncio.sleep(0.001)
++        await asyncio.sleep(0.05)
++        for event in end_of_turn:
++            model._events.put_nowait(event)
++        await asyncio.sleep(0.2)
++        for event in SWITCH:
++            model._events.put_nowait(event)
++
++    rest = asyncio.create_task(react_after_the_old_turn_ended())
 +    end = await house.run(SENTENCE, 0.05, SENTENCE, wake_word=True)
-+    await late
++    await asyncio.gather(late, rest)
 +    assert SPEECH * 50 in model.activities[1]
++    assert house.llm.calls == ["HassTurnOn"] and end.audio == DONE
++
++
++@pytest.mark.parametrize("follow_up", [False, True])
++async def test_sound_after_waiting_is_no_answer(home, follow_up) -> None:
++    check = call(mode.CHECK_FOLLOW_UP_TOOL_NAME, **ADDRESSED)
++    prefix = [check] if follow_up else []
++    model = FakeModel([*prefix, WAIT[0], *ANSWER], SWITCH)
++    house = home(model)
++    if follow_up:
++        house.manager.expect_follow_up(CONVERSATION, 1)
++    end = await house.run(SENTENCE, 0.2, SENTENCE, wake_word=not follow_up)
++    assert len(model.activities) == 2
++    assert house.llm.calls == ["HassTurnOn"] and end.audio == DONE
++
++
++async def test_old_turn_does_not_answer_the_rest(home) -> None:
++    """Its sound and calls can arrive after the rest was sent."""
++
++    class Slow(FakeModel):
++        async def end_audio(self) -> None:
++            await super().end_audio()
++            if len(self.activities) == 2:
++                for event in (call("HassTurnOff"), *ANSWER, *SWITCH):
++                    self._events.put_nowait(event)
++
++    model = Slow([], [])
++    house = home(model)
++    late = asyncio.create_task(_react_late(model, 0.2, WAIT[0]))
++    end = await house.run(
++        SENTENCE, 0.05, SENTENCE, 0.3, QUIET * 4, wake_word=True
++    )
++    await late
++    assert house.llm.calls == ["HassTurnOn"] and end.audio == DONE
++
++
++async def test_check_counts_when_the_rest_has_already_started(home) -> None:
++    model = FakeModel(WAIT[:1], SWITCH)
++    house = home(model)
++    house.manager.expect_follow_up(CONVERSATION, 1)
++
++    async def check_late() -> None:
++        while len(model.activities) != 1 or model._activity is None:
++            await asyncio.sleep(0.001)
++        model._events.put_nowait(call(mode.CHECK_FOLLOW_UP_TOOL_NAME, **ADDRESSED))
++        model._events.put_nowait(LiveEvent(turn_complete=True))
++
++    late = asyncio.create_task(check_late())
++    end = await house.run(SENTENCE, 0.2, SPEECH * 50, 0.1, QUIET * 25)
++    await late
 +    assert house.llm.calls == ["HassTurnOn"] and end.audio == DONE
 +
 +
@@ -2525,8 +2625,25 @@ index 0000000..e3e29bb
 +    house = home(model)
 +    end = await house.run(SENTENCE, 0.1, SENTENCE, wake_word=True)
 +    wait = next(r for r in model.responses if r.name == "wait_for_more")
-+    assert "error" in wait.response and not wait.silent
++    assert "never guess" in wait.response["error"] and not wait.silent
 +    assert len(model.activities) == 1 and end.audio == DONE
++
++
++@pytest.mark.parametrize("reaction", [SWITCH, [SWITCH[1]]])
++async def test_no_guess_when_the_microphone_closed_too_early(home, reaction) -> None:
++    read = call("GetLiveContext")
++    model = FakeModel([read, *WAIT, *reaction])
++    house = home(model)
++    end = await house.run(SENTENCE, wake_word=True)
++    assert house.llm.calls == ["GetLiveContext"]
++    assert end.audio == NOT_DONE
++
++
++async def test_question_for_the_missing_word_opens_a_round(home) -> None:
++    house = home(FakeModel([call("GetLiveContext"), *WAIT, *ANSWER]))
++    end = await house.run(SENTENCE, wake_word=True)
++    assert house.llm.calls == ["GetLiveContext"]
++    assert end.audio and end.continued is True
 +
 +
 +async def test_session_lost_during_a_tool_says_so(home) -> None:
@@ -2990,10 +3107,10 @@ index 0000000..e3e29bb
 +    assert detector.opening.reached
 diff --git a/tests/test_conversation_mode_invariants.py b/tests/test_conversation_mode_invariants.py
 new file mode 100644
-index 0000000..f5b12fa
+index 0000000..6eb5de7
 --- /dev/null
 +++ b/tests/test_conversation_mode_invariants.py
-@@ -0,0 +1,341 @@
+@@ -0,0 +1,365 @@
 +"""Conversation mode in real time, with the shipped constants.
 +
 +A fake model reacts to every finished activity after a fixed time: it waits
@@ -3054,6 +3171,8 @@ index 0000000..f5b12fa
 +# An action before the pause: it closes the microphone, so waiting is too late.
 +ACT_THEN_HOLD = "check switch | wait"
 +HOLD = ("wait", "check wait", "wait check", "check | wait", "wait | check")
++# The model says a word although it asked for the rest.
++TALKS = ("check wait | speak | end", "check | wait | end")
 +
 +
 +@dataclass(frozen=True)
@@ -3071,6 +3190,10 @@ index 0000000..f5b12fa
 +    lead: float = 0.3
 +    # When others speak after the request, from the start of the recording.
 +    background: tuple[tuple[float, float], ...] = ()
++
++    @property
++    def end_silence(self) -> float:
++        return mode.LONG_END_SILENCE if self.follow_up else mode.END_SILENCE
 +
 +    @property
 +    def length(self) -> float:
@@ -3212,15 +3335,21 @@ index 0000000..f5b12fa
 +        await asyncio.wait((task,), timeout=5)
 +    ran = house.llm.calls.count("HassTurnOn")
 +    # Pauses below the end-of-turn silence do not count as pauses.
-+    unbroken = case.pause < mode.END_SILENCE or len(case.parts) == 1
++    unbroken = case.pause < case.end_silence or len(case.parts) == 1
 +    complete = case.length + 0.05 < (
 +        mode.MAX_CONSTANT_LISTENING - 0.5 if unbroken else CAP
 +    )
++    if case.follow_up and unbroken and case.length > mode.MAX_CONSTANT_LISTENING + 1:
++        if ran:
++            broken.append("switched something for a television")
++        # The large grid needs up to 0.6 s to start all conversations.
++        if closed > mode.MAX_CONSTANT_LISTENING + 1.0:
++            broken.append("listened too long to a television")
 +    asked = "switch" in case.final
 +    # Speech this long is cut, which the television limits cover.
-+    longest = max(case.parts) if case.pause >= mode.END_SILENCE else case.length
++    longest = max(case.parts) if case.pause >= case.end_silence else case.length
 +    cut = longest > (mode.MAX_LATE_FOLLOW_UP_SPEECH if case.follow_up else 12.0)
-+    prompt = case.length + mode.END_SILENCE + 2 * case.reaction + 0.6
++    prompt = case.length + case.end_silence + 2 * case.reaction + 0.6
 +    ours = case.judged == "addressed" or not case.follow_up
 +    if complete and asked and ours and not cut and closed > prompt:
 +        broken.append("listened on after a complete request")
@@ -3276,6 +3405,12 @@ index 0000000..f5b12fa
 +        cases.add(Case(**{**vars(one), "judged": "unchecked"}))
 +    for hold in HOLD[1:]:
 +        cases.add(Case(True, (3.0, 2.0), 6.5, 0.7, hold, "switch sound"))
++    for follow_up, hold, reaction, pause in product(
++        (True, False), TALKS, reactions, (1.0, 2.5)
++    ):
++        cases.add(
++            Case(follow_up, (2.0, 2.0), pause, reaction, hold, "check switch | sound")
++        )
 +    for follow_up, reaction, pause in product(
 +        (True, False), reactions, pauses if full else (1.6,)
 +    ):
@@ -3291,6 +3426,8 @@ index 0000000..f5b12fa
 +            cases.add(Case(**{**vars(one), **acted}))
 +    for follow_up, final, reaction in product((True, False), FINAL[:-1], reactions):
 +        talk = tuple((3.0 + 2 * n, 4.2 + 2 * n) for n in range(13))
++        if follow_up:
++            talk = tuple((start + 1, end + 1) for start, end in talk)
 +        one = Case(follow_up, (2.0,), 0.0, reaction, "wait", final, background=talk)
 +        cases.add(one)
 +    # The microphone closes under speech that never stops, or never completes.
@@ -3308,6 +3445,10 @@ index 0000000..f5b12fa
 +        (5.0, 7.6), (8.4, 8.7), (10.6, 14.2), (14.9, 16.9), (17.8, 18.1),
 +        (20.0, 21.6), (22.9, 24.5), (25.6, 26.6),
 +    ),
++)
++# A television with short pauses that the model takes for the user.
++TELEVISION_PAUSES = Case(
++    True, (2.5,) * 9, 0.8, 0.7, "check | switch | sound", "check | switch | sound"
 +)
 +CHRISTMAS_MUSIC = Case(
 +    False, (3.6,), 0.0, 0.7, "wait", "switch | sound", lead=1.5,
@@ -3329,7 +3470,7 @@ index 0000000..f5b12fa
 +    )
 +    shard, shards = map(int, os.environ.get("CONVERSATION_SHARD", "0/1").split("/"))
 +    cases = grid("CONVERSATION_SHARD" in os.environ)[shard::shards]
-+    cases += [WDR_2, CHRISTMAS_MUSIC]
++    cases += [WDR_2, CHRISTMAS_MUSIC, TELEVISION_PAUSES]
 +    started = time.monotonic()
 +    broken = [problem for found in await asyncio.gather(*map(play, cases)) for problem in found]
 +    print("\n".join(broken))
