@@ -368,22 +368,28 @@ Volume: 60 %. [`echo-dot-lautstaerke.yaml`](../../kubernetes/apps/homeassistant/
 
 ### Music
 
-"Alexa, spiele Musik", "spiele Rock", "spiele Queen auf Spotify" plays on the Echo Dot through [Music Assistant](music-assistant.md#voice-control). The set-up steps are there.
+"Alexa, spiele Musik", "spiele Rock", "spiele Queen auf Spotify", "spiel 1LIVE" plays on the Echo Dot through [Music Assistant](music-assistant.md#voice-control). The set-up steps are there.
 
-- **Start**: [`play_music.yaml`](../../kubernetes/apps/homeassistant/config/scripts/play_music.yaml) (`script.play_music`) takes a genre, artist, album, song or playlist and optionally the service. Without a service it uses Apple Music, and Spotify only if Apple Music finds nothing. A named service is never replaced by the other one.
+- **Start**: [`play_music.yaml`](../../kubernetes/apps/homeassistant/config/scripts/play_music.yaml) (`script.play_music`) takes a radio station, or a genre, artist, album, song or playlist and optionally the service. Without a service it uses Apple Music, and Spotify only if Apple Music finds nothing. A named service is never replaced by the other one.
 - **"Spiele Musik"** plays an endless mix of the service's own library, or a "Hits" playlist if the library is empty. A genre plays a matching playlist, or else a radio station.
-- **Errors**: the script returns `error` in German when nothing was found, a service is not signed in or not reachable, or the Dot is not connected to MA.
+- **Radio**: the field `radio` plays a live station and ignores the other fields.
+  - 1LIVE, WDR 2 and WDR 4 (region Rhein und Ruhr), WDR 5 and Deutschlandfunk are in the script under `favourites`, with the address of their stream. They need no search and work without radio-browser.info. Spoken forms such as "eins live" or "WDR zwei" are turned into the key; other names go under `aliases`. If a broadcaster moves a stream, change the address there.
+  - Every other station is searched on RadioBrowser. It lists many stations several times: the same name wins, then a name that ends in the wish ("FFH" → "Hit Radio FFH"), then one that starts with it, each time the shortest. HA does not get the country, so a name used in several countries can give the wrong station; then add it to `favourites`.
+  - After the start the script waits up to 6 s for the player, because Music Assistant does not report a dead stream.
+- **Errors**: the script returns `error` in German when nothing was found, a service is not signed in or not reachable, a station or the radio search is not reachable, or the Dot is not connected to MA.
 - **Several requests**: the newest one wins. An older one that is still searching ends without playing.
 - **Pause, resume, next, volume**: the built-in Assist tools do this on `media_player.living_room_music` "Musik" ([`living_room_music.yaml`](../../kubernetes/apps/homeassistant/config/media_players/living_room_music.yaml)), a universal player in front of Music Assistant's `media_player.echo_dot_music`. "Musik aus" pauses, "lauter" and "leiser" change the volume by 10 points.
 - **Expose only "Musik"**, neither Music Assistant's player nor the ESPHome one. If Music Assistant's player is exposed, HA answers "Spiele Rock" itself in "Claude (de)" and plays the first hit of any service, "lauter" changes only 3 points, and "Musik aus" reports success while the music plays on.
 
 Add to the prompt of Gemini Live:
 
-> Musik: Ruf für jeden Musikwunsch play_music auf und fülle nur aus, was gesagt wurde; service nur, wenn Apple Music oder Spotify genannt wurde. Steht in der Antwort error, sag das in einem kurzen Satz, sonst ruf nur play_sound auf. Für Pause, Weiter, nächstes Lied und Lautstärke nimm die Media-Player-Werkzeuge mit dem Namen "Musik". "Musik aus" und, wenn es um die Musik geht, "stopp" bedeuten Pause; beende dafür nicht einfach das Gespräch. "Lauter" und "leiser" ohne Gerät meinen "Musik".
+> Musik: Ruf für jeden Musik- und Radiowunsch play_music auf und fülle nur aus, was gesagt wurde; service nur, wenn Apple Music oder Spotify genannt wurde. Einen Radiosender wie 1LIVE oder WDR 2 schreibst du nur ins Feld radio. Steht in der Antwort error, sag das in einem kurzen Satz, sonst ruf nur play_sound auf. Für Pause, Weiter, nächstes Lied und Lautstärke nimm die Media-Player-Werkzeuge mit dem Namen "Musik". "Musik aus" und, wenn es um die Musik geht, "stopp" bedeuten Pause; beende dafür nicht einfach das Gespräch. "Lauter" und "leiser" ohne Gerät meinen "Musik". Ein Radiosender läuft live, dort gibt es kein nächstes Lied: Sag das kurz, statt ein Werkzeug aufzurufen.
 
 Add to the prompt of Claude:
 
-> Musik: Ruf für jeden Musikwunsch play_music auf und fülle nur aus, was genannt wurde; service nur, wenn Apple Music oder Spotify genannt wurde. Sag danach in einem kurzen Satz, was läuft, oder nenne den Fehler aus error. Für Pause, Weiter, nächstes Lied und Lautstärke nimm die Media-Player-Werkzeuge mit dem Namen "Musik". "Musik aus" und "stopp" bedeuten Pause.
+> Musik: Ruf für jeden Musik- und Radiowunsch play_music auf und fülle nur aus, was genannt wurde; service nur, wenn Apple Music oder Spotify genannt wurde. Einen Radiosender wie 1LIVE oder WDR 2 schreibst du nur ins Feld radio. Sag danach in einem kurzen Satz, was läuft, oder nenne den Fehler aus error. Für Pause, Weiter, nächstes Lied und Lautstärke nimm die Media-Player-Werkzeuge mit dem Namen "Musik". "Musik aus" und "stopp" bedeuten Pause. Ein Radiosender läuft live, dort gibt es kein nächstes Lied: Sag das kurz, statt ein Werkzeug aufzurufen.
+
+Both know that a station is playing only from the same conversation. "Nächstes Lied" in a new one skips nothing, but Claude then says that the next song is playing.
 
 ### Sentences
 

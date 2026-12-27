@@ -70,7 +70,7 @@ services:
       docs/runbooks/homeassistant.md
 
   music-assistant:
-    description: Music Assistant server, plays Apple Music or Spotify on the Echo Dot
+    description: Music Assistant server, plays Apple Music, Spotify or live radio (RadioBrowser) on the Echo Dot
     runs_on: prod
     namespace: music-assistant
     source: kubernetes/apps/music-assistant
