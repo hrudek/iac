@@ -10,4 +10,5 @@ ios_sim_storage_binds:
   - .local/share/omarchy-apple-dev
   - .cache/x86sim
   - .cache/ios-sim
+  - .cache/orbit-derived
   - .swiftpm
