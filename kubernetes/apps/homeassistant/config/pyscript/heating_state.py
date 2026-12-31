@@ -252,6 +252,12 @@ def heating_state_run():
         task.sleep(TICK_S)
 
 
+@time_trigger("shutdown")
+def heating_state_stop():
+    """Pyscript does not stop a running loop when the file is removed."""
+    task.unique("heating_state")
+
+
 def _tick():
     value = _read_vaillant()
     now = time.monotonic()

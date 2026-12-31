@@ -559,7 +559,26 @@ kubectl -n homeassistant exec deploy/homeassistant -- cat /config/.storage/heati
 kubectl -n homeassistant logs deploy/homeassistant --since=2m | grep heating_state
 ```
 
-pyscript loads the file by itself, no restart is needed. Before the first install, check that every area shows what it should do: that becomes the saved state. The first install also sends the push about the missing saved state. When Vaillant is off or unavailable, the file is complete only after 5 minutes. It must list four areas with their current mode and preset, and the log no error. Remove: delete `/config/pyscript/heating_state.py` and `/config/.storage/heating_state`. During a pause the areas then stay off: switch them on by hand.
+pyscript loads the file by itself, no restart is needed. Before the first install, check that every area shows what it should do: that becomes the saved state. Without the first-install step below, everyone gets the push about the missing saved state. When Vaillant is off or unavailable, the file is complete only after 5 minutes. It must list four areas with their current mode and preset, and the log no error.
+
+First install only, before the commands above, never for an update: let HA write an empty saved state. HA lists `.storage` only at its start, so a file made by hand is not seen.
+
+```sh
+printf '%s\n' 'from homeassistant.helpers.storage import Store' 'Store(hass, 1, "heating_state", atomic_writes=True).async_save({"paused": False, "areas": {}})' | kubectl -n homeassistant exec -i deploy/homeassistant -- sh -c 'cat > /config/s.new && mv /config/s.new /config/pyscript/heating_state_seed.py'
+sleep 5
+kubectl -n homeassistant exec deploy/homeassistant -- cat /config/.storage/heating_state   # must exist
+kubectl -n homeassistant exec deploy/homeassistant -- rm /config/pyscript/heating_state_seed.py
+```
+
+`heating_state_seed.py` must be gone before HA restarts, or it empties the saved state.
+
+Remove: the script first, then its saved state. During a pause the areas then stay off: switch them on by hand.
+
+```sh
+kubectl -n homeassistant exec deploy/homeassistant -- rm /config/pyscript/heating_state.py
+sleep 5
+kubectl -n homeassistant exec deploy/homeassistant -- rm /config/.storage/heating_state
+```
 
 Test: change a preset in the app and check that the file follows. Test restarts and the pause only in a local container of the same HA version with VTherm, pyscript and fake radiator thermostats, not on the live HA.
 
