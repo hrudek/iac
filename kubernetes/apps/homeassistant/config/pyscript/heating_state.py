@@ -39,6 +39,23 @@ started = time.monotonic()
 vaillant = {"value": None, "since": started}
 
 
+@pyscript_compile
+def _listen_early(hass):
+    """Pyscript triggers start only after HA has; the app can already send calls before."""
+    from homeassistant.core import callback
+
+    calls = []
+
+    @callback
+    def remember(event):
+        calls.append(event)
+
+    return calls, hass.bus.async_listen("call_service", remember)
+
+
+early_calls, stop_early_calls = _listen_early(hass)
+
+
 def _save():
     store.async_save(data)
 
@@ -221,6 +238,12 @@ def heating_state_run():
         _unsettle(area)
     if lost:
         _push("Der gespeicherte Zustand der Heizung fehlt. Bitte alle Bereiche in Home Assistant prüfen.")
+    # Overlaps with the start of the event trigger; replaying a call in order is harmless.
+    task.sleep(1)
+    stop_early_calls()
+    for event in early_calls:
+        if event.data["domain"] == "climate" and event.context.parent_id is None:
+            heating_state_person_changed(**{key: event.data[key] for key in ("service", "service_data")})
     while True:
         try:
             _tick()
