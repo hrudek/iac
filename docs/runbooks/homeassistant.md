@@ -3,7 +3,7 @@
 Git holds the sources of the files under `kubernetes/apps/homeassistant/config/`; HA keeps the live copies in `/config` (`.storage`, `automations.yaml`). Copy UI edits of these back to Git. These exist only in HA and its backups, not in Git: `/config/pyscript/bedroom_ac_soft_wind.py`, `/config/pyscript/test_mcp_access.py`, `/config/pyscript/requirements.txt`, `/config/configuration.yaml` (template sensors, `alexa:`), the `modern-home` dashboard, most automations, and scripts and helpers.
 
 - Never run heavy commands inside the HA pod (recursive `grep`/`find`, loading the database or large `.storage` files): the 2 GiB limit OOM-kills HA. `kubectl cp` files out instead.
-- After an HA restart, check that the four Versatile Thermostat `climate.*_heating` entities are `heat` with their usual preset; they can come back `off`.
+- After an HA restart, [`heating_state.py`](../../kubernetes/apps/homeassistant/config/pyscript/heating_state.py) brings the four Versatile Thermostat areas back to their previous state, see [Heating after a restart and Vaillant pause](#heating-after-a-restart-and-vaillant-pause).
 
 ## Nest Hub
 
@@ -520,9 +520,47 @@ Every push goes through `pyscript.notify_persons` ([`notify_persons.py`](../../k
     persons: [person.henry]   # optional
 ```
 
-- Senders: [`waschmaschine-fertig.yaml`](../../kubernetes/apps/homeassistant/config/automations/waschmaschine-fertig.yaml) (all persons), [`erinnerung-faellig.yaml`](../../kubernetes/apps/homeassistant/config/automations/erinnerung-faellig.yaml) (Henry) and [`gas-meter-total-lost.yaml`](../../kubernetes/apps/homeassistant/config/automations/gas-meter-total-lost.yaml) (Henry). The doorbell is announced on the Echo Dot; Ring's own app pushes the ring itself.
+- Senders: [`waschmaschine-fertig.yaml`](../../kubernetes/apps/homeassistant/config/automations/waschmaschine-fertig.yaml) (all persons), [`erinnerung-faellig.yaml`](../../kubernetes/apps/homeassistant/config/automations/erinnerung-faellig.yaml) (Henry), [`gas-meter-total-lost.yaml`](../../kubernetes/apps/homeassistant/config/automations/gas-meter-total-lost.yaml) (Henry) and [`heating_state.py`](../../kubernetes/apps/homeassistant/config/pyscript/heating_state.py) (all persons). The doorbell is announced on the Echo Dot; Ring's own app pushes the ring itself.
 - A device belongs to the person whose HA account the app logged in with, not to the person's `device_trackers`. A tablet logged in with a shared account goes to that account's person.
 - Install: copy the file to `/config/pyscript/` (pyscript reloads on change); needs `allow_all_imports` and `hass_is_global`. Check with `pyscript.notify_persons` `dry_run: true` (Developer tools → Actions, "Antwort zurückgeben").
+
+## Heating after a restart and Vaillant pause
+
+[`heating_state.py`](../../kubernetes/apps/homeassistant/config/pyscript/heating_state.py) (pyscript) keeps what each of `climate.living_area_heating`, `climate.sleeping_area_heating`, `climate.office_heating` and `climate.bathroom_heating` should do in `/config/.storage/heating_state`, brings the areas back to it after a start, and switches them off while the Vaillant heating is off. It writes to no other entity.
+
+**Cause**: HA writes all states to `core.restore_state` right after its start, then every 15 minutes and at a clean stop. At the start the Versatile Thermostat (VTherm) entities still show a placeholder `off` without preset, so a crash in the next 15 minutes makes VTherm restore `off`/`none`/7 °C. Seen with VTherm 12.0.0; there is no setting for it, and the release notes up to 14.0.0-beta1 name no fix.
+
+- **Saved state**: mode, preset, and the temperature when no preset is active, from VTherm's `requested_state`, so an open window does not count as `off`. The file is written on every change; only a change in the last moment before a crash (well under a second) can be lost. While an area is not ready or not yet restored, its state is not saved.
+- **Restore**: as soon as VTherm reports `is_ready`, which needs all radiator thermostats of the area. The same happens after a reload of VTherm. An area that was off stays off. A change by a person before the restore (app, voice) goes into the saved state and wins.
+- **Schedule**: if the area's schedule switched while HA was down and `input_boolean.heating_automation` is on, `comfort` and `eco` become what the schedule wants now. Without a switch, a preset chosen by hand stays. `frost`, `boost` and a set temperature always stay. After a Vaillant pause, `comfort` and `eco` always follow the schedule.
+- **Timed presets** of VTherm are not saved; the preset from before comes back.
+- **Failure**: after 5 attempts, or 15 minutes without the area getting ready, all persons get one push "Heizung prüfen". An area that gets ready later is still restored. After 5 failed attempts the saved state stays until someone sets the area, or until the next restart.
+
+Vaillant pause:
+
+- **Off** means `climate.home_zone_1_circuit_0_climate` is `off` or has the preset `system_off` for 5 minutes (the API reports the two separately). Night setback, away, idle, `unavailable` and `unknown` are not off. The integration polls every 30 minutes, so a change in the Vaillant app arrives late.
+- Each area that is on is set to `off` once; its saved state stays. VTherm then sends nothing while the radiator thermostats are off too. If one switches itself on, VTherm switches it off again: on 2026-12-30 the office tado did so at 17:00 and 00:03, which looks like a schedule in the tado app.
+- When Vaillant has been on for 5 minutes, the areas get their saved state back. Areas that were off before the pause stay off.
+- **An area switched on by hand during a pause** stays on, also after a restart, and this becomes its saved state. Switching it off again then counts as switched off by hand: it stays off after the pause.
+- **An area that the pause switched off** ignores a new preset, temperature or another "off" until the pause ends. To keep it off afterwards, switch it on and off once.
+- **After a restart**, a pause that was active goes on until Vaillant reports on. Otherwise the areas are restored at once when Vaillant is on, and after 5 minutes when it reports nothing. If it then reports `off`, the pause starts.
+
+Install or update:
+
+```sh
+export KUBECONFIG=~/.kube/config-prod
+f=kubernetes/apps/homeassistant/config/pyscript/heating_state.py
+ts=$(date +%Y%m%d-%H%M%S)
+kubectl -n homeassistant exec deploy/homeassistant -- sh -c "for p in pyscript/heating_state.py .storage/heating_state; do [ ! -e /config/\$p ] || cp -p /config/\$p /config/\$p.bak-$ts; done"
+kubectl -n homeassistant exec -i deploy/homeassistant -- sh -c 'cat > /config/heating_state.new && mv /config/heating_state.new /config/pyscript/heating_state.py' < "$f"
+sleep 30
+kubectl -n homeassistant exec deploy/homeassistant -- cat /config/.storage/heating_state
+kubectl -n homeassistant logs deploy/homeassistant --since=2m | grep heating_state
+```
+
+pyscript loads the file by itself, no restart is needed. Before the first install, check that every area shows what it should do: that becomes the saved state. The file must list four areas with their current mode and preset, and the log no error. Remove: delete `/config/pyscript/heating_state.py`.
+
+Test: change a preset in the app and check that the file follows. Test restarts and the pause only in a local container of the same HA version with VTherm, pyscript and fake radiator thermostats, not on the live HA.
 
 ## Gas meter
 
