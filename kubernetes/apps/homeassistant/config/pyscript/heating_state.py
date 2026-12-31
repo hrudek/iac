@@ -63,6 +63,13 @@ def _requested(area):
     return wanted
 
 
+def _push(message):
+    try:
+        pyscript.notify_persons(title="Heizung prüfen", message=message)
+    except Exception as err:
+        log.error(f"heating_state: push failed: {err}")
+
+
 def _next_switch(area):
     schedule = hass.states.get(AREAS[area][1])
     next_event = schedule.attributes.get("next_event") if schedule else None
@@ -96,7 +103,8 @@ def _follow(area):
     record = data["areas"].get(area)
     if record and record["held"] and wanted["mode"] == "off":
         return
-    new = {**wanted, "held": False, "next_switch": _next_switch(area)}
+    held = record is None and data["paused"] and wanted["mode"] != "off"
+    new = {**wanted, "held": held, "next_switch": _next_switch(area)}
     if new != record:
         data["areas"][area] = new
         _save()
@@ -143,7 +151,9 @@ def _settle(area):
     if area not in data["areas"]:
         settled.add(area)
         _follow(area)
-        return False
+        if not data["areas"][area]["held"]:
+            return False
+        _unsettle(area)
     if attempts[area] >= MAX_ATTEMPTS:
         return False
 
@@ -203,9 +213,14 @@ def _switch_pause(paused):
 def heating_state_run():
     global data
     task.unique("heating_state")
-    data = store.async_load() or {"paused": False, "areas": {}}
+    data = store.async_load()
+    lost = data is None
+    if lost:
+        data = {"paused": False, "areas": {}}
     for area in AREAS:
         _unsettle(area)
+    if lost:
+        _push("Der gespeicherte Zustand der Heizung fehlt. Bitte alle Bereiche in Home Assistant prüfen.")
     while True:
         try:
             _tick()
@@ -223,10 +238,9 @@ def _tick():
         return
     failed = [AREAS[area][0] for area in AREAS if area not in settled and _settle(area)]
     if failed:
-        pyscript.notify_persons(
-            title="Heizung prüfen",
-            message=f"{', '.join(failed)}: Die Heizung ließ sich nicht wie gewünscht einstellen. "
-            "Bitte in Home Assistant prüfen.",
+        _push(
+            f"{', '.join(failed)}: Die Heizung ließ sich nicht wie gewünscht einstellen. "
+            "Bitte in Home Assistant prüfen."
         )
 
 

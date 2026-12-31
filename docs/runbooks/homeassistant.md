@@ -531,10 +531,11 @@ Every push goes through `pyscript.notify_persons` ([`notify_persons.py`](../../k
 **Cause**: HA writes all states to `core.restore_state` right after its start, then every 15 minutes and at a clean stop. At the start the Versatile Thermostat (VTherm) entities still show a placeholder `off` without preset, so a crash in the next 15 minutes makes VTherm restore `off`/`none`/7 °C. Seen with VTherm 12.0.0; there is no setting for it, and the release notes up to 14.0.0-beta1 name no fix.
 
 - **Saved state**: mode, preset, and the temperature when no preset is active, from VTherm's `requested_state`, so an open window does not count as `off`. The file is written on every change; only a change in the last moment before a crash (well under a second) can be lost. While an area is not ready or not yet restored, its state is not saved.
-- **Restore**: as soon as VTherm reports `is_ready`, which needs all radiator thermostats of the area. The same happens after a reload of VTherm. An area that was off stays off. A change by a person before the restore (app, voice) goes into the saved state and wins.
+- **Restore**: as soon as VTherm reports `is_ready`, which needs all radiator thermostats of the area. The same happens after a reload of VTherm. An area that was off stays off. A change by a person before the restore (app, voice) goes into the saved state and wins. `climate.toggle` and calls from scripts or automations do not count as a person's change then.
 - **Schedule**: if the area's schedule switched while HA was down and `input_boolean.heating_automation` is on, `comfort` and `eco` become what the schedule wants now. Without a switch, a preset chosen by hand stays. `frost`, `boost` and a set temperature always stay. After a Vaillant pause, `comfort` and `eco` always follow the schedule.
 - **Timed presets** of VTherm are not saved; the preset from before comes back.
 - **Failure**: after 5 attempts, or 15 minutes without the area getting ready, all persons get one push "Heizung prüfen". An area that gets ready later is still restored. After 5 failed attempts the saved state stays until someone sets the area, or until the next restart.
+- **Saved state missing or damaged**: all persons get a push, because the areas are then taken as they are, possibly wrongly `off`. Set each area in the app to what it should do; this is saved again. HA keeps a damaged file as `/config/.storage/heating_state.corrupt.<time>`.
 
 Vaillant pause:
 
@@ -558,7 +559,7 @@ kubectl -n homeassistant exec deploy/homeassistant -- cat /config/.storage/heati
 kubectl -n homeassistant logs deploy/homeassistant --since=2m | grep heating_state
 ```
 
-pyscript loads the file by itself, no restart is needed. Before the first install, check that every area shows what it should do: that becomes the saved state. The file must list four areas with their current mode and preset, and the log no error. Remove: delete `/config/pyscript/heating_state.py`.
+pyscript loads the file by itself, no restart is needed. Before the first install, check that every area shows what it should do: that becomes the saved state. The first install also sends the push about the missing saved state. When Vaillant is off or unavailable, the file is complete only after 5 minutes. It must list four areas with their current mode and preset, and the log no error. Remove: delete `/config/pyscript/heating_state.py` and `/config/.storage/heating_state`. During a pause the areas then stay off: switch them on by hand.
 
 Test: change a preset in the app and check that the file follows. Test restarts and the pause only in a local container of the same HA version with VTherm, pyscript and fake radiator thermostats, not on the live HA.
 
